@@ -24,6 +24,7 @@
 #include <variant>
 #include <vector>
 
+#include "client/PvpCoach.h"
 #include "ll/api/memory/Hook.h"
 #include "core/ImpactFrames.h"
 
@@ -336,7 +337,11 @@ void frame(IClientInstance& client, LocalPlayer* player, bool playing, bool spri
     runActions(client, player);
 }
 
-bool handleText(std::string const& message) { matchfx::onText(message); return onText(message); }
+bool handleText(std::string const& message) {
+    if (pvpcoach::onChat(message)) return false;   // PvP Lab coach events: drawn by the PvP Coach HUD, never shown in chat
+    matchfx::onText(message);
+    return onText(message);
+}
 void handleTitle(std::string const& title) {
     matchfx::onText(title);
     if (int e = endFromTitle(title)) onGameEnd(e);

@@ -81,6 +81,7 @@ jobs:
           # same payload as lyricsflow-builds / clientui-builds: lyrics resources, glass menu icons, licences
           mkdir -p out/BedrockForgeCore/resources && cp -r resources/lyricsflow out/BedrockForgeCore/resources/lyricsflow
           cp -r resources/client out/BedrockForgeCore/resources/client
+          cp -r resources/pvplab out/BedrockForgeCore/resources/pvplab
           cp -r third_party/lyricsflow out/BedrockForgeCore/resources/lyricsflow/licenses
           cd out
           git init -q -b builds

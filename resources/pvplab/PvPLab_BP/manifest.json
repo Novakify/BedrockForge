@@ -1,0 +1,24 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "PvP Lab (Bedrock Forge)",
+    "description": "Hive-style practice: bots, drills and a coach. Needs the Beta APIs experiment. Local worlds only.",
+    "uuid": "b5e16107-f962-47da-a438-a1cb667c505f",
+    "version": [0, 1, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "6c12dbbe-d894-43f4-b136-cb96a497ba1a",
+      "entry": "scripts/main.js",
+      "version": [0, 1, 0]
+    }
+  ],
+  "dependencies": [
+    { "module_name": "@minecraft/server", "version": "2.11.0-beta" },
+    { "module_name": "@minecraft/server-ui", "version": "2.3.0-beta" },
+    { "module_name": "@minecraft/server-gametest", "version": "1.0.0-beta" }
+  ]
+}

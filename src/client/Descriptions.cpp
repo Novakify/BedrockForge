@@ -16,6 +16,7 @@ Map const kAbout = {
     {"notifications", "A small pop-up whenever a keybind turns a module on or off, so you always know what just changed."},
     {"active_modules", "A list of every module you have switched on, sorted by length, along the edge of your screen."},
     {"fps", "Your frames per second, with an optional live graph of frame times: spikes in the graph are the stutters you feel."},
+    {"pvp_coach", "The PvP Lab coach: in the PvP Lab practice world it shows your reach, combos, jump-reset timing, hit selects and drill progress. Feedback only, it never plays for you."},
     {"cps", "Clicks per second for the left and right mouse button, counted over the last second."},
     {"coordinates", "Your X, Y and Z position in the world."},
     {"direction", "Which way you're facing (N, NE...) and your exact yaw. The compass strip is a bar at the top that slides as you turn."},

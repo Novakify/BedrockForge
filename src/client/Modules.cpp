@@ -5,6 +5,7 @@
 
 #include "core/ImpactFrames.h"
 #include "client/Module.h"
+#include "client/PvpCoach.h"
 #include "client/Diag.h"
 #include "client/AsyncFile.h"
 #include <sstream>
@@ -1001,6 +1002,11 @@ void registerBuiltins() {
         }
         bf::hud::fillBox(f.ctx, x, y + H * 0.5f, W, 0.5f, {1, 1, 1, 0.25f});   // the 60 fps line
         bf::hud::drawLabel(f.ctx, x, y + H + 2.f, std::format("{} fps  worst {:.1f} ms", gFps.value, worst), {1, 1, 1, 0.9f}, 0.75f * s);
+    };
+    // [PvP Lab] the coach HUD for the PvP Lab practice world (resources/pvplab). Feedback only: it shows what the lab
+    // measured about your own play. Nothing to show anywhere else (no lab events on servers).
+    r.add("pvp_coach", "PvP Coach", Category::Combat, "PvP Lab practice HUD: reach, combos, jump-reset timing, drills", true).hud = [](Frame& f) {
+        pvpcoach::draw(f);
     };
     r.add("cps", "CPS", Category::Hud, "Left | right clicks per second", true).hud = [](Frame& f) {
         std::lock_guard lock(gMutex);
