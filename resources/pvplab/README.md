@@ -9,6 +9,22 @@ Research behind it: `docs/pvp/` (start at 00_INDEX.md).
 3. Join. Arenas are built in the sky automatically; you get the **PvP Lab** compass (slot 9).
 4. In Bedrock Forge, turn on **PvP Coach** (Combat) for the HUD, and switch the lab's action bar text off in Rules.
 
+## How to train with it (the short version)
+Do the **Daily routine** once a day (compass, top button, ~12 min): aim, jump reset, hit select, combo, strafe, then a
+3-round fight. Every skill starts with **follow-along cues**; once you hit 80% over 20 reps the cue fades, then turns
+off, so the timing ends up in your hands and not on the screen. If you slip under 60% the cue comes back for a while.
+Passing a drill set (80%+) levels the drill up (faster / less regular bots, up to level 5).
+
+### The cues (all fade on their own; Rules > Follow-along cues = Off / Auto / Always)
+- **Jump reset**: a count-in on the bot's real swing rhythm, *tick . . tick . . TOCK*: jump on the TOCK. The HUD beat
+  bar fills to the same moment and flashes JUMP.
+- **Hit select**: when their opener lands you get **NOW** + a ping: counter straight away.
+- **Spacing**: hit them from too close and you get **BACK (tap S)**; otherwise a small **W-tap** prompt after your hit
+  (stops showing once you W-tap 80% of the time on your own; the client reads your W/S keys for this).
+- **Strafe**: standing in a straight line in range for a second shows **< STRAFE >**.
+- **Aim**: a small marker at their neck (where your crosshair should sit). Aim % = time your crosshair is on their hitbox.
+- **Sounds**: a soft chime for right, a low note for wrong, rising notes through a combo, a fanfare when a cue fades.
+
 ## What's in it
 - Arenas: flat duel pad, walled MidF box, 1-wide and 3-wide bridge lanes, mini BedWars (2 islands + mid).
 - Kits: BedWars early/mid/late, MidF, boxing. You and the bot always get the same kit.
@@ -16,11 +32,19 @@ Research behind it: `docs/pvp/` (start at 00_INDEX.md).
   vanilla or custom knockback, void deaths.
 - Bots (GameTest simulated players, same reach and knockback as you): Balanced, High-CPS straightliner, Heavy strafer,
   Jump resetter, Hit selector, Defensive; difficulties Easy/Normal/Hard/Elite.
-- Drills (20 reps, graded): jump reset (steady / uneven beat), hit select, combo 3+, chase, aim.
+- Drills (sets of 20, graded, 5 levels each): jump reset, hit select, combo 3+, aim, strafe (make a tracking bot miss),
+  chase.
 - Coach: who hit first each exchange, hit selects, jump-reset timing from your real jump key (clean / early / late, in
-  ticks), knockback you actually took vs your usual, combo lengths, reach you hit from, swing accuracy, a tip per round,
-  lifetime stats.
+  ticks), knockback you took vs your usual, combo lengths and *why* you got comboed, who landed first after a trade,
+  low-ground hits, reach you hit from, swing accuracy, W-tap % and strafe balance from your keys, a hit timeline and a
+  tip per round, lifetime stats, skill % per skill.
 - Knockback test (menu): measures what one hit does (no input / jump / sprint-jump) with the current rules.
 
+## Progress report
+The PvP Coach module saves every session to `BedrockForgeCore/logs/pvplab/<date>.jsonl` (module setting "Save session
+log"). Make the chart page with:
+`python report.py "<...>\mods\BedrockForgeCore\logs\pvplab"`  → `progress.html` in that folder.
+
 ## Commands
-`/scriptevent pvplab:menu` · `pvplab:stop` · `pvplab:kbtest` · `pvplab:build`
+`/scriptevent pvplab:menu` · `pvplab:routine` · `pvplab:drill jr|hs|combo|aim|strafe|chase` · `pvplab:stop` ·
+`pvplab:kbtest` · `pvplab:build`

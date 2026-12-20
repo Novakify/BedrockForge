@@ -14,7 +14,9 @@ export const DEFAULTS = {
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
     actionbar: true,
-    bfHud: true,          // send coach events to the Bedrock Forge "PvP Coach" HUD (hidden chat lines). Off if you see PVPLAB| text in chat      // coach text on the action bar (turn off when the Bedrock Forge "PvP Coach" HUD is on)
+    bfHud: true,          // send coach events to the Bedrock Forge "PvP Coach" HUD (hidden chat lines). Off if you see PVPLAB| text in chat
+    guide: 1,             // follow-along cues: 0 off, 1 auto (fade out as you get consistent), 2 always on
+    sounds: true,         // right/wrong sounds + jump-reset count-in
     // --- session ---
     arena: 0,             // index into ARENAS
     kit: 3,               // index into KITS
@@ -37,13 +39,14 @@ export function saveCfg() {
 
 // Lifetime stats per player (dynamic property on the player)
 export function loadStats(player) {
+    const base = { sessions: 0, fights: 0, wins: 0, hitsDealt: 0, hitsTaken: 0, swings: 0, firstHits: 0, exchanges: 0,
+             hsTried: 0, hsGood: 0, jrClean: 0, jrTried: 0, bestCombo: 0, comboSum: 0, combos: 0, inBand: 0, spacedHits: 0,
+             drills: {}, skills: {}, levels: {}, routine: { streak: 0, lastDay: "", runs: 0, last: null } };
     try {
         const raw = player.getDynamicProperty("pvplab:stats");
-        if (typeof raw === "string") return JSON.parse(raw);
+        if (typeof raw === "string") return Object.assign(base, JSON.parse(raw));
     } catch { }
-    return { sessions: 0, fights: 0, wins: 0, hitsDealt: 0, hitsTaken: 0, swings: 0, firstHits: 0, exchanges: 0,
-             hsTried: 0, hsGood: 0, jrClean: 0, jrTried: 0, bestCombo: 0, comboSum: 0, combos: 0, inBand: 0, spacedHits: 0,
-             drills: {} };
+    return base;
 }
 export function saveStats(player, s) {
     try { player.setDynamicProperty("pvplab:stats", JSON.stringify(s)); } catch { }

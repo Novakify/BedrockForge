@@ -1,28 +1,30 @@
 // The PvP Lab menu (compass item or /scriptevent pvplab:menu)
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
-import { cfg, saveCfg, loadStats } from "./config.js";
+import { cfg, saveCfg } from "./config.js";
 import { ARENAS } from "./arena.js";
 import { KITS } from "./kits.js";
 import { BOT_TYPES, DIFFS } from "./bots.js";
+import { SKILLS, LADDER } from "./trainer.js";
 
 /** @param {import("@minecraft/server").Player} p  @param {any} api  (functions from main.js) */
 export async function openMenu(p, api) {
     const c = cfg();
     const f = new ActionFormData().title("§lPvP Lab").body(
         `§7Arena: §f${ARENAS[c.arena].name}\n§7Kit: §f${KITS[c.kit].name}\n§7Knockback: §f${c.kbPreset ? `custom ${c.kbH}/${c.kbV}` : "vanilla"}§7, i-frames §f${c.iframes}§7 ticks, crits §f${c.noCrits ? "off" : "on"}`)
-        .button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
+        .button("§lDaily routine§r (12 min)").button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
         .button("Measure knockback (test)").button("My stats").button("Stop / lobby").button("Rebuild arenas");
     const r = await f.show(p);
     if (r.canceled || r.selection === undefined) return;
     switch (r.selection) {
-        case 0: return fightMenu(p, api);
-        case 1: return drillMenu(p, api);
-        case 2: return arenaMenu(p);
-        case 3: return rulesMenu(p);
-        case 4: return api.kbTest(p);
-        case 5: return statsMenu(p);
-        case 6: return api.stop(p, true);
-        case 7: return api.rebuild(p);
+        case 0: return api.routine(p);
+        case 1: return fightMenu(p, api);
+        case 2: return drillMenu(p, api);
+        case 3: return arenaMenu(p);
+        case 4: return rulesMenu(p);
+        case 5: return api.kbTest(p);
+        case 6: return statsMenu(p, api);
+        case 7: return api.stop(p, true);
+        case 8: return api.rebuild(p);
     }
 }
 
@@ -37,26 +39,26 @@ async function fightMenu(p, api) {
 }
 
 async function drillMenu(p, api) {
-    const f = new ActionFormData().title("Drills").body("§7Each drill counts reps and grades you. 20 reps per run.")
-        .button("Jump reset: steady beat (every 12 ticks)")
-        .button("Jump reset: uneven beat (harder)")
-        .button("Hit select: bot always hits first")
-        .button("Combo: hold 3+ hits on a strafing bag")
-        .button("Chase: catch a runner")
-        .button("Aim: track a jumping strafer");
+    const tr = api.levels(p);
+    const row = (kind, name, skill) => {
+        const lv = LADDER[kind] ? `  §8L${tr.drillLevel(kind)}/${LADDER[kind].length}` : "";
+        const sk = skill ? tr.skill(skill) : null;
+        const cue = sk && sk.h.length ? `  §8${Math.round(tr.acc(skill) * 100)}%${tr.level(skill) === 0 ? " · no cue" : ""}` : "";
+        return name + lv + cue;
+    };
+    const list = [
+        ["jr", "Jump reset: jump on their swing", "jr"],
+        ["hs", "Hit select: take theirs, counter NOW", "hs"],
+        ["combo", "Combo: 3+ hits on a strafing bag", "combo"],
+        ["aim", "Aim: keep your crosshair on them", "aim"],
+        ["strafe", "Strafe: make a tracking bot miss", "strafe"],
+        ["chase", "Chase: catch a runner", null],
+    ];
+    const f = new ActionFormData().title("Drills").body("§7Sets of 20. Pass a set with 80%+ to level up the drill. Cues (sounds, markers, prompts) fade out on their own once you're consistent.");
+    for (const [k, n, sk] of list) f.button(row(k, n, sk));
     const r = await f.show(p);
     if (r.canceled || r.selection === undefined) return;
-    const id = (k) => BOT_TYPES.findIndex((b) => b.id === k);
-    const drills = [
-        [id("metronome"), { kind: "jr", label: "Jump reset (steady)", metroPeriod: 12, metroJitter: 0 }],
-        [id("metronome"), { kind: "jr", label: "Jump reset (uneven)", metroPeriod: 12, metroJitter: 3 }],
-        [id("firsthit"),  { kind: "hs", label: "Hit select" }],
-        [id("bag"),       { kind: "combo", label: "Combo 3+" }],
-        [id("runner"),    { kind: "chase", label: "Chase", of: 0 }],
-        [id("aimbag"),    { kind: "aim", label: "Aim", of: 0 }],
-    ];
-    const [ti, d] = drills[r.selection];
-    api.start(p, ti, 1, d);
+    api.drill(p, list[r.selection][0]);
 }
 
 async function arenaMenu(p) {
@@ -83,18 +85,22 @@ async function rulesMenu(p) {
         .slider("Custom horizontal knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
         .slider("Custom vertical knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbV * 100), valueStep: 1 })
         .toggle("Coach text on the action bar (off if you use the Bedrock Forge PvP Coach HUD)", { defaultValue: c.actionbar })
-        .toggle("Send to the Bedrock Forge PvP Coach HUD (turn off if PVPLAB| lines show in chat)", { defaultValue: c.bfHud });
+        .toggle("Send to the Bedrock Forge PvP Coach HUD (turn off if PVPLAB| lines show in chat)", { defaultValue: c.bfHud })
+        .dropdown("Follow-along cues", ["Off (test yourself)", "Auto: fade out as I get consistent", "Always on"], { defaultValueIndex: c.guide })
+        .toggle("Sounds (right/wrong, jump-reset count-in)", { defaultValue: c.sounds });
     const r = await f.show(p);
     if (r.canceled || !r.formValues) return;
     const v = r.formValues;
     c.iframes = Number(v[0]); c.iframeKB = !!v[1]; c.noCrits = !!v[2]; c.switchDelay = Number(v[3]);
     c.kbPreset = Number(v[4]); c.kbH = Number(v[5]) / 100; c.kbV = Number(v[6]) / 100; c.actionbar = !!v[7]; c.bfHud = !!v[8];
+    c.guide = Number(v[9]); c.sounds = !!v[10];
     saveCfg();
     p.sendMessage("§a[PvP Lab] Rules saved.");
 }
 
-async function statsMenu(p) {
-    const s = loadStats(p);
+async function statsMenu(p, api) {
+    const tr = api.levels(p);
+    const s = tr.c.stats;
     const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "-");
     const drills = Object.entries(s.drills ?? {}).map(([k, d]) => `§7${k}: best §f${d.bestPct}%§7, last §f${d.lastPct}%§7 (${d.runs} runs)`).join("\n") || "§7none yet";
     const body = [
@@ -107,6 +113,10 @@ async function statsMenu(p) {
         `§7Hits from the outspacing band (2.4–3.0) §f${pct(s.inBand, s.spacedHits)}`,
         `§7Swings §f${s.swings}`,
         "", "§lDrills§r", drills,
+        "", "§lSkills (last 20 reps)§r",
+        ...Object.entries(SKILLS).map(([k, n]) => { const sk = tr.skill(k); return `§7${n}: §f${sk.h.length ? Math.round(tr.acc(k) * 100) + "%" : "-"}§7  cue ${["off", "faint", "full"][tr.level(k)]}`; }),
+        "", "§lLevels§r", Object.keys(LADDER).map((k) => `§7${k} §fL${tr.drillLevel(k)}`).join("§7 · "),
+        `§7Daily routine streak §f${s.routine?.streak ?? 0}§7 days (${s.routine?.runs ?? 0} runs)`,
     ].join("\n");
     await new ActionFormData().title("My PvP Lab stats").body(body).button("OK").show(p);
 }
