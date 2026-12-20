@@ -1,26 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" font-family="Segoe UI, Arial, sans-serif" font-size="13">
-  <rect width="760" height="360" fill="#0f1117"/>
-  <text x="20" y="28" fill="#e8e8f0" font-size="16" font-weight="600">Reach is measured eye → hitbox. 1 block = 80 px</text>
-  <!-- ground -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <rect width="760" height="380" fill="#0f1117"/>
+  <text x="20" y="28" fill="#e8e8f0" font-size="16" font-weight="600">Reach is measured eye → hitbox (1 block = 80 px)</text>
   <line x1="20" y1="300" x2="740" y2="300" stroke="#555" stroke-width="2"/>
-  <!-- attacker box -->
-  <rect x="80" y="156" width="48" height="144" fill="none" stroke="#7aa2ff" stroke-width="2"/>
-  <circle cx="104" cy="170" r="5" fill="#7aa2ff"/>
-  <text x="60" y="320" fill="#7aa2ff">you (eye 1.62)</text>
-  <!-- target box at 3 blocks horizontal: near face x = 104+240=344 -->
-  <rect x="344" y="156" width="48" height="144" fill="none" stroke="#ff8a7a" stroke-width="2"/>
-  <text x="330" y="320" fill="#ff8a7a">target, same level</text>
-  <!-- rays -->
-  <line x1="104" y1="170" x2="344" y2="170" stroke="#9be89b" stroke-width="2"/>
-  <text x="170" y="160" fill="#9be89b">aim at your eye line → 3.00 horizontal</text>
-  <line x1="104" y1="170" x2="306" y2="300" stroke="#ffd27a" stroke-width="2" stroke-dasharray="6 4"/>
-  <text x="140" y="262" fill="#ffd27a">aim at feet → ray hits 3.0 limit after only 2.53 horizontal</text>
-  <!-- elevation example -->
-  <rect x="560" y="76" width="48" height="144" fill="none" stroke="#ff8a7a" stroke-width="2"/>
-  <rect x="540" y="220" width="88" height="80" fill="#2a2d38" stroke="#555"/>
-  <text x="520" y="66" fill="#ff8a7a">opponent 1 block higher</text>
-  <circle cx="584" cy="90" r="5" fill="#ff8a7a"/>
-  <line x1="584" y1="90" x2="408" y2="156" stroke="#ff8a7a" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="430" y="112" fill="#ff8a7a">they aim down: 2.89 horizontal</text>
-  <text x="410" y="200" fill="#9be89b">your level eye ray still enters their box: 3.00</text>
+  <!-- LEFT: same level -->
+  <text x="20" y="60" fill="#c8c8d8" font-weight="600">A. Same level</text>
+  <rect x="40" y="156" width="48" height="144" fill="none" stroke="#7aa2ff" stroke-width="2"/>
+  <circle cx="64" cy="170" r="5" fill="#7aa2ff"/>
+  <rect x="304" y="156" width="48" height="144" fill="none" stroke="#ff8a7a" stroke-width="2"/>
+  <line x1="64" y1="170" x2="304" y2="170" stroke="#9be89b" stroke-width="2.5"/>
+  <line x1="64" y1="170" x2="266" y2="300" stroke="#ffd27a" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="40" y="326" fill="#7aa2ff">you (eye 1.62)</text>
+  <text x="290" y="326" fill="#ff8a7a">target</text>
+  <text x="40" y="96" fill="#9be89b">━ aim at your eye line: full 3.00 blocks</text>
+  <text x="40" y="116" fill="#ffd27a">┅ aim at feet: the 3.0 limit runs out at 2.53</text>
+  <!-- RIGHT: elevation -->
+  <text x="420" y="60" fill="#c8c8d8" font-weight="600">B. They stand 1 block higher</text>
+  <rect x="440" y="156" width="48" height="144" fill="none" stroke="#7aa2ff" stroke-width="2"/>
+  <circle cx="464" cy="170" r="5" fill="#7aa2ff"/>
+  <rect x="600" y="220" width="96" height="80" fill="#2a2d38" stroke="#555"/>
+  <rect x="624" y="76" width="48" height="144" fill="none" stroke="#ff8a7a" stroke-width="2"/>
+  <circle cx="648" cy="90" r="5" fill="#ff8a7a"/>
+  <line x1="464" y1="170" x2="624" y2="170" stroke="#9be89b" stroke-width="2.5"/>
+  <line x1="648" y1="90" x2="488" y2="156" stroke="#ff8a7a" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="430" y="326" fill="#7aa2ff">you</text>
+  <text x="610" y="326" fill="#ff8a7a">them</text>
+  <text x="420" y="96" fill="#9be89b">━ your level ray: 3.00</text>
+  <text x="420" y="116" fill="#ff8a7a">┅ they aim down: 2.89</text>
+  <text x="20" y="360" fill="#9a9aaa">Rule: aim at the part of their hitbox closest to your eye. Being 0.2–1.6 blocks lower costs you nothing and costs them reach.</text>
 </svg>

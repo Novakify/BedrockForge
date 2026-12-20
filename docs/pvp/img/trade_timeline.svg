@@ -23,6 +23,6 @@
   <text x="484" y="169" fill="#0f1117">ground</text>
   <!-- window -->
   <line x1="448" y1="40" x2="448" y2="260" stroke="#9be89b" stroke-dasharray="4 3"/>
-  <text x="456" y="240" fill="#9be89b">t≈12: A's immunity ends while B has already been grounded ~1 tick</text>
-  <text x="456" y="256" fill="#9be89b">and A is still falling, so B lands the next cold hit and the combo starts</text>
+  <text x="64" y="236" fill="#9be89b">t≈12: A's immunity ends. B has been on the ground for ~1 tick, A is still falling,</text>
+  <text x="64" y="254" fill="#9be89b">so B lands the next cold hit and starts the combo.</text>
 </svg>
