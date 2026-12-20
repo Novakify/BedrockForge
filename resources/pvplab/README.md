@@ -23,10 +23,11 @@ Passing a drill set (80%+) levels the drill up (faster / less regular bots, up t
   (stops showing once you W-tap 80% of the time on your own; the client reads your W/S keys for this).
 - **Strafe**: standing in a straight line in range for a second shows **< STRAFE >**.
 - **Aim + sweet spot**: the lab reads their real hitbox from the game (0.6 x 1.8 standing, shorter when sneaking) and
-  marks the sweet spot inside it, which moves with the fight:
+  outlines the sweet-spot box inside it (on the side facing you), which moves with the fight:
   level ground = **neck/head**, they're in the air = **legs/feet**, you're in the air = **head** (the closest part of
   their box to your eye = the most reach). Aim % = crosshair on the hitbox, Sweet % = on the sweet spot. Every hit shows
-  which part you hit, next to the crosshair: green when it was the sweet spot, orange with where to aim when it wasn't.
+  which part you hit, next to the crosshair: green + a bell ping when it was the sweet spot, orange with where to aim
+  when it wasn't. The outline fades with the cue once your Sweet % holds at 80%.
 - **Sounds**: a soft chime for right, a low note for wrong, rising notes through a combo, a fanfare when a cue fades.
 
 ## What's in it

@@ -182,6 +182,8 @@ ok("sweet spot: neck on level ground, legs when they're airborne, head when you'
     look(122.75);
     assert.deepEqual([tr.aimInfo(bot).sweet, tr.aimInfo(bot).zone], [true, "head"]);
     assert.ok(Math.abs(tr.aimInfo(bot).spot.y - 122.62) < 0.01, "marker sits on the head zone");
+    const o = tr.outline(bot);
+    assert.equal(o.length, 8); assert.ok(o.every((q) => q.y >= 122.43 && q.y <= 122.81 && Math.abs(q.z - 2.7) < 0.01), "outline on the near face, head band");
 });
 ok("uses the game's real hitbox when it has one (sneaking = shorter box)", () => {
     const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });
@@ -198,6 +200,10 @@ ok("a hit on the wrong part tells you the sweet spot", () => {
     c.tick(500, bot, null);
     c.onHit(true, 501, 2.9, bot);
     assert.match(notes(c), /Hit their head. Sweet spot was their legs\/feet/);
+    assert.ok(!p.sounds.some((x) => x[0] === "note.bell"), "no sweet ping on a wrong-zone hit");
+    const d2 = { y: 122.0 - 122.62, z: 2.7 }, n2 = Math.hypot(d2.y, d2.z); p.view = { x: 0, y: d2.y / n2, z: d2.z / n2 };
+    c.tick(560, bot, null); c.onHit(true, 561, 2.9, bot);
+    assert.ok(p.sounds.some((x) => x[0] === "note.bell"), "sweet ping on a legs hit");
 });
 ok("strafe drill: bot misses count as good reps", () => {
     const p = fakePlayer("you"); const c = new Coach(p); c.startDrill("strafe", "Strafe", 3);

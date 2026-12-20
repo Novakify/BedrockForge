@@ -89,7 +89,7 @@ export class Trainer {
     sound(kind, pitch = 1) {
         if (!cfg().sounds) return;
         const ids = { ok: ["random.orb", 1.4, 0.35], miss: ["note.bass", 0.7, 0.5], good: ["random.levelup", pitch, 0.4],
-                      tick: ["note.hat", 1.6, 0.6], tock: ["note.snare", 1.2, 0.8], now: ["note.pling", 1.6, 0.7], combo: ["note.pling", pitch, 0.5] };
+                      tick: ["note.hat", 1.6, 0.6], sweet: ["note.bell", 1.8, 0.45], tock: ["note.snare", 1.2, 0.8], now: ["note.pling", 1.6, 0.7], combo: ["note.pling", pitch, 0.5] };
         const [id, pi, vol] = ids[kind] ?? ids.ok;
         try { this.p.playSound(id, { pitch: kind === "good" || kind === "combo" ? pitch : pi, volume: vol }); } catch { }
     }
@@ -142,9 +142,9 @@ export class Trainer {
             }
             const lvl = Math.max(this.level("aim"), this.level("sweet"));
             const every = lvl === 2 ? 3 : lvl === 1 ? 10 : 0;
-            if (every && t - this.lastMarker >= every) {   // a small marker ON the sweet spot: it moves with the situation
+            if (every && t - this.lastMarker >= every) {   // the sweet-spot box, outlined on the side facing you; it moves with the situation
                 this.lastMarker = t;
-                try { sim.dimension.spawnParticle("minecraft:villager_happy", aim.spot); } catch { }
+                for (const pt of (lvl === 2 ? this.outline(sim) : [aim.spot])) { try { sim.dimension.spawnParticle("minecraft:villager_happy", pt); } catch { } }
             }
         }
 
@@ -209,11 +209,25 @@ export class Trainer {
     }
     onTarget(sim) { return this.aimInfo(sim).on; }
 
+    // corners + edge midpoints of the sweet-spot zone, on the face of their box that points at you
+    outline(sim) {
+        const b = this.box(sim), z = this.zone(sim), H = b.y1 - b.y0, me = this.p.location;
+        const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+        let ux = me.x - cx, uz = me.z - cz; const n = Math.hypot(ux, uz) || 1; ux /= n; uz /= n;
+        const half = (b.x1 - b.x0) / 2, fx = cx + ux * half, fz = cz + uz * half;   // front face centre
+        const sx = -uz * half, sz = ux * half;                                       // sideways along that face
+        const ylo = b.y0 + H * z.lo, yhi = b.y0 + H * z.hi, ym = (ylo + yhi) / 2;
+        const pts = [];
+        for (const [k, y] of [[-1, ylo], [0, ylo], [1, ylo], [-1, yhi], [0, yhi], [1, yhi], [-1, ym], [1, ym]]) pts.push({ x: fx + sx * k, y, z: fz + sz * k });
+        return pts;
+    }
+
     // you landed a hit: was it on the sweet spot for that situation?
     hitZone(t) {
         const a = this.lastAim;
         if (!a || !a.on) return;
         this.record("sweet", a.sweet);
+        if (a.sweet) this.sound("sweet");   // its own bright ping: your hands learn "that spot = that sound"
         const part = a.frac < 0.35 ? "legs" : a.frac < 0.72 ? "body" : a.frac < 0.85 ? "neck" : "head";
         if (!a.sweet && t - this.lastZoneNote > 60) {
             this.lastZoneNote = t;
