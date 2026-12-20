@@ -2,7 +2,8 @@
 // node tests/pvplab/run.mjs
 import { cpSync, mkdirSync, rmSync, symlinkSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+const imp = (f) => import(pathToFileURL(f).href);
 import assert from "node:assert/strict";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -12,12 +13,12 @@ mkdirSync(build, { recursive: true });
 cpSync(join(here, "../../resources/pvplab/PvPLab_BP/scripts"), build, { recursive: true });
 if (!existsSync(join(build, "node_modules"))) symlinkSync(join(here, "stubs"), join(build, "node_modules"), "junction");
 
-const { system } = await import(join(build, "node_modules/@minecraft/server/index.js"));
-const { fakePlayer } = await import(join(here, "fake.js"));
-const { Coach } = await import(join(build, "coach.js"));
-const { Bot, BOT_TYPES, DIFFS } = await import(join(build, "bots.js"));
-const { cfg } = await import(join(build, "config.js"));
-const { LADDER } = await import(join(build, "trainer.js"));
+const { system } = await imp(join(build, "node_modules/@minecraft/server/index.js"));
+const { fakePlayer } = await imp(join(here, "fake.js"));
+const { Coach } = await imp(join(build, "coach.js"));
+const { Bot, BOT_TYPES, DIFFS } = await imp(join(build, "bots.js"));
+const { cfg } = await imp(join(build, "config.js"));
+const { LADDER } = await imp(join(build, "trainer.js"));
 
 let pass = 0;
 const ok = (name, f) => { f(); pass++; console.log("  ok  " + name); };
@@ -219,8 +220,8 @@ ok("bot reports misses and its swing plan", () => {
 
 // --- main.js end-to-end: routine walks through every step without the game -------------------
 {
-    const { world } = await import(join(build, "node_modules/@minecraft/server/index.js"));
-    await import(join(build, "main.js"));
+    const { world } = await imp(join(build, "node_modules/@minecraft/server/index.js"));
+    await imp(join(build, "main.js"));
     const p = fakePlayer("you", { x: 0, y: 121, z: 34 });
     const titles = []; p.onScreenDisplay.setTitle = (t) => titles.push(t);
     ok("main.js: /scriptevent pvplab:routine starts step 1 and the lab ticks 100 s cleanly", () => {
