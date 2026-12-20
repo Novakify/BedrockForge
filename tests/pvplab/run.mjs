@@ -157,13 +157,53 @@ ok("jump-reset count-in follows the bot's real swing plan", () => {
 ok("aim tracking: crosshair on them counts, off them doesn't", () => {
     const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });
     const c = new Coach(p); c.startDrill("aim", "Aim", 2);
-    p.view = { x: 0, y: -0.15, z: 1 };                    // looking at them
+    p.view = { x: 0, y: -0.02, z: 1 };                    // looking at their neck (level ground)
     for (let t = 1; t <= 40; t++) c.tick(t, bot, null);
     p.view = { x: 1, y: 0, z: 0 };                        // looking away
     for (let t = 41; t <= 80; t++) c.tick(t, bot, null);
-    assert.deepEqual(sent(p, "aim").map((x) => x.pct), [100, 0]);
+    assert.deepEqual(sent(p, "aim").map((x) => [x.pct, x.sweet]), [[100, 100], [0, 0]]);
     assert.ok(p.msgs.some((m) => m.includes("done: §e1/2")));
     assert.ok(bot.particles > 0, "aim marker shown at guide level 2");
+});
+ok("sweet spot: neck on level ground, legs when they're airborne, head when you're airborne", () => {
+    const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });
+    const c = new Coach(p), tr = c.tr;
+    const look = (y) => { const d = { x: 0, y: y - (p.location.y + 1.62), z: 2.7 }, n = Math.hypot(d.y, d.z); p.view = { x: 0, y: d.y / n, z: d.z / n }; };
+    look(122.6);                                       // their neck/head
+    assert.deepEqual([tr.aimInfo(bot).on, tr.aimInfo(bot).sweet, tr.aimInfo(bot).zone], [true, true, "neck"]);
+    look(121.9);                                       // their chest
+    assert.deepEqual([tr.aimInfo(bot).on, tr.aimInfo(bot).sweet], [true, false]);
+    bot.isOnGround = false; bot.location.y = 121.8;    // knocked up
+    look(122.0);                                       // their feet
+    assert.deepEqual([tr.aimInfo(bot).sweet, tr.aimInfo(bot).zone], [true, "legs"]);
+    look(123.3);                                       // their head while they're airborne = wrong spot
+    assert.equal(tr.aimInfo(bot).sweet, false);
+    bot.isOnGround = true; bot.location.y = 121; p.isOnGround = false; p.location.y = 122.0;   // YOU jumped
+    look(122.75);
+    assert.deepEqual([tr.aimInfo(bot).sweet, tr.aimInfo(bot).zone], [true, "head"]);
+    assert.ok(Math.abs(tr.aimInfo(bot).spot.y - 122.62) < 0.01, "marker sits on the head zone");
+    const o = tr.outline(bot);
+    assert.equal(o.length, 8); assert.ok(o.every((q) => q.y >= 122.43 && q.y <= 122.81 && Math.abs(q.z - 2.7) < 0.01), "outline on the near face, head band");
+});
+ok("uses the game's real hitbox when it has one (sneaking = shorter box)", () => {
+    const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });
+    bot.getAABB = () => ({ center: { x: 0, y: 121.75, z: 3 }, extent: { x: 0.3, y: 0.75, z: 0.3 } });
+    const tr = new Coach(p).tr;
+    p.view = { x: 0, y: 0, z: 1 };                     // eye height 122.62 is ABOVE a 1.5-tall sneaking box
+    assert.equal(tr.aimInfo(bot).on, false);
+});
+ok("a hit on the wrong part tells you the sweet spot", () => {
+    const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });
+    const c = new Coach(p);
+    bot.isOnGround = false; bot.location.y = 121.8;
+    const d = { y: 123.5 - 122.62, z: 2.7 }, n = Math.hypot(d.y, d.z); p.view = { x: 0, y: d.y / n, z: d.z / n };
+    c.tick(500, bot, null);
+    c.onHit(true, 501, 2.9, bot);
+    assert.match(notes(c), /Hit their head. Sweet spot was their legs\/feet/);
+    assert.ok(!p.sounds.some((x) => x[0] === "note.bell"), "no sweet ping on a wrong-zone hit");
+    const d2 = { y: 122.0 - 122.62, z: 2.7 }, n2 = Math.hypot(d2.y, d2.z); p.view = { x: 0, y: d2.y / n2, z: d2.z / n2 };
+    c.tick(560, bot, null); c.onHit(true, 561, 2.9, bot);
+    assert.ok(p.sounds.some((x) => x[0] === "note.bell"), "sweet ping on a legs hit");
 });
 ok("strafe drill: bot misses count as good reps", () => {
     const p = fakePlayer("you"); const c = new Coach(p); c.startDrill("strafe", "Strafe", 3);

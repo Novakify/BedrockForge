@@ -63,7 +63,8 @@ struct State {
     std::string cue; int cueLvl = 0; int64_t cueAt = 0;
     struct Skill { int lvl = 2, acc = -1; };
     std::map<std::string, Skill> skills;
-    int aimPct = -1; int64_t aimAt = 0;
+    int aimPct = -1, sweetPct = -1; int64_t aimAt = 0;
+    std::string zoneWant, hitPart; bool hitSweet = false; int64_t hitPartAt = 0;
     std::string toast; bool toastGood = true; int64_t toastAt = 0;
     std::string routine; int64_t routineAt = 0;
 } gS;
@@ -125,7 +126,8 @@ void handle(json::Value const& v, std::string const& raw) {
         if (k == "wtap") { int const r = wtapRate(); if (r >= 80) return; }   // you already W-tap on your own: no prompt
         gS.cue = k; gS.cueLvl = int(v["lvl"].asInt()); gS.cueAt = now; return;
     } else if (e == "guide") { gS.skills[v["k"].asString()] = {int(v["lvl"].asInt()), int(v["acc"].asInt())}; }
-    else if (e == "aim") { gS.aimPct = int(v["pct"].asInt()); gS.aimAt = now; }
+    else if (e == "aim") { gS.aimPct = int(v["pct"].asInt()); gS.sweetPct = int(v["sweet"].asInt(-1)); gS.zoneWant = v["zone"].asString(); gS.aimAt = now; }
+    else if (e == "zone") { gS.hitPart = v["part"].asString(); gS.zoneWant = v["want"].asString(); gS.hitSweet = v["sweet"].asBool(); gS.hitPartAt = now; }
     else if (e == "set") {
         int const lv = int(v["level"].asInt()), prev = int(v["prev"].asInt()), pct = int(v["pct"].asInt());
         gS.toastGood = pct >= 80;
@@ -246,7 +248,7 @@ void draw(Frame& f) {
 
     // skills: how consistent you are and whether its cue is still on (full / faint / off = you own it)
     {
-        static char const* const kOrder[][2] = {{"jr", "JR"}, {"hs", "HS"}, {"aim", "AIM"}, {"space", "RNG"}, {"strafe", "STR"}, {"combo", "CMB"}};
+        static char const* const kOrder[][2] = {{"jr", "JR"}, {"hs", "HS"}, {"aim", "AIM"}, {"sweet", "SWT"}, {"space", "RNG"}, {"strafe", "STR"}, {"combo", "CMB"}};
         float cx = x;
         for (auto const& [k, lab] : kOrder) {
             auto it = gS.skills.find(k);
@@ -259,7 +261,11 @@ void draw(Frame& f) {
         }
         y += 10;
         std::string extra;
-        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) extra += std::format("aim on target {}%   ", gS.aimPct);
+        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) {
+            extra += std::format("aim {}%", gS.aimPct);
+            if (gS.sweetPct >= 0) extra += std::format("  sweet {}%", gS.sweetPct);
+            extra += "   ";
+        }
         if (int const r = wtapRate(); r >= 0) extra += std::format("W-tap {}%", r);
         if (!extra.empty()) { bf::hud::drawLabel(ctx, x, y, extra, kDim, 0.65f); y += 10; }
     }
@@ -296,6 +302,14 @@ void draw(Frame& f) {
         bf::hud::fillBox(ctx, bx, by, bw, 3, {1, 1, 1, 0.18f});
         bf::hud::fillBox(ctx, bx, by, bw * std::min(1.f, k), 3, window ? kGood : Rgba{1, 1, 1, 0.7f});
         if (window) bf::hud::drawLabel(ctx, f.width / 2 - tw("JUMP", 0.7f) / 2, by + 5, "JUMP", kGood, 0.7f);
+    }
+
+    // your last hit vs the sweet spot for that moment (neck level / legs when they're up / head when you're up)
+    if (!gS.hitPart.empty() && now - gS.hitPartAt < 700) {
+        float const a = 1.f - float(now - gS.hitPartAt) / 700.f;
+        std::string const t = gS.hitSweet ? gS.hitPart : std::format("{}  (aim {})", gS.hitPart, gS.zoneWant);
+        Rgba c = gS.hitSweet ? kGood : kBad; c.a = a * 0.9f;
+        bf::hud::drawLabel(ctx, f.width / 2 + 10, f.height / 2 - 4, t, c, 0.65f);
     }
 
     // follow-along prompt under the crosshair (dimmer when the cue is fading)

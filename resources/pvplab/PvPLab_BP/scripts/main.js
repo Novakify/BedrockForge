@@ -23,7 +23,7 @@ const DRILLS = {
     jr:     { bot: "metronome", label: "Jump reset" },
     hs:     { bot: "firsthit",  label: "Hit select" },
     combo:  { bot: "bag",       label: "Combo 3+" },
-    aim:    { bot: "aimbag",    label: "Aim: keep your crosshair on them" },
+    aim:    { bot: "aimbag",    label: "Aim: sweet spot" },
     strafe: { bot: "turret",    label: "Strafe: make it miss" },
     chase:  { bot: "runner",    label: "Chase", of: 0 },
 };
