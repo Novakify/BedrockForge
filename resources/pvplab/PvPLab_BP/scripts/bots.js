@@ -20,6 +20,7 @@ export const BOT_TYPES = [
     { id: "bag",       name: "DRILL Combo: strafing punching bag",  drill: "combo" },
     { id: "runner",    name: "DRILL Chase: runner",                 drill: "chase" },
     { id: "aimbag",    name: "DRILL Aim: jumping strafer",          drill: "aim" },
+    { id: "turret",    name: "DRILL Strafe: tracking swinger",      drill: "strafe" },
 ];
 
 export const DIFFS = [
@@ -41,6 +42,9 @@ export class Bot {
         this.start = at;
         this.metroPeriod = opts.metroPeriod ?? 12;      // JR drill: ticks between swings
         this.metroJitter = opts.metroJitter ?? 0;       // JR drill: random +- ticks (0 = steady beat)
+        this.fast = !!opts.fast;                        // top drill level: quicker strafes / swings
+        this.onSwing = opts.onSwing ?? null;            // (hit:boolean) => void, for the strafe drill
+        this.swings = 0; this.misses = 0;
         const name = "Bot " + this.type.name.split(" ")[0].replace(/[^A-Za-z]/g, "");
         this.sim = spawnSimulatedPlayer({ dimension: player.dimension, x: at[0] + 0.5, y: at[1], z: at[2] + 0.5 }, name, GameMode.Survival);
         this.sim.addTag("pvplab"); this.sim.addTag("pvplab_bot");
@@ -53,6 +57,14 @@ export class Bot {
         this.mode = "fight"; this.modeUntil = 0;
         this.cycle = 0;            // drill cycles (hit-select reps)
         this.dead = false;
+    }
+
+    /** ticks until this bot's next planned swing (its rhythm), or -1. Used for the jump-reset count-in. */
+    swingDue(t) {
+        if (this.dead || this.nextClick < t) return -1;
+        const d = this.type.drill;
+        if (d === "jr" || d === "strafe" || (!d && !this.hsWait && this.mode === "fight")) return this.nextClick - t;
+        return -1;
     }
 
     get valid() { try { return this.sim.isValid; } catch { return false; } }
@@ -123,6 +135,11 @@ export class Bot {
                 else { fwd = dist < 9 ? -1 : 0; side = this.strafeStep(t, "wide") * 0.7; sprint = true; }
                 break;
             }
+            case "strafe": {     // holds range and swings on a steady rhythm with human aim lag: strafe so it misses
+                fwd = dist > 2.9 ? 1 : dist < 2.3 ? -0.6 : 0; sprint = false;
+                if (t >= this.nextClick && dist < 3.4) { click = true; this.nextClick = t + (this.fast ? irnd(7, 9) : irnd(9, 12)); }
+                break;
+            }
             case "aim": {         // jumps and strafes, never attacks
                 fwd = dist > 3.2 ? 1 : dist < 2.2 ? -1 : 0; side = this.strafeStep(t, "wide");
                 if (sim.isOnGround && Math.random() < 0.08) jump = true;
@@ -167,7 +184,11 @@ export class Bot {
             sim.isSprinting = sprint && fwd > 0.5;
             if (Math.abs(fwd) > 0.05 || Math.abs(side) > 0.05) sim.moveRelative(side, fwd, 1); else sim.stopMoving();
             if (jump && sim.isOnGround) sim.jump();
-            if (click) sim.attack();
+            if (click) {
+                const hit = !!sim.attack();
+                this.swings++; if (!hit) this.misses++; this.lastSwingT = t;
+                if (this.onSwing) this.onSwing(hit);
+            }
         } catch { }
     }
 
@@ -175,7 +196,8 @@ export class Bot {
         if (style === "none") return 0;
         if (t >= this.strafeUntil) {
             const s = style === "mix" ? (Math.random() < 0.5 ? "short" : "wide") : style;
-            const len = s === "wide" ? irnd(12, 30) : irnd(4, 10);
+            let len = s === "wide" ? irnd(12, 30) : irnd(4, 10);
+            if (this.fast) len = Math.max(3, Math.round(len * 0.6));
             this.strafe = Math.random() < 0.15 ? 0 : (this.strafe >= 0 ? -1 : 1) * (Math.random() < 0.8 ? 1 : -1);
             this.strafeUntil = t + len;
         }

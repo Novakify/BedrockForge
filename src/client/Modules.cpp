@@ -1005,9 +1005,11 @@ void registerBuiltins() {
     };
     // [PvP Lab] the coach HUD for the PvP Lab practice world (resources/pvplab). Feedback only: it shows what the lab
     // measured about your own play. Nothing to show anywhere else (no lab events on servers).
-    r.add("pvp_coach", "PvP Coach", Category::Combat, "PvP Lab practice HUD: reach, combos, jump-reset timing, drills", true).hud = [](Frame& f) {
-        pvpcoach::draw(f);
-    };
+    {
+        auto& pc = r.add("pvp_coach", "PvP Coach", Category::Combat, "PvP Lab practice HUD: reach, combos, jump-reset timing, drills", true);
+        pc.toggleSetting("beat", "Jump-reset beat light", true).toggleSetting("log", "Save session log (progress report)", true);
+        pc.hud = [](Frame& f) { pvpcoach::draw(f); };
+    }
     r.add("cps", "CPS", Category::Hud, "Left | right clicks per second", true).hud = [](Frame& f) {
         std::lock_guard lock(gMutex);
         f.infoLines.push_back(std::format("CPS {} | {}", clicksPerSecond(gLeftClicks), clicksPerSecond(gRightClicks)));

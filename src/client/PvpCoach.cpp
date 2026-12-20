@@ -1,18 +1,28 @@
-// PvP Coach HUD (see PvpCoach.h). Data: JSON events from the PvP Lab script (resources/pvplab).
+// PvP Coach HUD (see PvpCoach.h). Data: JSON events from the PvP Lab script (resources/pvplab) + your own keys.
+// Everything here is feedback about YOUR play: it never presses, aims or clicks anything.
 #include "client/PvpCoach.h"
 #include "client/Module.h"
 #include "bf/Hud.h"
 #include "lyrics/core/Json.h"
+#include "ll/api/mod/NativeMod.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <deque>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace bedrock_forge::client::pvpcoach {
+bool keyDown(int vk);   // PvpCoach_win.cpp
+bool gameFocused();
+
 namespace {
 using bf::hud::Rgba;
 namespace json = bf::lyrics::json;
@@ -22,40 +32,118 @@ int64_t nowMs() {
 }
 float tw(std::string const& s, float sc) { return 6.0f * sc * float(s.size()); }
 
+constexpr int kW = 'W', kA = 'A', kS = 'S', kD = 'D', kSpace = 0x20;
+
 struct Note { std::string text; int kind; int64_t at; };   // kind 0 info, 1 good, 2 bad
+struct KeyStats {           // your inputs this round (read from your own keyboard)
+    int     hitsWithW = 0, wTaps = 0, sTaps = 0;   // after your hits: did you ease off W (W-tap) or tap S?
+    int64_t aMs = 0, dMs = 0;                       // strafe time each way while fighting
+    int     spaceTaps = 0;
+};
 struct State {
     std::mutex m;
     int64_t    lastMsg = 0;
     float      reach = -1; int combo = 0, their = 0;
     std::deque<Note> feed;
     std::string drillLabel; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
-    // last jump-reset / knockback measurement
     std::string kbQ; float kbTravel = 0, kbBase = -1; int64_t kbAt = 0;
+    // beat light: when their next hit is likely (from their rhythm)
+    int64_t lastTakenAt = 0; std::deque<int> takenGaps;
     // round card
-    std::string roundTitle, roundLine1, roundLine2; bool roundWon = false; int64_t roundAt = 0;
+    std::string roundTitle, roundLine1, roundLine2, roundLine3; bool roundWon = false; int64_t roundAt = 0;
+    std::vector<std::pair<int, int>> timeline;   // (tick offset, 1 = your hit / 0 = theirs)
     int64_t comboFlashAt = 0;
+    // key analysis
+    KeyStats ks;
+    std::vector<int64_t> pendingWtap;   // your hits waiting to see if you eased off W
+    bool wPrev = false, sPrev = false, spPrev = false; int64_t lastKeyPoll = 0;
+    std::deque<int> wtapHist;           // your last 20 hits: did you W-tap (1) or not (0)
+    // follow-along cues from the trainer (they fade as you get consistent)
+    int64_t beatAt = 0, beatDueAt = 0; int beatLvl = 0;
+    std::string cue; int cueLvl = 0; int64_t cueAt = 0;
+    struct Skill { int lvl = 2, acc = -1; };
+    std::map<std::string, Skill> skills;
+    int aimPct = -1; int64_t aimAt = 0;
+    std::string toast; bool toastGood = true; int64_t toastAt = 0;
+    std::string routine; int64_t routineAt = 0;
 } gS;
+
+int wtapRate() {
+    if (gS.wtapHist.size() < 10) return -1;
+    int s = 0; for (int x : gS.wtapHist) s += x;
+    return int(100 * s / int(gS.wtapHist.size()));
+}
+void pushWtap(int ok) { gS.wtapHist.push_back(ok); if (gS.wtapHist.size() > 20) gS.wtapHist.pop_front(); }
 
 Rgba kNeon{0.78f, 0.42f, 1.0f, 1.0f};
 Rgba kGood{0.45f, 1.0f, 0.55f, 1.0f};
 Rgba kBad{1.0f, 0.62f, 0.35f, 1.0f};
+Rgba kDim{0.8f, 0.8f, 0.8f, 1.0f};
 
-void handle(json::Value const& v) {
+// session log: one JSON line per coach event, for progress reports (tools/PvPLab/report.py)
+void logLine(std::string const& line) {
+    if (auto* m = Registry::get().find("pvp_coach"); m && !m->flag("log", true)) return;
+    try {
+        static std::filesystem::path dir;
+        if (dir.empty()) { dir = ll::mod::NativeMod::current()->getModDir() / "logs" / "pvplab"; std::filesystem::create_directories(dir); }
+        std::time_t const t = std::time(nullptr);
+        std::tm tm{};
+        localtime_s(&tm, &t);
+        char day[16]; std::strftime(day, sizeof day, "%Y-%m-%d", &tm);
+        std::ofstream(dir / (std::string(day) + ".jsonl"), std::ios::app) << "{\"ts\":" << int64_t(t) << ",\"ev\":" << line << "}\n";
+    } catch (...) {}
+}
+
+std::string keyLine(KeyStats const& k) {
+    int const wt = k.hitsWithW ? int(std::lround(100.0 * k.wTaps / k.hitsWithW)) : -1;
+    int64_t const tot = k.aMs + k.dMs;
+    int const a = tot > 500 ? int(std::lround(100.0 * double(k.aMs) / double(tot))) : -1;
+    std::string s = wt >= 0 ? std::format("W-tap after hits {}%", wt) : "W-tap after hits -";
+    s += std::format("   S-taps {}", k.sTaps);
+    s += a >= 0 ? std::format("   strafe A {}% / D {}%", a, 100 - a) : "   strafe -";
+    return s;
+}
+
+void handle(json::Value const& v, std::string const& raw) {
     std::string const e = v["e"].asString();
     std::lock_guard l(gS.m);
-    gS.lastMsg = nowMs();
-    if (e == "live") { gS.reach = float(v["reach"].asNumber(-1)); gS.combo = int(v["combo"].asInt()); gS.their = int(v["their"].asInt()); }
-    else if (e == "hit") { gS.combo = int(v["combo"].asInt()); gS.their = int(v["their"].asInt()); }
-    else if (e == "combo") gS.comboFlashAt = nowMs();
+    int64_t const now = nowMs();
+    gS.lastMsg = now;
+    if (e == "live") { gS.reach = float(v["reach"].asNumber(-1)); gS.combo = int(v["combo"].asInt()); gS.their = int(v["their"].asInt()); return; }
+    if (e == "hit") {
+        gS.combo = int(v["combo"].asInt()); gS.their = int(v["their"].asInt());
+        if (v["by"].asString() == "you") {
+            if (keyDown(kW)) { gS.ks.hitsWithW++; gS.pendingWtap.push_back(now); }
+        } else {
+            if (gS.lastTakenAt && now - gS.lastTakenAt < 1500) { gS.takenGaps.push_back(int(now - gS.lastTakenAt)); if (gS.takenGaps.size() > 6) gS.takenGaps.pop_front(); }
+            gS.lastTakenAt = now;
+        }
+    } else if (e == "combo") gS.comboFlashAt = now;
+    else if (e == "beat") { gS.beatAt = now; gS.beatDueAt = now + v["due"].asInt() * 50; gS.beatLvl = int(v["lvl"].asInt()); return; }
+    else if (e == "cue") {
+        std::string const k = v["k"].asString();
+        if (k == "wtap") { int const r = wtapRate(); if (r >= 80) return; }   // you already W-tap on your own: no prompt
+        gS.cue = k; gS.cueLvl = int(v["lvl"].asInt()); gS.cueAt = now; return;
+    } else if (e == "guide") { gS.skills[v["k"].asString()] = {int(v["lvl"].asInt()), int(v["acc"].asInt())}; }
+    else if (e == "aim") { gS.aimPct = int(v["pct"].asInt()); gS.aimAt = now; }
+    else if (e == "set") {
+        int const lv = int(v["level"].asInt()), prev = int(v["prev"].asInt()), pct = int(v["pct"].asInt());
+        gS.toastGood = pct >= 80;
+        gS.toast = lv > prev ? std::format("LEVEL UP  L{}   ({}%)", lv, pct) : lv < prev ? std::format("Back to L{}   ({}%)", lv, pct) : std::format("Set done  {}%", pct);
+        gS.toastAt = now;
+    } else if (e == "routine") {
+        if (v["done"].asBool()) { gS.routine.clear(); gS.toast = std::format("ROUTINE DONE  streak {}", v["streak"].asInt()); gS.toastGood = true; gS.toastAt = now; }
+        else { gS.routine = std::format("ROUTINE {}/{}  {}", v["step"].asInt(), v["of"].asInt(), v["label"].asString()); gS.routineAt = now; }
+    }
     else if (e == "note") {
         std::string const k = v["kind"].asString();
-        gS.feed.push_back({v["text"].asString(), k == "good" ? 1 : k == "bad" ? 2 : 0, nowMs()});
+        gS.feed.push_back({v["text"].asString(), k == "good" ? 1 : k == "bad" ? 2 : 0, now});
         while (gS.feed.size() > 4) gS.feed.pop_front();
     } else if (e == "drill") {
         gS.drillLabel = v["label"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
         gS.drillOf = int(v["of"].asInt()); gS.drillBest = int(v["best"].asInt());
     } else if (e == "kb") {
-        gS.kbQ = v["q"].asString(); gS.kbTravel = float(v["travel"].asNumber()); gS.kbAt = nowMs();
+        gS.kbQ = v["q"].asString(); gS.kbTravel = float(v["travel"].asNumber()); gS.kbAt = now;
         gS.kbBase = v["base"].isNull() ? -1.f : float(v["base"].asNumber());
     } else if (e == "round") {
         gS.roundWon = v["won"].asBool();
@@ -63,8 +151,33 @@ void handle(json::Value const& v) {
         gS.roundLine1 = std::format("hits {} / {}   best combo {}   accuracy {}%", v["dealt"].asInt(), v["taken"].asInt(), v["best"].asInt(), v["acc"].asInt());
         gS.roundLine2 = std::format("first hit {}/{}   hit selects {}/{}   jump resets {}/{}   reach {:.2f}",
                                     v["first"].asInt(), v["ex"].asInt(), v["hs"].asInt(), v["hsTry"].asInt(), v["jr"].asInt(), v["jrTry"].asInt(), v["reach"].asNumber());
-        gS.roundAt = nowMs();
+        gS.roundLine3 = keyLine(gS.ks);
+        gS.timeline.clear();
+        for (auto const& p : v["tl"].items()) gS.timeline.emplace_back(int(p[size_t{0}].asInt()), int(p[size_t{1}].asInt()));
+        gS.roundAt = now;
+        logLine(std::format("{{\"e\":\"keys\",\"wtap\":{},\"hitsW\":{},\"stap\":{},\"aMs\":{},\"dMs\":{},\"space\":{}}}",
+                            gS.ks.wTaps, gS.ks.hitsWithW, gS.ks.sTaps, gS.ks.aMs, gS.ks.dMs, gS.ks.spaceTaps));
+        gS.ks = {};
     }
+    logLine(raw);
+}
+
+// your keys, ~60 times a second while the lab is running
+void pollKeys(int64_t now) {
+    if (!gameFocused()) { gS.lastKeyPoll = now; return; }
+    int64_t const dt = gS.lastKeyPoll ? std::min<int64_t>(now - gS.lastKeyPoll, 100) : 0;
+    gS.lastKeyPoll = now;
+    bool const w = keyDown(kW), s = keyDown(kS), a = keyDown(kA), d = keyDown(kD), sp = keyDown(kSpace);
+    if (gS.reach >= 0 && gS.reach < 4.5f) { if (a && !d) gS.ks.aMs += dt; if (d && !a) gS.ks.dMs += dt; }
+    if (sp && !gS.spPrev) gS.ks.spaceTaps++;
+    // a W-tap = you let go of W within 300 ms of landing a hit; an S-tap = you tapped S in that window
+    for (auto it = gS.pendingWtap.begin(); it != gS.pendingWtap.end();) {
+        if (now - *it > 300) { pushWtap(0); it = gS.pendingWtap.erase(it); continue; }
+        if (!w && gS.wPrev) { gS.ks.wTaps++; pushWtap(1); it = gS.pendingWtap.erase(it); continue; }
+        if (s && !gS.sPrev) { gS.ks.sTaps++; pushWtap(1); it = gS.pendingWtap.erase(it); continue; }
+        ++it;
+    }
+    gS.wPrev = w; gS.sPrev = s; gS.spPrev = sp;
 }
 } // namespace
 
@@ -72,7 +185,8 @@ bool onChat(std::string const& message) {
     auto const at = message.find("PVPLAB|");
     if (at == std::string::npos) return false;
     try {
-        if (auto v = json::parse(std::string_view(message).substr(at + 7))) handle(*v);
+        std::string const raw = message.substr(at + 7);
+        if (auto v = json::parse(raw)) handle(*v, raw);
     } catch (...) {}
     return true;
 }
@@ -80,47 +194,45 @@ bool onChat(std::string const& message) {
 void draw(Frame& f) {
     std::lock_guard l(gS.m);
     int64_t const now = nowMs();
-    if (gS.lastMsg == 0 || now - gS.lastMsg > 5000) return;   // no lab running: nothing to show
+    if (gS.lastMsg == 0 || now - gS.lastMsg > 5000) return;   // no lab running: nothing to show (servers never send these)
+    pollKeys(now);
+    auto* mod = Registry::get().find("pvp_coach");
+    bool const beatOn = !mod || mod->flag("beat", true);
     auto& ctx = f.ctx;
-    float const sc = 1.0f, W = 190.f, x = f.width - W - 8.f, y0 = f.height * 0.30f;
+    float const W = 200.f, x = f.width - W - 8.f, y0 = f.height * 0.28f;
     float y = y0;
 
-    // panel
-    bf::hud::fillBox(ctx, x - 6, y - 6, W + 12, 132, {0.05f, 0.03f, 0.09f, 0.62f});
-    bf::hud::fillBox(ctx, x - 6, y - 6, 2, 132, kNeon);
+    bf::hud::fillBox(ctx, x - 6, y - 6, W + 12, 166, {0.05f, 0.03f, 0.09f, 0.62f});
+    bf::hud::fillBox(ctx, x - 6, y - 6, 2, 166, kNeon);
     bf::hud::drawLabel(ctx, x, y, "PVP COACH", kNeon, 0.8f);
+    if (!gS.routine.empty()) bf::hud::drawLabel(ctx, x + 62, y, gS.routine, {0.55f, 0.85f, 1.0f, 1}, 0.7f);
     y += 12;
 
-    // range bar: 0..4 blocks, green band 2.4..3.0 (outspacing), your current reach marker
+    // range bar 0..4 blocks: red = too close, green = outspacing band 2.4..3.0
     if (gS.reach >= 0) {
-        float const bw = W, bh = 6;
-        auto px = [&](float d) { return x + std::clamp(d / 4.f, 0.f, 1.f) * bw; };
-        bf::hud::fillBox(ctx, x, y, bw, bh, {1, 1, 1, 0.12f});
-        bf::hud::fillBox(ctx, px(0.f), y, px(1.8f) - px(0.f), bh, {1.0f, 0.35f, 0.3f, 0.35f});
-        bf::hud::fillBox(ctx, px(2.4f), y, px(3.0f) - px(2.4f), bh, {0.45f, 1.0f, 0.55f, 0.55f});
-        bf::hud::fillBox(ctx, px(gS.reach) - 1, y - 2, 2, bh + 4, {1, 1, 1, 1});
+        auto px = [&](float d) { return x + std::clamp(d / 4.f, 0.f, 1.f) * W; };
+        bf::hud::fillBox(ctx, x, y, W, 6, {1, 1, 1, 0.12f});
+        bf::hud::fillBox(ctx, px(0.f), y, px(1.8f) - px(0.f), 6, {1.0f, 0.35f, 0.3f, 0.35f});
+        bf::hud::fillBox(ctx, px(2.4f), y, px(3.0f) - px(2.4f), 6, {0.45f, 1.0f, 0.55f, 0.55f});
+        bf::hud::fillBox(ctx, px(gS.reach) - 1, y - 2, 2, 10, {1, 1, 1, 1});
         std::string const lab = gS.reach < 1.8f ? "too close" : gS.reach <= 3.0f ? "in range" : "out of range";
-        Rgba const c = gS.reach < 1.8f ? kBad : gS.reach <= 3.0f ? kGood : Rgba{0.8f, 0.8f, 0.8f, 1};
-        bf::hud::drawLabel(ctx, x, y + 9, std::format("reach {:.1f}  {}", gS.reach, lab), c, 0.75f);
+        bf::hud::drawLabel(ctx, x, y + 9, std::format("reach {:.1f}  {}", gS.reach, lab), gS.reach < 1.8f ? kBad : gS.reach <= 3.0f ? kGood : kDim, 0.75f);
         y += 22;
     }
 
-    // combos
     float const flash = gS.comboFlashAt && now - gS.comboFlashAt < 300 ? 1.f - float(now - gS.comboFlashAt) / 300.f : 0.f;
     bf::hud::drawLabel(ctx, x, y, std::format("COMBO {}", gS.combo), {1, 1, 1 - flash * 0.5f, 1}, 1.2f + flash * 0.3f);
-    bf::hud::drawLabel(ctx, x + 110, y + 3, std::format("theirs {}", gS.their), gS.their >= 2 ? kBad : Rgba{0.8f, 0.8f, 0.8f, 1}, 0.75f);
+    bf::hud::drawLabel(ctx, x + 110, y + 3, std::format("theirs {}", gS.their), gS.their >= 2 ? kBad : kDim, 0.75f);
     y += 18;
 
-    // last jump reset / knockback
     if (!gS.kbQ.empty() && now - gS.kbAt < 4000) {
         std::string t = gS.kbQ == "clean" ? "JR clean" : gS.kbQ == "late" ? "JR late" : gS.kbQ == "early" ? "JR early" : gS.kbQ == "air" ? "hit in the air" : "no JR";
         t += std::format("  pushed {:.1f}", gS.kbTravel);
         if (gS.kbBase >= 0) t += std::format(" (usual {:.1f})", gS.kbBase);
-        bf::hud::drawLabel(ctx, x, y, t, gS.kbQ == "clean" ? kGood : gS.kbQ == "none" ? Rgba{0.8f, 0.8f, 0.8f, 1} : kBad, 0.75f);
+        bf::hud::drawLabel(ctx, x, y, t, gS.kbQ == "clean" ? kGood : gS.kbQ == "none" ? kDim : kBad, 0.75f);
     }
     y += 12;
 
-    // drill
     if (!gS.drillLabel.empty()) {
         std::string const t = gS.drillOf ? std::format("{}  {}/{}  ({} of {})", gS.drillLabel, gS.drillOk, gS.drillRep, gS.drillRep, gS.drillOf)
                                          : std::format("{}  {}/{}", gS.drillLabel, gS.drillOk, gS.drillRep);
@@ -132,7 +244,26 @@ void draw(Frame& f) {
     }
     y += 16;
 
-    // feed (fades after 6 s)
+    // skills: how consistent you are and whether its cue is still on (full / faint / off = you own it)
+    {
+        static char const* const kOrder[][2] = {{"jr", "JR"}, {"hs", "HS"}, {"aim", "AIM"}, {"space", "RNG"}, {"strafe", "STR"}, {"combo", "CMB"}};
+        float cx = x;
+        for (auto const& [k, lab] : kOrder) {
+            auto it = gS.skills.find(k);
+            int const acc = it == gS.skills.end() ? -1 : it->second.acc;
+            int const lvl = it == gS.skills.end() ? 2 : it->second.lvl;
+            Rgba c = lvl == 0 ? kGood : lvl == 1 ? Rgba{1, 0.85f, 0.4f, 1} : kDim;
+            std::string const t = acc >= 0 ? std::format("{} {}", lab, acc) : std::string(lab);
+            bf::hud::drawLabel(ctx, cx, y, t, c, 0.62f);
+            cx += tw(t, 0.62f) + 6;
+        }
+        y += 10;
+        std::string extra;
+        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) extra += std::format("aim on target {}%   ", gS.aimPct);
+        if (int const r = wtapRate(); r >= 0) extra += std::format("W-tap {}%", r);
+        if (!extra.empty()) { bf::hud::drawLabel(ctx, x, y, extra, kDim, 0.65f); y += 10; }
+    }
+
     for (auto const& n : gS.feed) {
         float const a = std::clamp(1.f - float(now - n.at - 4000) / 2000.f, 0.f, 1.f);
         if (a <= 0) continue;
@@ -144,15 +275,62 @@ void draw(Frame& f) {
         y += 10;
     }
 
-    // round card, centre, 7 s
-    if (gS.roundAt && now - gS.roundAt < 7000) {
-        float const cw = std::max(tw(gS.roundLine2, 0.8f), tw(gS.roundLine1, 0.8f)) + 20, cx = (f.width - cw) / 2, cy = f.height * 0.18f;
-        bf::hud::fillBox(ctx, cx, cy, cw, 44, {0.05f, 0.03f, 0.09f, 0.72f});
+    // beat light (training wheels for jump resets): fills toward their PREDICTED next hit, from their own rhythm.
+    // It shows timing you could read yourself (their swing rhythm); turn it off once you've got the feel.
+    bool const exactBeat = gS.beatAt && now - gS.beatAt < 2500;
+    if (beatOn && exactBeat && now < gS.beatDueAt + 150) {
+        // their swing is on its way: the bar fills to it; jump when it's full (the TOCK sound lands on the same moment)
+        float const k = std::clamp(1.f - float(gS.beatDueAt - now) / float(std::max<int64_t>(1, gS.beatDueAt - gS.beatAt)), 0.f, 1.f);
+        float const bw = 46, bx = f.width / 2 - bw / 2, by = f.height / 2 + 14;
+        bool const window = std::abs(now - gS.beatDueAt) <= 75;
+        float const al = gS.beatLvl >= 2 ? 1.f : 0.45f;
+        bf::hud::fillBox(ctx, bx, by, bw, 3, {1, 1, 1, 0.18f * al});
+        bf::hud::fillBox(ctx, bx, by, bw * k, 3, window ? Rgba{kGood.r, kGood.g, kGood.b, al} : Rgba{1, 1, 1, 0.7f * al});
+        if (window) bf::hud::drawLabel(ctx, f.width / 2 - tw("JUMP", 0.7f) / 2, by + 5, "JUMP", {kGood.r, kGood.g, kGood.b, al}, 0.7f);
+    } else if (beatOn && !exactBeat && gS.lastTakenAt && now - gS.lastTakenAt < 1200 && gS.reach >= 0 && gS.reach < 3.6f) {
+        int gap = 500;
+        if (!gS.takenGaps.empty()) { int s = 0; for (int g : gS.takenGaps) s += g; gap = s / int(gS.takenGaps.size()); }
+        float const k = float(now - gS.lastTakenAt) / float(gap);
+        float const bw = 46, bx = f.width / 2 - bw / 2, by = f.height / 2 + 14;
+        bool const window = k > 0.88f && k < 1.12f;
+        bf::hud::fillBox(ctx, bx, by, bw, 3, {1, 1, 1, 0.18f});
+        bf::hud::fillBox(ctx, bx, by, bw * std::min(1.f, k), 3, window ? kGood : Rgba{1, 1, 1, 0.7f});
+        if (window) bf::hud::drawLabel(ctx, f.width / 2 - tw("JUMP", 0.7f) / 2, by + 5, "JUMP", kGood, 0.7f);
+    }
+
+    // follow-along prompt under the crosshair (dimmer when the cue is fading)
+    if (!gS.cue.empty() && now - gS.cueAt < 450) {
+        float const a = (gS.cueLvl >= 2 ? 1.f : 0.5f) * (1.f - float(now - gS.cueAt) / 450.f);
+        std::string t; Rgba c{1, 1, 1, a}; float sc = 1.0f;
+        if (gS.cue == "now") { t = "NOW"; c = {kGood.r, kGood.g, kGood.b, a}; sc = 1.4f; }
+        else if (gS.cue == "back") { t = "BACK  (tap S)"; c = {kBad.r, kBad.g, kBad.b, a}; }
+        else if (gS.cue == "wtap") { t = "W-tap"; c = {1, 1, 1, a * 0.8f}; sc = 0.8f; }
+        else if (gS.cue == "strafe") { t = "< STRAFE >"; c = {0.55f, 0.85f, 1.0f, a}; }
+        if (!t.empty()) bf::hud::drawLabel(ctx, f.width / 2 - tw(t, sc) / 2, f.height / 2 + 26, t, c, sc);
+    }
+    if (!gS.toast.empty() && now - gS.toastAt < 2500) {
+        float const a = std::clamp(1.f - float(now - gS.toastAt - 1800) / 700.f, 0.f, 1.f);
+        Rgba c = gS.toastGood ? kGood : kBad; c.a = a;
+        bf::hud::drawLabel(ctx, f.width / 2 - tw(gS.toast, 1.2f) / 2, f.height * 0.36f, gS.toast, c, 1.2f);
+    }
+
+    // round card, centre, 8 s: numbers + your keys + a hit timeline (green you, orange them)
+    if (gS.roundAt && now - gS.roundAt < 8000) {
+        float const cw = std::max({tw(gS.roundLine2, 0.8f), tw(gS.roundLine1, 0.8f), tw(gS.roundLine3, 0.8f)}) + 20;
+        float const cx = (f.width - cw) / 2, cy = f.height * 0.16f, ch = 66;
+        bf::hud::fillBox(ctx, cx, cy, cw, ch, {0.05f, 0.03f, 0.09f, 0.75f});
         bf::hud::fillBox(ctx, cx, cy, cw, 2, gS.roundWon ? kGood : kBad);
         bf::hud::drawLabel(ctx, cx + (cw - tw(gS.roundTitle, 1.1f)) / 2, cy + 6, gS.roundTitle, gS.roundWon ? kGood : kBad, 1.1f);
         bf::hud::drawLabel(ctx, cx + 10, cy + 20, gS.roundLine1, {1, 1, 1, 1}, 0.8f);
-        bf::hud::drawLabel(ctx, cx + 10, cy + 31, gS.roundLine2, {0.8f, 0.8f, 0.8f, 1}, 0.8f);
+        bf::hud::drawLabel(ctx, cx + 10, cy + 31, gS.roundLine2, kDim, 0.8f);
+        bf::hud::drawLabel(ctx, cx + 10, cy + 42, gS.roundLine3, kDim, 0.8f);
+        if (!gS.timeline.empty()) {
+            int const span = std::max(1, gS.timeline.back().first);
+            float const tx = cx + 10, tw2 = cw - 20, ty = cy + 55;
+            bf::hud::fillBox(ctx, tx, ty + 3, tw2, 1, {1, 1, 1, 0.2f});
+            for (auto const& [t, you] : gS.timeline)
+                bf::hud::fillBox(ctx, tx + tw2 * float(t) / float(span) - 1, you ? ty : ty + 4, 2, 4, you ? kGood : kBad);
+        }
     }
-    (void)sc;
 }
 } // namespace bedrock_forge::client::pvpcoach

@@ -57,6 +57,12 @@ jobs:
           xmake run LyricsCoreTests
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: PvP Lab logic tests (coach, trainer, bots, routine)
+        shell: pwsh
+        run: |
+          node tests/pvplab/run.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Syntax-check PowerShell scripts
         shell: pwsh
         run: |
@@ -82,6 +88,7 @@ jobs:
           mkdir -p out/BedrockForgeCore/resources && cp -r resources/lyricsflow out/BedrockForgeCore/resources/lyricsflow
           cp -r resources/client out/BedrockForgeCore/resources/client
           cp -r resources/pvplab out/BedrockForgeCore/resources/pvplab
+          cp tools/PvPLab/report.py out/BedrockForgeCore/resources/pvplab/report.py
           cp -r third_party/lyricsflow out/BedrockForgeCore/resources/lyricsflow/licenses
           cd out
           git init -q -b builds

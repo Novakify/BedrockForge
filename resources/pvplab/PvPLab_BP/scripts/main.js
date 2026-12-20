@@ -7,13 +7,26 @@ import { cfg } from "./config.js";
 import { ARENAS, LOBBY, Y, buildAll } from "./arena.js";
 import { giveKit, menuItem } from "./kits.js";
 import { installRules, voidCheck } from "./rules.js";
-import { Bot } from "./bots.js";
+import { Bot, BOT_TYPES } from "./bots.js";
 import { Coach } from "./coach.js";
 import { openMenu } from "./menu.js";
+import { ROUTINE } from "./trainer.js";
 
-/** @type {{player:any, bot:Bot|null, coach:Coach|null, arena:any, round:number, wins:number, losses:number, resetAt:number, pausedUntil:number}|null} */
+/** @type {{player:any, bot:Bot|null, coach:Coach|null, arena:any, round:number, wins:number, losses:number, resetAt:number, pausedUntil:number, rounds:number, diffIdx:number}|null} */
 let S = null;
 const coaches = new Map();
+/** daily routine in progress: { i, results: [{kind,label,pct}] } */
+let R = null;
+
+// which bot + settings each drill uses, at the player's current drill level (trainer.js LADDER)
+const DRILLS = {
+    jr:     { bot: "metronome", label: "Jump reset" },
+    hs:     { bot: "firsthit",  label: "Hit select" },
+    combo:  { bot: "bag",       label: "Combo 3+" },
+    aim:    { bot: "aimbag",    label: "Aim: keep your crosshair on them" },
+    strafe: { bot: "turret",    label: "Strafe: make it miss" },
+    chase:  { bot: "runner",    label: "Chase", of: 0 },
+};
 
 function coachFor(p) {
     let c = coaches.get(p.id);
@@ -27,7 +40,20 @@ const tp = (e, at, faceAt) => {
 const heal = (e) => { try { e.getComponent("minecraft:health")?.resetToMaxValue(); } catch { } };
 
 const api = {
-    start(p, typeIdx, diffIdx, drill) {
+    /** start a drill at your level. of = reps per set */
+    drill(p, kind, of) {
+        const d = DRILLS[kind]; if (!d) return;
+        const coach = coachFor(p);
+        const lv = coach.tr.levelParams(kind), level = coach.tr.drillLevel(kind);
+        const ti = BOT_TYPES.findIndex((b) => b.id === d.bot);
+        api.start(p, ti, lv.diff ?? 1, { kind, label: `${d.label} · L${level}`, of: of ?? d.of ?? 20, metroPeriod: lv.period, metroJitter: lv.jitter, fast: lv.fast });
+    },
+    routine(p) {
+        R = { i: 0, results: [] };
+        p.sendMessage("§b[PvP Lab] §lDaily routine§r§b: aim, jump reset, hit select, combo, strafe, then a 3-round fight. About 12 minutes. Cues fade as you get consistent.");
+        routineStep(p);
+    },
+    start(p, typeIdx, diffIdx, drill, rounds) {
         api.stop(p, false);
         const c = cfg();
         const arena = ARENAS[c.arena] ?? ARENAS[0];
@@ -36,9 +62,10 @@ const api = {
         try { p.setSpawnPoint({ dimension: p.dimension, x: arena.you[0] + 0.5, y: arena.you[1], z: arena.you[2] + 0.5 }); } catch { }
         const coach = coachFor(p);
         coach.resetRound(); coach.drill = null;
-        const bot = new Bot(p, typeIdx, diffIdx, arena.bot, drill ?? {});
+        const bot = new Bot(p, typeIdx, diffIdx, arena.bot, { ...(drill ?? {}), onSwing: (hit) => { if (S?.coach) S.coach.tr.onBotSwing(hit); } });
+        coach.onSetDone = (kind, pct, levelChanged) => onSetDone(p, kind, pct, levelChanged);
         tp(bot.sim, arena.bot, arena.you);
-        S = { player: p, bot, coach, arena, round: 1, wins: 0, losses: 0, resetAt: 0, pausedUntil: system.currentTick + 40 };
+        S = { player: p, bot, coach, arena, round: 1, wins: 0, losses: 0, resetAt: 0, pausedUntil: system.currentTick + 40, rounds: rounds ?? c.rounds, diffIdx };
         if (drill) coach.startDrill(drill.kind, drill.label, drill.of ?? 20);
         p.sendMessage(`§a[PvP Lab] ${bot.type.name} (${bot.diff.name}) on ${arena.name}. Go in 2 s.`);
         p.onScreenDisplay.setTitle("§e3", { fadeInDuration: 0, stayDuration: 15, fadeOutDuration: 5, subtitle: "§7PvP Lab" });
@@ -46,18 +73,57 @@ const api = {
     stop(p, toLobby) {
         if (S?.bot) S.bot.remove();
         S = null;
+        if (toLobby) R = null;
         if (toLobby) { tp(p, LOBBY); p.removeTag("pvplab"); p.sendMessage("§7[PvP Lab] Stopped."); }
     },
     rebuild(p) { buildAll(p); },
+    levels: (p) => coachFor(p).tr,
     kbTest,
 };
+
+// a drill set finished: next routine step, or the next set (at the new level if it changed)
+function onSetDone(p, kind, pct, levelChanged) {
+    if (R) {
+        const step = ROUTINE[R.i];
+        if (step && step.kind === kind) {
+            R.results.push({ kind, label: step.label, pct });
+            R.i++;
+            system.runTimeout(() => routineStep(p), 40);
+        }
+        return;
+    }
+    if (levelChanged) system.runTimeout(() => { if (S?.coach?.drill?.kind === kind) api.drill(p, kind); }, 40);
+}
+
+function routineStep(p) {
+    if (!R) return;
+    const step = ROUTINE[R.i];
+    const coach = coachFor(p);
+    if (!step) { coach.tr.routineDone(R.results); R = null; api.stop(p, true); return; }
+    coach.send({ e: "routine", step: R.i + 1, of: ROUTINE.length, label: step.label });
+    p.onScreenDisplay.setTitle(`§b${step.label}`, { fadeInDuration: 0, stayDuration: 40, fadeOutDuration: 10, subtitle: `§7Step ${R.i + 1} of ${ROUTINE.length}` });
+    if (step.kind === "fight") {
+        const lv = Math.min(3, Math.max(0, coach.stats.levels.fight ?? 1));
+        api.start(p, BOT_TYPES.findIndex((b) => b.id === "balanced"), lv, null, step.of);
+    } else api.drill(p, step.kind, step.of);
+}
 
 function newRound(won) {
     if (!S) return;
     S.coach.roundEnd(won);
     if (won) S.wins++; else S.losses++;
-    const c = cfg();
-    if (S.round >= c.rounds) {
+    if (S.round >= S.rounds) {
+        if (R && ROUTINE[R.i]?.kind === "fight") {      // routine fight over: grade it, adapt the fight level, finish
+            const pct = Math.round(100 * S.wins / Math.max(1, S.wins + S.losses));
+            const st = S.coach.stats, cur = st.levels.fight ?? 1;
+            st.levels.fight = pct >= 66 ? Math.min(3, cur + 1) : pct < 34 ? Math.max(0, cur - 1) : cur;
+            R.results.push({ kind: "fight", label: `Fight vs ${S.bot.diff.name}`, pct });
+            R.i++;
+            const p = S.player;
+            system.runTimeout(() => routineStep(p), 60);
+            S.resetAt = 0;
+            return;
+        }
         S.player.sendMessage(`§e[PvP Lab] Match over: §f${S.wins}-${S.losses}§e. Next match starts now (menu > Stop to quit).`);
         S.round = 0; S.wins = 0; S.losses = 0;
     }
@@ -71,8 +137,8 @@ installRules((att, victim, t) => {
     const p = S.player, b = S.bot?.sim;
     if (!b) return;
     const d = Math.hypot(att.location.x - victim.location.x, att.location.z - victim.location.z);
-    if (att.id === p.id && victim.id === b.id) { S.coach.onHit(true, t, d); S.bot.onTaken(t); }
-    else if (att.id === b.id && victim.id === p.id) { S.coach.onHit(false, t, d); S.coach.onTaken(t, att.location); S.bot.onDealt(t); }
+    if (att.id === p.id && victim.id === b.id) { S.coach.onHit(true, t, d, b); S.bot.onTaken(t); }
+    else if (att.id === b.id && victim.id === p.id) { S.coach.onHit(false, t, d, b); S.coach.onTaken(t, att.location); S.bot.onDealt(t); }
 });
 
 world.afterEvents.playerSwingStart.subscribe((e) => { if (S && e.player.id === S.player.id && String(e.swingSource) === "Attack") S.coach.onSwing(); });
@@ -112,6 +178,8 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     else if (e.id === "pvplab:stop") api.stop(p, true);
     else if (e.id === "pvplab:kbtest") kbTest(p);
     else if (e.id === "pvplab:build") buildAll(p);
+    else if (e.id === "pvplab:routine") api.routine(p);
+    else if (e.id === "pvplab:drill") api.drill(p, (e.message || "jr").trim());
 });
 
 function ensureMenuItem(p) {
@@ -141,7 +209,7 @@ system.runInterval(() => {
     }
     const botOk = S.bot && S.bot.valid && !S.bot.dead;
     if (t >= S.pausedUntil && botOk) S.bot.tick(t);
-    S.coach.tick(t, botOk ? S.bot.sim.location : null);
+    S.coach.tick(t, botOk ? S.bot.sim : null, botOk ? S.bot : null);
     voidCheck(botOk ? [S.player, S.bot.sim] : [S.player]);
 }, 1);
 
