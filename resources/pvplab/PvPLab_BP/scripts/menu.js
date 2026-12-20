@@ -1,0 +1,111 @@
+// The PvP Lab menu (compass item or /scriptevent pvplab:menu)
+import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
+import { cfg, saveCfg, loadStats } from "./config.js";
+import { ARENAS } from "./arena.js";
+import { KITS } from "./kits.js";
+import { BOT_TYPES, DIFFS } from "./bots.js";
+
+/** @param {import("@minecraft/server").Player} p  @param {any} api  (functions from main.js) */
+export async function openMenu(p, api) {
+    const c = cfg();
+    const f = new ActionFormData().title("§lPvP Lab").body(
+        `§7Arena: §f${ARENAS[c.arena].name}\n§7Kit: §f${KITS[c.kit].name}\n§7Knockback: §f${c.kbPreset ? `custom ${c.kbH}/${c.kbV}` : "vanilla"}§7, i-frames §f${c.iframes}§7 ticks, crits §f${c.noCrits ? "off" : "on"}`)
+        .button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
+        .button("Measure knockback (test)").button("My stats").button("Stop / lobby").button("Rebuild arenas");
+    const r = await f.show(p);
+    if (r.canceled || r.selection === undefined) return;
+    switch (r.selection) {
+        case 0: return fightMenu(p, api);
+        case 1: return drillMenu(p, api);
+        case 2: return arenaMenu(p);
+        case 3: return rulesMenu(p);
+        case 4: return api.kbTest(p);
+        case 5: return statsMenu(p);
+        case 6: return api.stop(p, true);
+        case 7: return api.rebuild(p);
+    }
+}
+
+async function fightMenu(p, api) {
+    const fighters = BOT_TYPES.map((b, i) => ({ b, i })).filter((x) => !x.b.drill);
+    const f = new ModalFormData().title("Fight a bot")
+        .dropdown("Opponent type", fighters.map((x) => x.b.name), { defaultValueIndex: 0 })
+        .dropdown("Difficulty", DIFFS.map((d) => d.name), { defaultValueIndex: 2 });
+    const r = await f.show(p);
+    if (r.canceled || !r.formValues) return;
+    api.start(p, fighters[Number(r.formValues[0])].i, Number(r.formValues[1]), null);
+}
+
+async function drillMenu(p, api) {
+    const f = new ActionFormData().title("Drills").body("§7Each drill counts reps and grades you. 20 reps per run.")
+        .button("Jump reset: steady beat (every 12 ticks)")
+        .button("Jump reset: uneven beat (harder)")
+        .button("Hit select: bot always hits first")
+        .button("Combo: hold 3+ hits on a strafing bag")
+        .button("Chase: catch a runner")
+        .button("Aim: track a jumping strafer");
+    const r = await f.show(p);
+    if (r.canceled || r.selection === undefined) return;
+    const id = (k) => BOT_TYPES.findIndex((b) => b.id === k);
+    const drills = [
+        [id("metronome"), { kind: "jr", label: "Jump reset (steady)", metroPeriod: 12, metroJitter: 0 }],
+        [id("metronome"), { kind: "jr", label: "Jump reset (uneven)", metroPeriod: 12, metroJitter: 3 }],
+        [id("firsthit"),  { kind: "hs", label: "Hit select" }],
+        [id("bag"),       { kind: "combo", label: "Combo 3+" }],
+        [id("runner"),    { kind: "chase", label: "Chase", of: 0 }],
+        [id("aimbag"),    { kind: "aim", label: "Aim", of: 0 }],
+    ];
+    const [ti, d] = drills[r.selection];
+    api.start(p, ti, 1, d);
+}
+
+async function arenaMenu(p) {
+    const c = cfg();
+    const f = new ModalFormData().title("Arena & kit")
+        .dropdown("Arena", ARENAS.map((a) => a.name), { defaultValueIndex: c.arena })
+        .dropdown("Kit (you and the bot get the same)", KITS.map((k) => k.name), { defaultValueIndex: c.kit })
+        .slider("Rounds per match", 1, 15, { defaultValue: c.rounds, valueStep: 1 });
+    const r = await f.show(p);
+    if (r.canceled || !r.formValues) return;
+    c.arena = Number(r.formValues[0]); c.kit = Number(r.formValues[1]); c.rounds = Number(r.formValues[2]);
+    saveCfg();
+    p.sendMessage("§a[PvP Lab] Saved. Start a fight or drill to use it.");
+}
+
+async function rulesMenu(p) {
+    const c = cfg();
+    const f = new ModalFormData().title("Combat rules")
+        .slider("Hurt immunity (ticks, vanilla 10)", 4, 14, { defaultValue: c.iframes, valueStep: 1 })
+        .toggle("Knockback during immunity (vanilla Bedrock behaviour)", { defaultValue: c.iframeKB })
+        .toggle("No critical hits (Hive)", { defaultValue: c.noCrits })
+        .slider("Hotbar switch delay (ticks)", 0, 4, { defaultValue: c.switchDelay, valueStep: 1 })
+        .dropdown("Knockback", ["Vanilla Bedrock", "Custom (sliders below)"], { defaultValueIndex: c.kbPreset })
+        .slider("Custom horizontal knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
+        .slider("Custom vertical knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbV * 100), valueStep: 1 })
+        .toggle("Coach text on the action bar (off if you use the Bedrock Forge PvP Coach HUD)", { defaultValue: c.actionbar });
+    const r = await f.show(p);
+    if (r.canceled || !r.formValues) return;
+    const v = r.formValues;
+    c.iframes = Number(v[0]); c.iframeKB = !!v[1]; c.noCrits = !!v[2]; c.switchDelay = Number(v[3]);
+    c.kbPreset = Number(v[4]); c.kbH = Number(v[5]) / 100; c.kbV = Number(v[6]) / 100; c.actionbar = !!v[7];
+    saveCfg();
+    p.sendMessage("§a[PvP Lab] Rules saved.");
+}
+
+async function statsMenu(p) {
+    const s = loadStats(p);
+    const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "-");
+    const drills = Object.entries(s.drills ?? {}).map(([k, d]) => `§7${k}: best §f${d.bestPct}%§7, last §f${d.lastPct}%§7 (${d.runs} runs)`).join("\n") || "§7none yet";
+    const body = [
+        `§7Fights §f${s.fights}§7, won §f${pct(s.wins, s.fights)}`,
+        `§7Hits dealt / taken §f${s.hitsDealt} / ${s.hitsTaken}`,
+        `§7First hit §f${pct(s.firstHits, s.exchanges)}§7 of exchanges`,
+        `§7Hit selects §f${s.hsGood}/${s.hsTried}`,
+        `§7Jump resets clean §f${s.jrClean}/${s.jrTried}`,
+        `§7Best combo §f${s.bestCombo}§7, average §f${s.combos ? (s.comboSum / s.combos).toFixed(1) : "-"}`,
+        `§7Hits from the outspacing band (2.4–3.0) §f${pct(s.inBand, s.spacedHits)}`,
+        `§7Swings §f${s.swings}`,
+        "", "§lDrills§r", drills,
+    ].join("\n");
+    await new ActionFormData().title("My PvP Lab stats").body(body).button("OK").show(p);
+}
