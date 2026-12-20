@@ -13,7 +13,8 @@ export const DEFAULTS = {
     kbV: 0.40,            // vertical knockback (vanilla cap 0.4). Hive leans vertical. TEST-ME
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
-    actionbar: true,      // coach text on the action bar (turn off when the Bedrock Forge "PvP Coach" HUD is on)
+    actionbar: true,
+    bfHud: true,          // send coach events to the Bedrock Forge "PvP Coach" HUD (hidden chat lines). Off if you see PVPLAB| text in chat      // coach text on the action bar (turn off when the Bedrock Forge "PvP Coach" HUD is on)
     // --- session ---
     arena: 0,             // index into ARENAS
     kit: 3,               // index into KITS

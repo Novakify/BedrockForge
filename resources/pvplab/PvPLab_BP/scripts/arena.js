@@ -51,6 +51,10 @@ function island(dim, cx, cz, wool) {
 export function buildAll(player) {
     const dim = player.dimension;
     try { dim.runCommand("tickingarea add -20 100 -40 110 140 110 pvplab true"); } catch { }
+    for (const cmd of ["gamerule keepinventory true", "gamerule doimmediaterespawn true", "gamerule dodaylightcycle false",
+                       "gamerule doweathercycle false", "time set noon", "gamerule domobspawning false", "gamerule showcoordinates true"]) {
+        try { dim.runCommand(cmd); } catch { }
+    }
     player.teleport({ x: LOBBY[0] + 0.5, y: LOBBY[1] + 1, z: LOBBY[2] + 0.5 });
     player.sendMessage("§7[PvP Lab] Building arenas...");
     system.runTimeout(() => {

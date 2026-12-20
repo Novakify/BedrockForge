@@ -75,7 +75,7 @@ installRules((att, victim, t) => {
     else if (att.id === b.id && victim.id === p.id) { S.coach.onHit(false, t, d); S.coach.onTaken(t, att.location); S.bot.onDealt(t); }
 });
 
-world.afterEvents.playerSwingStart.subscribe((e) => { if (S && e.player.id === S.player.id) S.coach.onSwing(); });
+world.afterEvents.playerSwingStart.subscribe((e) => { if (S && e.player.id === S.player.id && String(e.swingSource) === "Attack") S.coach.onSwing(); });
 world.afterEvents.entityHitEntity.subscribe((e) => { if (S && e.damagingEntity.id === S.player.id && S.bot && e.hitEntity.id === S.bot.sim.id) S.coach.onConnect(); });
 world.afterEvents.playerButtonInput.subscribe((e) => {
     if (S && e.player.id === S.player.id && e.button === "Jump" && e.newButtonState === "Pressed") S.coach.onJumpPress(system.currentTick);

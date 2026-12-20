@@ -82,12 +82,13 @@ async function rulesMenu(p) {
         .dropdown("Knockback", ["Vanilla Bedrock", "Custom (sliders below)"], { defaultValueIndex: c.kbPreset })
         .slider("Custom horizontal knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
         .slider("Custom vertical knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbV * 100), valueStep: 1 })
-        .toggle("Coach text on the action bar (off if you use the Bedrock Forge PvP Coach HUD)", { defaultValue: c.actionbar });
+        .toggle("Coach text on the action bar (off if you use the Bedrock Forge PvP Coach HUD)", { defaultValue: c.actionbar })
+        .toggle("Send to the Bedrock Forge PvP Coach HUD (turn off if PVPLAB| lines show in chat)", { defaultValue: c.bfHud });
     const r = await f.show(p);
     if (r.canceled || !r.formValues) return;
     const v = r.formValues;
     c.iframes = Number(v[0]); c.iframeKB = !!v[1]; c.noCrits = !!v[2]; c.switchDelay = Number(v[3]);
-    c.kbPreset = Number(v[4]); c.kbH = Number(v[5]) / 100; c.kbV = Number(v[6]) / 100; c.actionbar = !!v[7];
+    c.kbPreset = Number(v[4]); c.kbH = Number(v[5]) / 100; c.kbV = Number(v[6]) / 100; c.actionbar = !!v[7]; c.bfHud = !!v[8];
     saveCfg();
     p.sendMessage("§a[PvP Lab] Rules saved.");
 }

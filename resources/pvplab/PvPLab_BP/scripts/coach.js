@@ -31,6 +31,7 @@ export class Coach {
     }
 
     send(obj) {
+        if (!cfg().bfHud) return;   // only when the Bedrock Forge PvP Coach HUD is there to hide + draw these lines
         try { this.p.sendMessage("PVPLAB|" + JSON.stringify(obj)); } catch { }
     }
     say(text, kind = "info") {
@@ -47,6 +48,7 @@ export class Coach {
         const r = this.r;
         // exchange bookkeeping
         if (t - r.lastHitT > EX_GAP) {
+            if (r.exHsOpen && r.exFirst === "bot" && this.drill?.kind === "hs") { this.say("They opened and you never countered", "bad"); this.drillRep(false); }
             r.exchanges++; this.stats.exchanges++;
             r.exFirst = byYou ? "you" : "bot"; r.exStartT = t;
             if (byYou) { r.firstHits++; this.stats.firstHits++; }
@@ -124,7 +126,7 @@ export class Coach {
         this.pending = keep;
 
         // live HUD line every 4 ticks
-        if (t - this.lastHud >= 4 && botLoc) {
+        if (t - this.lastHud >= 5 && botLoc) {
             this.lastHud = t;
             const p = this.p.location;
             const dist = Math.hypot(p.x - botLoc.x, p.z - botLoc.z);
