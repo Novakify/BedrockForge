@@ -86,6 +86,7 @@ export class Coach {
             if (reach >= 2.4 && reach <= 3.05) this.stats.inBand++;
             if (r.combo >= 3) this.send({ e: "combo", n: r.combo });
             this.tr.onYouHit(reach, r.combo);
+            this.tr.hitZone(t);
         } else {
             this.endCombo("hit");
             r.theirCombo++;

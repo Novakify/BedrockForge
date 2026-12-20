@@ -50,7 +50,7 @@ async function drillMenu(p, api) {
         ["jr", "Jump reset: jump on their swing", "jr"],
         ["hs", "Hit select: take theirs, counter NOW", "hs"],
         ["combo", "Combo: 3+ hits on a strafing bag", "combo"],
-        ["aim", "Aim: keep your crosshair on them", "aim"],
+        ["aim", "Aim: crosshair on the sweet spot", "sweet"],
         ["strafe", "Strafe: make a tracking bot miss", "strafe"],
         ["chase", "Chase: catch a runner", null],
     ];

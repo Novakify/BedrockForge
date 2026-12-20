@@ -17,6 +17,7 @@ export const SKILLS = {
     jr:     "Jump reset",
     hs:     "Hit select",
     aim:    "Aim (crosshair on them)",
+    sweet:  "Sweet spot (right part of the hitbox)",
     space:  "Spacing (hit from 2.4-3.0)",
     strafe: "Strafe (make them miss)",
     combo:  "Combo (3+ hits)",
@@ -50,7 +51,9 @@ export class Trainer {
         const s = coach.stats;
         s.skills ??= {}; s.levels ??= {}; s.routine ??= { streak: 0, lastDay: "", runs: 0, last: null };
         this.lastCountIn = -1;
-        this.aimT = 0; this.aimOn = 0; this.aimRepT = 0; this.aimRepOn = 0; this.lastMarker = 0;
+        this.aimT = 0; this.aimOn = 0; this.aimRepT = 0; this.aimRepOn = 0; this.aimRepSweet = 0; this.lastMarker = 0;
+        this.lastAim = null;     // latest crosshair read: { on, sweet, zone, frac }
+        this.lastZoneNote = -999;
         this.lastLat = []; this.lastStrafeCue = -999;
         this.missCue = {};   // skill -> missed last rep (level-1 cues show only after a miss)
     }
@@ -124,21 +127,24 @@ export class Trainer {
 
         // aim: is your crosshair on their hitbox right now? (ray from your eye vs their box)
         if (dist < 4.5) {
-            const on = this.onTarget(sim);
+            const aim = this.aimInfo(sim);
+            this.lastAim = aim;
+            const on = aim.on;
             this.aimT++; if (on) this.aimOn++;
-            this.aimRepT++; if (on) this.aimRepOn++;
+            this.aimRepT++; if (on) this.aimRepOn++; if (aim.sweet) this.aimRepSweet++;
             if (this.aimRepT >= 40) {           // one aim rep = 2 seconds of tracking in range
-                const pct = this.aimRepOn / this.aimRepT;
+                const pct = this.aimRepOn / this.aimRepT, sw = this.aimRepSweet / this.aimRepT;
                 this.record("aim", pct >= 0.6);
-                if (this.c.drill?.kind === "aim") this.c.drillRep(pct >= 0.6, Math.round(pct * 100));
-                this.c.send({ e: "aim", pct: Math.round(pct * 100) });
-                this.aimRepT = 0; this.aimRepOn = 0;
+                this.record("sweet", sw >= 0.4);
+                if (this.c.drill?.kind === "aim") this.c.drillRep(pct >= 0.6 && sw >= 0.4, Math.round(sw * 100));
+                this.c.send({ e: "aim", pct: Math.round(pct * 100), sweet: Math.round(sw * 100), zone: aim.zone });
+                this.aimRepT = 0; this.aimRepOn = 0; this.aimRepSweet = 0;
             }
-            const lvl = this.level("aim");
+            const lvl = Math.max(this.level("aim"), this.level("sweet"));
             const every = lvl === 2 ? 3 : lvl === 1 ? 10 : 0;
-            if (every && t - this.lastMarker >= every) {   // a small marker at their neck: where your crosshair should sit
+            if (every && t - this.lastMarker >= every) {   // a small marker ON the sweet spot: it moves with the situation
                 this.lastMarker = t;
-                try { sim.dimension.spawnParticle("minecraft:villager_happy", { x: them.x, y: them.y + 1.45, z: them.z }); } catch { }
+                try { sim.dimension.spawnParticle("minecraft:villager_happy", aim.spot); } catch { }
             }
         }
 
@@ -158,21 +164,63 @@ export class Trainer {
         }
     }
 
-    onTarget(sim) {
+    // Their real hitbox (the game's own collision box: 0.6 wide x 1.8 tall standing, shorter when sneaking) and the
+    // SWEET SPOT inside it, which depends on who is in the air:
+    //   level ground        -> neck / head   (top 28% of the box)
+    //   THEY are in the air -> legs / feet   (bottom 35%: their feet come down toward your eye line)
+    //   YOU are in the air  -> head          (top 20%: from above, the head is the closest part)
+    // That's the closest part of their box to your eye, which is where you have the most reach (docs/pvp/05).
+    box(sim) {
         try {
-            const o = this.p.getHeadLocation(), d = this.p.getViewDirection(), l = sim.location;
-            const min = [l.x - 0.4, l.y, l.z - 0.4], max = [l.x + 0.4, l.y + 1.9, l.z + 0.4];
-            const oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z];
-            let t0 = 0, t1 = 4.5;
+            const bb = sim.getAABB();
+            if (bb?.extent?.y > 0.2) return { x0: bb.center.x - bb.extent.x, x1: bb.center.x + bb.extent.x, y0: bb.center.y - bb.extent.y, y1: bb.center.y + bb.extent.y, z0: bb.center.z - bb.extent.z, z1: bb.center.z + bb.extent.z };
+        } catch { }
+        const l = sim.location; let h = 1.8;
+        try { if (sim.isSneaking) h = 1.5; } catch { }
+        return { x0: l.x - 0.3, x1: l.x + 0.3, y0: l.y, y1: l.y + h, z0: l.z - 0.3, z1: l.z + 0.3 };
+    }
+    zone(sim) {
+        let youAir = false, themAir = false, dy = 0;
+        try { youAir = !this.p.isOnGround; themAir = !sim.isOnGround; dy = sim.location.y - this.p.location.y; } catch { }
+        if ((themAir && !youAir) || dy >= 0.5) return { zone: "legs", lo: 0.0, hi: 0.35 };
+        if ((youAir && !themAir) || dy <= -0.5) return { zone: "head", lo: 0.8, hi: 1.0 };
+        return { zone: "neck", lo: 0.72, hi: 1.0 };
+    }
+    aimInfo(sim) {
+        const b = this.box(sim), z = this.zone(sim), H = b.y1 - b.y0;
+        const spot = { x: (b.x0 + b.x1) / 2, y: b.y0 + H * (z.lo + z.hi) / 2, z: (b.z0 + b.z1) / 2 };
+        const res = { on: false, sweet: false, zone: z.zone, frac: -1, spot };
+        try {
+            const o = this.p.getHeadLocation(), d = this.p.getViewDirection();
+            const oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z], mn = [b.x0, b.y0, b.z0], mx = [b.x1, b.y1, b.z1];
+            let t0 = 0, t1 = 6;
             for (let i = 0; i < 3; i++) {
-                if (Math.abs(dd[i]) < 1e-6) { if (oo[i] < min[i] || oo[i] > max[i]) return false; continue; }
-                let a = (min[i] - oo[i]) / dd[i], b = (max[i] - oo[i]) / dd[i];
-                if (a > b) [a, b] = [b, a];
-                t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-                if (t0 > t1) return false;
+                if (Math.abs(dd[i]) < 1e-6) { if (oo[i] < mn[i] || oo[i] > mx[i]) return res; continue; }
+                let a = (mn[i] - oo[i]) / dd[i], c = (mx[i] - oo[i]) / dd[i];
+                if (a > c) [a, c] = [c, a];
+                t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+                if (t0 > t1) return res;
             }
-            return true;
-        } catch { return false; }
+            res.on = true;
+            res.frac = (o.y + d.y * t0 - b.y0) / H;          // where on their body your crosshair enters (0 feet .. 1 top of head)
+            res.sweet = res.frac >= z.lo - 0.02 && res.frac <= z.hi + 0.02;
+        } catch { }
+        return res;
+    }
+    onTarget(sim) { return this.aimInfo(sim).on; }
+
+    // you landed a hit: was it on the sweet spot for that situation?
+    hitZone(t) {
+        const a = this.lastAim;
+        if (!a || !a.on) return;
+        this.record("sweet", a.sweet);
+        const part = a.frac < 0.35 ? "legs" : a.frac < 0.72 ? "body" : a.frac < 0.85 ? "neck" : "head";
+        if (!a.sweet && t - this.lastZoneNote > 60) {
+            this.lastZoneNote = t;
+            const want = { legs: "their legs/feet (they're in the air)", head: "their head (you're above them)", neck: "neck/head (level ground)" }[a.zone];
+            this.c.say(`Hit their ${part}. Sweet spot was ${want}`, "info");
+        }
+        this.c.send({ e: "zone", part, want: a.zone, sweet: a.sweet });
     }
 
     // ---------- drill ladder ----------
