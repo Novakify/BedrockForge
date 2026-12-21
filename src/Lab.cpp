@@ -126,5 +126,8 @@ void init(fs::path const& configDir) {
 }
 
 bool vvTest() { return gVvTest.load(std::memory_order_relaxed); }
+namespace { std::atomic<bool> gClean{false}; }
+bool clean() { return gClean.load(std::memory_order_relaxed); }
+void setClean(bool on) { gClean.store(on, std::memory_order_relaxed); }
 bool pixLoaded() { return gPix.load(std::memory_order_relaxed); }
 } // namespace rf::lab

@@ -62,6 +62,8 @@
 namespace rf::sky {
 void applySkyMode(int mode);   // [Sky] Bedrock Forge's Sky module: whose sky owns the screen (defined below)
 namespace {
+std::atomic<int>  gWorldSky{0};      // World FX standalone sky (0 off, 1 Cloud Sea), see the World FX section below
+std::atomic<bool> gSkyShuffle{false}; // the current skymode came from the Sky module's Shuffle (sky only, never the blocks)
 using Microsoft::WRL::ComPtr;
 
 constexpr UINT kSlots    = 4;
@@ -179,13 +181,15 @@ void pollAtmos() {
     if (t == lastT) return;
     lastT = t;
     AtmosSet a;
-    int skyMode = -1;
+    int skyMode = -1, shuffle = 0, clean = 0;
     std::ifstream in(gAtmosFile);
     std::string   k;
     while (in >> k) {
         auto rd = [&](float& v) { in >> v; };
         auto rd3 = [&](float* v) { in >> v[0] >> v[1] >> v[2]; };
         if (k == "skymode") { int v = -1; in >> v; skyMode = v; }
+        else if (k == "skyshuffle") in >> shuffle;   // the Sky module's Shuffle chose Cloud Sea / Novak Glass: sky only, blocks untouched
+        else if (k == "clean") in >> clean;          // PvP Lab clean view
         else if (k == "livesky_rate") { int v = 2; in >> v; gUi.liveRate = std::clamp(v, 0, 2); }
         else if (k == "sky_fade") { int v = 1; in >> v; gUi.skyFade = v != 0; }
         else if (k == "haze") { int v = 0; in >> v; a.haze = v != 0; }
@@ -258,12 +262,24 @@ void pollAtmos() {
     a.aAmount = std::clamp(a.aAmount, 0.f, 2.f); a.aRange = std::clamp(a.aRange, 4.f, 48.f); a.aSize = std::clamp(a.aSize, 0.25f, 3.f);
     a.mDensity = std::clamp(a.mDensity, 0.f, 1.f); a.mHeight = std::clamp(a.mHeight, 2.f, 48.f); a.mClear = std::clamp(a.mClear, 0.f, 32.f);
     if (rf::lab::vvTest()) { a.haze = false; a.mist = false; skyMode = -1; }   // [Lab] VV test: no Haze / Mist tint, Sky module ignored
+    gSkyShuffle = shuffle != 0;
+    {   // [PvP Lab] clean view: no World FX sky / match FX / haze / mist while it is on; the sky you had comes back after
+        static int skyBeforeClean = -1;
+        bool const was = rf::lab::clean();
+        if ((clean != 0) != was) {
+            rf::lab::setClean(clean != 0);
+            if (clean) { skyBeforeClean = gWorldSky.load(); gWorldSky = 0; rf::worldfx::setTargetsWanted(false); ll_shim::info("[RF] PvP Lab clean view: on"); }
+            else { if (skyBeforeClean > 0) { gWorldSky = skyBeforeClean; rf::worldfx::setTargetsWanted(true); } ll_shim::info("[RF] PvP Lab clean view: off"); }
+        }
+        if (clean) { a.haze = false; a.mist = false; }
+    }
     {
         std::lock_guard l(gAtmosMutex);
         gAtmos = a;
     }
     gAtmosOn = a.any();
     static int lastSky = -1;   // applied only when it changes: Ctrl+F6 / F6 keep working between changes
+    if (rf::lab::clean()) skyMode = -1;   // clean view: hold the sky; a change asked meanwhile is applied after (lastSky kept)
     if (skyMode >= 0 && skyMode != lastSky) {
         if (lastSky >= 0 && gUi.skyFade && gFadeStage.load() == 0) {   // keep a frame of the old sky first, then switch (fadeTick)
             gFadePending = skyMode;
@@ -275,9 +291,8 @@ void pollAtmos() {
             applySkyMode(skyMode);
         }
     }
-    lastSky = skyMode;
+    if (!rf::lab::clean()) lastSky = skyMode;   // (clean view holds the last sky asked, to put it back after)
 }
-std::atomic<int> gWorldSky{0};     // World FX standalone sky (0 off, 1 Cloud Sea), see the World FX section below
 void worldSkyPrepare(ID3D12Device* dev, ID3D12GraphicsCommandList* list);
 bool matchFxLive();   // a kill / impact frame / fireworks / shards are playing (any sky): defined with matchFrame
 // sky shaders learned from the game's own materials (learnGameMaterials / learnMaterialFile)
@@ -583,7 +598,7 @@ void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
         auto c = bfCopy();
         if (c) c(&h, nullptr, 0);
         if (h.frame != lf) { lf = h.frame; st = 0; } else if (st < 1000) ++st;
-        gActive = c && h.active && st < 30 && !rf::lab::vvTest();   // [Lab] VV test: Bedrock Forge's sky never takes the screen
+        gActive = c && h.active && st < 30 && !rf::lab::vvTest() && !rf::lab::clean();   // [Lab] VV test / PvP Lab clean view: Bedrock Forge's sky never takes the screen
         if (gActive && gUi.replace) rf::lyrics::setCameraWanted(true);
         if (gWorldSky.load()) { rf::lyrics::setCameraWanted(true); worldSkyPrepare(device, list); }
         // [Match FX on any sky] the finishers, impact frames, fireworks and block shards ride the World FX pass. With
@@ -2493,6 +2508,7 @@ bool drawWorldSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
 namespace {
 WorldFxLook           gLook;
 bool matchFxLive() {
+    if (rf::lab::clean()) return false;   // PvP Lab clean view: no kill / impact animations, fireworks or shards
     WorldFxLook const look = gLook;
     if (!look.kills) return false;
     MatchFrame const m = matchFrame(look);
@@ -3785,8 +3801,32 @@ bool setAtmosphere(int which) {
     auto const bf   = gWfxConfig.parent_path().parent_path().parent_path() / "BedrockForgeCore";
     char const* name = which == 1 ? "NovakGlass" : "CloudSea";
     if (!std::filesystem::is_directory(bf / "shaderpacks" / name, ec)) return false;
+    {   // remember the block pack you had before an atmosphere took over, so Living Skies / Vanilla can put it back
+        std::string cur;
+        if (std::ifstream in{bf / "config" / "shaderpack.txt"}; in) std::getline(in, cur);
+        while (!cur.empty() && (cur.back() == '\r' || cur.back() == ' ')) cur.pop_back();
+        if (cur != "CloudSea" && cur != "NovakGlass") std::ofstream(bf / "config" / "shaderpack.before_atmos") << (cur.empty() ? "off" : cur) << "\n";
+    }
     std::ofstream(bf / "config" / "shaderpack.txt") << name << "\n";
     return true;
+}
+// Living Skies / Vanilla picked in the Sky module: the Cloud Sea / Novak Glass BLOCK shaders go too (back to the pack you
+// had before, else off). Before this they stayed: Fernando 2026-12-20 "cloud sea textures are stuck on" - the Sky
+// Shuffle had switched the blocks to Cloud Sea and nothing ever switched them back. Takes effect when a world next loads.
+void restoreBlockPack() {
+    if (gWfxConfig.empty()) return;
+    std::error_code ec;
+    auto const bf = gWfxConfig.parent_path().parent_path().parent_path() / "BedrockForgeCore";
+    std::string cur, before = "off";
+    if (std::ifstream in{bf / "config" / "shaderpack.txt"}; in) std::getline(in, cur);
+    while (!cur.empty() && (cur.back() == '\r' || cur.back() == ' ')) cur.pop_back();
+    if (cur != "CloudSea" && cur != "NovakGlass") return;   // not an atmosphere's blocks: leave your pack alone
+    if (std::ifstream in{bf / "config" / "shaderpack.before_atmos"}; in) std::getline(in, before);
+    while (!before.empty() && (before.back() == '\r' || before.back() == ' ')) before.pop_back();
+    if (before.empty() || before == "CloudSea" || before == "NovakGlass" || !std::filesystem::is_directory(bf / "shaderpacks" / before, ec)) before = "off";
+    std::ofstream(bf / "config" / "shaderpack.txt") << before << "\n";
+    gAtmosWanted = -1;
+    ll_shim::info("[RF] sky: " + cur + " block shaders -> '" + before + "' (Living Skies / Vanilla picked; next world you load)");
 }
 void toggleAtmosphere() {
     if (rf::lab::vvTest()) { ll_shim::info("[RF] lab: Ctrl+F6 ignored - VV test session"); return; }
@@ -3800,13 +3840,17 @@ void toggleAtmosphere() {
 }
 // [Sky] 0 vanilla, 1 Cloud Sea, 2 Novak Glass, 3 Living Skies (Bedrock Forge's own sky layer: the World FX sky steps aside)
 void applySkyMode(int mode) {
-    if (mode == 1 || mode == 2) {
+    if ((mode == 1 || mode == 2) && gSkyShuffle.load()) {   // a Shuffle turn: the sky only (blocks can't change mid-world anyway)
+        if (!bfLoadedAtmos() || bfLoadedAtmos()() == 2) gLook.glass = mode == 2 ? std::max(gLook.glass, 1.0f) : 0.0f;
+        setWorldSky(1);
+    } else if (mode == 1 || mode == 2) {
         int const want = mode == 2 ? 1 : 0;
         int const cur  = gAtmosWanted.load() >= 0 ? gAtmosWanted.load() : (gLook.glass > 0.0f ? 1 : 0);
         if (cur != want) toggleAtmosphere();   // the same switch as Ctrl+F6 (block pack + look; shows its note)
         setWorldSky(1);
     } else {
         setWorldSky(0);
+        if (!gSkyShuffle.load()) restoreBlockPack();
     }
     saveWorldFxSettings();
 }
