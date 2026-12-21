@@ -93,7 +93,9 @@ export class Coach {
             r.theirCombo++;
             r.taken++; this.stats.hitsTaken++;
             if (r.theirCombo === 1) r.takenCtx = { youAir, dist, dyYou, t, dj: this.lastJump - t, land: r.landOrder, hitRecently: t - r.lastYouHitT < 15 };
-            if (r.theirCombo === 2 && r.takenCtx) this.say("Comboed: " + this.why(r.takenCtx), "bad");
+            // (not in drills where taking hits IS the exercise: "try a hit select" in the jump-reset drill confused - 2026-12-21)
+            const takeHitsDrill = this.drill?.kind === "jr" || this.drill?.kind === "strafe";
+            if (r.theirCombo === 2 && r.takenCtx && !takeHitsDrill) this.say("Comboed: " + this.why(r.takenCtx), "bad");
         }
         this.send({ e: "hit", by: byYou ? "you" : "bot", combo: r.combo, their: r.theirCombo, reach: +(Math.max(0, dist - 0.3)).toFixed(2), t });
     }
