@@ -93,7 +93,9 @@ export class Coach {
             r.theirCombo++;
             r.taken++; this.stats.hitsTaken++;
             if (r.theirCombo === 1) r.takenCtx = { youAir, dist, dyYou, t, dj: this.lastJump - t, land: r.landOrder, hitRecently: t - r.lastYouHitT < 15 };
-            if (r.theirCombo === 2 && r.takenCtx) this.say("Comboed: " + this.why(r.takenCtx), "bad");
+            // (not in drills where taking hits IS the exercise: "try a hit select" in the jump-reset drill confused - 2026-12-21)
+            const takeHitsDrill = this.drill?.kind === "jr" || this.drill?.kind === "strafe";
+            if (r.theirCombo === 2 && r.takenCtx && !takeHitsDrill) this.say("Comboed: " + this.why(r.takenCtx), "bad");
         }
         this.send({ e: "hit", by: byYou ? "you" : "bot", combo: r.combo, their: r.theirCombo, reach: +(Math.max(0, dist - 0.3)).toFixed(2), t });
     }
@@ -176,7 +178,7 @@ export class Coach {
             const msg = {
                 clean: `Clean jump reset${saved !== null ? `, ${saved.toFixed(1)} blocks less knockback than usual` : ""}`,
                 late: `Jump reset late by ${dj} tick${dj > 1 ? "s" : ""} (${dj * 50} ms): jump a beat earlier, predict their swing`,
-                early: `Jump reset early by ${-dj} tick${dj < -1 ? "s" : ""}: you were airborne when hit (more knockback)`,
+                early: `Jump reset early by ${-dj} tick${dj < -1 ? "s" : ""}: you were already in the air when hit, so it re-lifted you (easy to combo). Jump ON the hit`,
                 air: `Hit while airborne: pushed ${travel.toFixed(1)} blocks`,
                 none: null,
             }[q];

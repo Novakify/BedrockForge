@@ -144,9 +144,13 @@ export class Bot {
                 }
                 break;
             }
-            case "combo": {       // walks straight into you and swings slowly: you chain hits while it keeps coming
-                fwd = dist > 2.6 ? 1 : dist < 1.8 ? -0.4 : 0.4; side = this.strafeStep(t, "short") * 0.4;
-                if (t >= this.nextClick && dist < 3.2) { click = true; this.nextClick = t + irnd(24, 34); }
+            case "combo": {       // comes to fighting range and waits there: you open and chain hits while it flies
+                // (in game 2026-12-21 it hugged you at 1.5 blocks and swung every ~1.5 s even mid-combo: 13 hits on you
+                // in one short set.) Now it only swings once you've left it alone for 2 s - it punishes a dropped
+                // combo, never a good one.
+                fwd = dist > 2.8 ? 1 : dist < 2.2 ? -0.5 : 0; side = this.strafeStep(t, "short") * 0.35;
+                const comboing = this.lastTaken > 0 && t - this.lastTaken < 40;
+                if (!comboing && t >= this.nextClick && dist < 3.2) { click = true; this.nextClick = t + irnd(40, 60); }
                 break;
             }
             case "chase": {       // runs from you, turns to fight now and then

@@ -328,6 +328,14 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         for (let i = 0; i < 2000; i++) { p.location.x = Math.sin(i / 9); system.step(1); }
         assert.ok(p.msgs.some((m) => m.includes("Daily routine")));
     });
+    ok("main.js: a routine step can be skipped (counts 0%) and the routine moves on", () => {
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:routine", sourceEntity: p, message: "" });
+        system.step(5);
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:skip", sourceEntity: p, message: "" });
+        assert.ok(p.msgs.some((m) => m.includes("Skipped: Warm-up: aim")));
+        assert.ok(p.msgs.some((m) => m.includes("Step 2 of 6: Jump reset")), p.msgs.slice(-4).join("|"));
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
+    });
     ok("main.js: benchmark starts with fixed settings and no cues", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:bench", sourceEntity: p, message: "" });
         assert.ok(titles.some((t) => t.includes("TEST: AIM: SWEET SPOT")), titles.join("|"));
@@ -342,6 +350,21 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:drill", sourceEntity: p, message: "strafe" });
         assert.ok(p.msgs.some((m) => m.includes("Strafe: make it miss · L1")), p.msgs.slice(-3).join("|"));
         system.step(200);
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
+    });
+    ok("a dead player is never healed or teleported (the 'Respawning...' hang); the round waits for the respawn", () => {
+        let hp = 20, healed = 0, tps = 0;
+        p.getComponent = ((orig) => (k) => k === "minecraft:health" ? { get currentValue() { return hp; }, resetToMaxValue() { healed++; hp = 20; } } : orig(k))(p.getComponent);
+        p.teleport = () => { tps++; };
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:fight", sourceEntity: p, message: "balanced 1 3" });
+        system.step(60);
+        hp = 0; healed = 0; tps = 0;
+        world.afterEvents.entityDie.fire({ deadEntity: p });
+        system.step(80);
+        assert.equal(healed, 0, "healed while dead"); assert.equal(tps, 0, "teleported while dead");
+        hp = 20;                                  // respawned
+        system.step(10);
+        assert.ok(tps > 0, "placed for the next round once alive");
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
     });
     ok("server knockback (Hive-like): vanilla hit lands on its own tick, then one push replaces vanilla's", () => {
