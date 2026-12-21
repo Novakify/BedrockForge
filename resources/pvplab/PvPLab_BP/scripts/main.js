@@ -218,6 +218,12 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     if (e.id === "pvplab:menu") openMenu(p, api);
     else if (e.id === "pvplab:stop") api.stop(p, true);
     else if (e.id === "pvplab:kbtest") kbTest(p);
+    else if (e.id === "pvplab:fight") {   // /scriptevent pvplab:fight <bot id> [0-3 difficulty] [rounds]
+        const [id, d, r] = (e.message || "balanced").trim().split(/\s+/);
+        const ti = BOT_TYPES.findIndex((b) => b.id === id);
+        if (ti < 0) p.sendMessage("§c[PvP Lab] bots: " + BOT_TYPES.map((b) => b.id).join(", "));
+        else api.start(p, ti, d === undefined ? 1 : +d, null, r === undefined ? undefined : +r);
+    }
     else if (e.id === "pvplab:dummy") {   // a bot that stands still N blocks in front of you (hitbox overlay check); again = remove
         for (const d of world.getPlayers({ tags: ["pvplab_dummy"] })) { try { d.disconnect(); } catch { } }
         const n = parseFloat(e.message) || 0;
