@@ -162,7 +162,11 @@ ok("aim tracking: crosshair on them counts, off them doesn't", () => {
     for (let t = 41; t <= 80; t++) c.tick(t, bot, null);
     assert.deepEqual(sent(p, "aim").map((x) => [x.pct, x.sweet]), [[100, 100], [0, 0]]);
     assert.ok(p.msgs.some((m) => m.includes("done: §e1/2")));
-    assert.ok(bot.particles > 0, "aim marker shown at guide level 2");
+    assert.equal(bot.particles, 0, "no sparks: the Bedrock Forge overlay draws the sweet spot");
+    cfg().bfHud = false;
+    for (let t = 81; t <= 100; t++) { p.view = { x: 0, y: -0.02, z: 1 }; c.tick(t, bot, null); }
+    cfg().bfHud = true;
+    assert.ok(bot.particles > 0, "without Bedrock Forge the sparks mark it (guide level 2)");
 });
 ok("sweet spot: neck on level ground, legs when they're airborne, head when you're airborne", () => {
     const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });
