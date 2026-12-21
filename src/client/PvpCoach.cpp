@@ -223,10 +223,22 @@ void tickClean() {
 }
 
 bool onChat(std::string const& message) {
-    auto const at = message.find("PVPLAB|");
-    if (at == std::string::npos) return false;
+    if (message.find("PVPLAB|") == std::string::npos) return false;
     try {
-        std::string const raw = message.substr(at + 7);
+        // A script's player.sendMessage() reaches the client as rawtext JSON: {"rawtext":[{"text":"PVPLAB|{\"e\":...}"}]}.
+        // Unwrap it first; reading straight after "PVPLAB|" got the escaped inner JSON and every event failed to parse
+        // (seen in game 2026-12-21: no panel, no session log, no clean view).
+        std::string text = message;
+        if (!message.empty() && message.front() == '{') {
+            if (auto w = json::parse(message)) {
+                std::string joined;
+                for (auto const& part : (*w)["rawtext"].items()) joined += part["text"].asString();
+                if (!joined.empty()) text = std::move(joined);
+            }
+        }
+        auto const at = text.find("PVPLAB|");
+        if (at == std::string::npos) return true;
+        std::string const raw = text.substr(at + 7);
         if (auto v = json::parse(raw)) handle(*v, raw);
     } catch (...) {}
     return true;

@@ -4,7 +4,9 @@ Bots + drills + a coach for Bedrock PvP practice, set up like Hive BedWars. Loca
 Research behind it: `docs/pvp/` (start at 00_INDEX.md).
 
 ## Install
-1. Copy `PvPLab_BP` into `com.mojang/development_behavior_packs`.
+1. Copy `PvPLab_BP` into `com.mojang/development_behavior_packs`. With LeviLauncher that is inside the version folder:
+   `...\levilauncher.exe\versions\1.26.51.01\Minecraft Bedrock\Users\Shared\games\com.mojang` (worlds: the
+   `Users\<your id>` folder next to `Shared`). Restart the game after adding the pack or world: it lists them at start.
 2. Use the ready-made world: unzip `PvPLab.mcworld` into `Users/<you>/games/com.mojang/minecraftWorlds/pvplab_world`
    (flat, survival, Normal, cheats on, Beta APIs on, pack attached). `install.sh` does steps 1-2 plus the DLL, with
    backups. If the game won't open that world, make one by hand: **Flat**, **Cheats on**, Experiments: **Beta APIs**
