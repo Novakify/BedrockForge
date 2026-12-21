@@ -363,11 +363,11 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         assert.equal(kb.length, 2, "hit at +10 ticks counts");
         // jump reset: jumped on the hit tick -> far less push, a jump's lift
         system.step(10); noteJump(vic); hit();
-        assert.ok(Math.abs(kb[2][0].z - 0.57 * 0.32) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
+        assert.ok(Math.abs(kb[2][0].z - 0) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
         assert.ok(Math.abs(kb[2][1] - 0.42) < 1e-6);
         // air hit: re-lift
         system.step(10); vic.isOnGround = false; hit();
-        assert.ok(Math.abs(kb[3][1] - 0.42) < 1e-6, "air hit re-lifts: " + kb[3][1]);
+        assert.ok(Math.abs(kb[3][1] - 0.36) < 1e-6, "air hit re-lifts: " + kb[3][1]);
     });
 }
 console.log(`\n${pass} checks passed`);

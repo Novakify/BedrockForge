@@ -12,7 +12,7 @@ export const DEFAULTS = {
     kbH: 0.45,            // custom: horizontal push, added to vanilla's
     kbV: 0.42,            // custom: vertical lift
     kbSprint: 0.12,       // custom: extra horizontal on a sprint hit
-    kbAir: 0.42,          // custom: lift when they're already in the air
+    kbAir: 0.36,          // custom: lift when they're already in the air
     cfgVer: 4,
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
