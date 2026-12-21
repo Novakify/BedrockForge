@@ -277,7 +277,7 @@ function kbTest(p) {
         const [label, jump, sprint] = runs[i++];
         const A = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: 37.5 }, "TestA", GameMode.Survival);
         const B = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: sprint ? 42.0 : 40.0 }, "TestB", GameMode.Survival);
-        A.addTag("pvplab"); B.addTag("pvplab");
+        A.addTag("pvplab"); B.addTag("pvplab"); A.addTag("pvplab_bot"); B.addTag("pvplab_bot");   // the first-join handler must leave them be
         system.runTimeout(() => {
             try { A.lookAtEntity(B); B.lookAtEntity(A); } catch { }
             if (sprint) { try { B.isSprinting = true; B.moveRelative(0, 1, 1); } catch { } }
