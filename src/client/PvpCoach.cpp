@@ -133,6 +133,11 @@ void handle(json::Value const& v, std::string const& raw) {
         gS.toastGood = pct >= 80;
         gS.toast = lv > prev ? std::format("LEVEL UP  L{}   ({}%)", lv, pct) : lv < prev ? std::format("Back to L{}   ({}%)", lv, pct) : std::format("Set done  {}%", pct);
         gS.toastAt = now;
+    } else if (e == "bench") {
+        int const tot = int(v["total"].asInt()), prev = int(v["prev"].asInt(-1));
+        gS.routine.clear();
+        gS.toast = prev >= 0 ? std::format("BENCHMARK {}/100  ({:+d})", tot, tot - prev) : std::format("BENCHMARK {}/100", tot);
+        gS.toastGood = prev < 0 || tot >= prev; gS.toastAt = now;
     } else if (e == "routine") {
         if (v["done"].asBool()) { gS.routine.clear(); gS.toast = std::format("ROUTINE DONE  streak {}", v["streak"].asInt()); gS.toastGood = true; gS.toastAt = now; }
         else { gS.routine = std::format("ROUTINE {}/{}  {}", v["step"].asInt(), v["of"].asInt(), v["label"].asString()); gS.routineAt = now; }
@@ -322,8 +327,8 @@ void draw(Frame& f) {
         else if (gS.cue == "strafe") { t = "< STRAFE >"; c = {0.55f, 0.85f, 1.0f, a}; }
         if (!t.empty()) bf::hud::drawLabel(ctx, f.width / 2 - tw(t, sc) / 2, f.height / 2 + 26, t, c, sc);
     }
-    if (!gS.toast.empty() && now - gS.toastAt < 2500) {
-        float const a = std::clamp(1.f - float(now - gS.toastAt - 1800) / 700.f, 0.f, 1.f);
+    if (!gS.toast.empty() && now - gS.toastAt < 4000) {
+        float const a = std::clamp(1.f - float(now - gS.toastAt - 3300) / 700.f, 0.f, 1.f);
         Rgba c = gS.toastGood ? kGood : kBad; c.a = a;
         bf::hud::drawLabel(ctx, f.width / 2 - tw(gS.toast, 1.2f) / 2, f.height * 0.36f, gS.toast, c, 1.2f);
     }

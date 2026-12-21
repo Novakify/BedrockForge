@@ -17,6 +17,7 @@ SKILLS = [
     ("hs", "Hit select", "countered their opener within 400 ms", 50),
     ("first", "First hit", "you landed the first hit of the exchange", 50),
     ("aim", "Aim on target", "crosshair on their hitbox while in range", 70),
+    ("sweet", "Sweet spot", "crosshair on the sweet spot (neck level / legs when they're up / head when you're up)", 50),
     ("band", "Spacing", "hits landed from 2.4-3.0 blocks", 60),
     ("wtap", "W-tap after hits", "eased off W within 300 ms of your hit", 70),
     ("acc", "Swing accuracy", "swings that connected", 60),
@@ -28,7 +29,7 @@ def load(folder: Path):
     days = {}
     for f in sorted(folder.glob("*.jsonl")):
         d = defaultdict(lambda: [0, 0])  # key -> [good, total]
-        extra = {"bestCombo": 0, "rounds": 0, "sets": defaultdict(list), "levels": {}, "routines": 0, "streak": 0}
+        extra = {"bestCombo": 0, "rounds": 0, "sets": defaultdict(list), "levels": {}, "routines": 0, "streak": 0, "bench": None}
         for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 ev = json.loads(line)["ev"]
@@ -48,11 +49,15 @@ def load(folder: Path):
                 d["win"][0] += 1 if ev.get("won") else 0; d["win"][1] += 1
             elif e == "aim":
                 d["aim"][0] += ev.get("pct", 0); d["aim"][1] += 100
+                if ev.get("sweet", -1) >= 0:
+                    d["sweet"][0] += ev["sweet"]; d["sweet"][1] += 100
             elif e == "keys":
                 d["wtap"][0] += ev.get("wtap", 0); d["wtap"][1] += ev.get("hitsW", 0)
             elif e == "set":
                 extra["sets"][ev.get("kind", "?")].append(ev.get("pct", 0))
                 extra["levels"][ev.get("kind", "?")] = ev.get("level", 1)
+            elif e == "bench":
+                extra["bench"] = ev.get("total")
             elif e == "routine" and ev.get("done"):
                 extra["routines"] += 1
                 extra["streak"] = ev.get("streak", 0)
@@ -99,6 +104,12 @@ def build(days):
         delta = "" if now is None or first is None or len(have) < 2 else f'<span class="{"up" if now >= first else "down"}">{now - first:+d} since day 1</span>'
         cards.append(f'<div class="card"><h3>{escape(title)}</h3><div class="big">{"-" if now is None else str(now) + "%"} {delta}</div>'
                      f'<div class="means">{escape(means)} · dashed line = target {target}%</div>{chart(pts, target)}</div>')
+    bpts = [(day, days[day][1]["bench"]) for day in labels]
+    bh = [v for _, v in bpts if v is not None]
+    if bh:
+        d = f'<span class="{"up" if bh[-1] >= bh[0] else "down"}">{bh[-1] - bh[0]:+d} since your first test</span>' if len(bh) > 1 else ""
+        cards.insert(0, f'<div class="card bench"><h3>Benchmark (no cues, same test every time)</h3><div class="big">{bh[-1]}/100 {d}</div>'
+                        f'<div class="means">the honest number: best {max(bh)} · {len(bh)} test(s) · dashed line = 70</div>{chart(bpts, 70)}</div>')
     last = days[labels[-1]][1] if labels else None
     lv = ", ".join(f"{k} L{v}" for k, v in sorted(last["levels"].items())) if last and last["levels"] else "no drill sets yet"
     rows = []
@@ -110,7 +121,7 @@ def build(days):
 body{{background:#0d0a14;color:#e9e4f5;font:14px/1.45 system-ui,Segoe UI,sans-serif;margin:24px}}
 h1{{color:#c76bff;margin:0 0 4px}} .sub{{color:#9a90b0;margin-bottom:18px}}
 .grid4{{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}}
-.card{{background:#17121f;border:1px solid #2a2238;border-radius:10px;padding:12px 14px}}
+.bench{{border-color:#c76bff}} .card{{background:#17121f;border:1px solid #2a2238;border-radius:10px;padding:12px 14px}}
 .card h3{{margin:0;font-size:14px;color:#cfc4e6}} .big{{font-size:26px;font-weight:700;margin:2px 0}}
 .means{{color:#8a809f;font-size:12px}} .up{{color:#6dff8c;font-size:13px}} .down{{color:#ff9e59;font-size:13px}}
 svg .grid{{stroke:#2a2238}} svg .target{{stroke:#6dff8c;stroke-dasharray:4 4;opacity:.6}} svg .line{{fill:none;stroke:#c76bff;stroke-width:2}}

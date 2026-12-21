@@ -258,6 +258,21 @@ ok("bot reports misses and its swing plan", () => {
     assert.ok(seen > 5 && b.misses === seen && b.swingDue(100) >= 0);
 });
 
+ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
+    const p = fakePlayer("you"); const c = new Coach(p);
+    c.bench = true;
+    assert.equal(c.tr.level("jr"), 0);
+    c.startDrill("jr", "TEST", 4);
+    for (let i = 0; i < 4; i++) c.drillRep(true);
+    assert.equal(c.tr.drillLevel("jr"), 1, "level untouched by the benchmark");
+    c.tr.benchDone([{ kind: "aim", label: "Aim", pct: 60 }, { kind: "jr", label: "Jump reset", pct: 40 }]);
+    c.bench = true;
+    c.tr.benchDone([{ kind: "aim", label: "Aim", pct: 70 }, { kind: "jr", label: "Jump reset", pct: 60 }]);
+    assert.ok(p.msgs.some((m) => m.includes("Benchmark: 65/100") && m.includes("§a+15") && m.includes("NEW BEST")), p.msgs.join("\n"));
+    assert.ok(p.msgs.some((m) => m.includes("Focus this week: Jump reset")));
+    assert.equal(c.bench, false);
+});
+
 // --- main.js end-to-end: routine walks through every step without the game -------------------
 {
     const { world } = await imp(join(build, "node_modules/@minecraft/server/index.js"));
@@ -269,6 +284,15 @@ ok("bot reports misses and its swing plan", () => {
         assert.ok(titles.some((t) => t.includes("Warm-up: aim")), titles.join("|"));
         for (let i = 0; i < 2000; i++) { p.location.x = Math.sin(i / 9); system.step(1); }
         assert.ok(p.msgs.some((m) => m.includes("Daily routine")));
+    });
+    ok("main.js: benchmark starts with fixed settings and no cues", () => {
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:bench", sourceEntity: p, message: "" });
+        assert.ok(titles.some((t) => t.includes("Aim + sweet spot")), titles.join("|"));
+        assert.ok(p.msgs.some((m) => m.includes("TEST: Aim: sweet spot")), p.msgs.slice(-3).join("|"));
+        const before = p.sounds.length;
+        system.step(300);
+        assert.equal(p.sounds.length, before, "no sounds during the benchmark");
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
     });
     ok("main.js: /scriptevent pvplab:drill strafe starts the strafe drill at your level", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:drill", sourceEntity: p, message: "strafe" });

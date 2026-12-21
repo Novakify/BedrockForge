@@ -25,7 +25,8 @@ export class Coach {
         this.drill = null;        // { kind, rep, ok, of, best }
         this.lastHud = 0;
         this.tr = new Trainer(this);   // follow-along cues, sounds, fading guidance, drill levels
-        this.onSetDone = null;         // (kind, pct) => void, set by main.js (routine / next set)
+        this.onSetDone = null;
+        this.bench = false;            // true during the benchmark: no cues, no sounds, no level changes         // (kind, pct) => void, set by main.js (routine / next set)
     }
 
     resetRound() {
@@ -219,7 +220,7 @@ export class Coach {
             this.stats.drills[d.kind] = ds; saveStats(this.p, this.stats);
             d.rep = 0; d.ok = 0; d.best = 0;
             const before = this.tr.drillLevel(d.kind);
-            const after = LADDER[d.kind] ? this.tr.onSetDone(d.kind, pct) : before;
+            const after = LADDER[d.kind] && !this.bench ? this.tr.onSetDone(d.kind, pct) : before;   // benchmark never moves levels
             this.send({ e: "set", kind: d.kind, pct, level: after, prev: before });
             if (this.onSetDone) this.onSetDone(d.kind, pct, after !== before);
         }

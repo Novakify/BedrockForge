@@ -11,20 +11,21 @@ export async function openMenu(p, api) {
     const c = cfg();
     const f = new ActionFormData().title("§lPvP Lab").body(
         `§7Arena: §f${ARENAS[c.arena].name}\n§7Kit: §f${KITS[c.kit].name}\n§7Knockback: §f${c.kbPreset ? `custom ${c.kbH}/${c.kbV}` : "vanilla"}§7, i-frames §f${c.iframes}§7 ticks, crits §f${c.noCrits ? "off" : "on"}`)
-        .button("§lDaily routine§r (12 min)").button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
+        .button("§lDaily routine§r (12 min)").button("Benchmark: weekly test (8 min)").button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
         .button("Measure knockback (test)").button("My stats").button("Stop / lobby").button("Rebuild arenas");
     const r = await f.show(p);
     if (r.canceled || r.selection === undefined) return;
     switch (r.selection) {
         case 0: return api.routine(p);
-        case 1: return fightMenu(p, api);
-        case 2: return drillMenu(p, api);
-        case 3: return arenaMenu(p);
-        case 4: return rulesMenu(p);
-        case 5: return api.kbTest(p);
-        case 6: return statsMenu(p, api);
-        case 7: return api.stop(p, true);
-        case 8: return api.rebuild(p);
+        case 1: return api.bench(p);
+        case 2: return fightMenu(p, api);
+        case 3: return drillMenu(p, api);
+        case 4: return arenaMenu(p);
+        case 5: return rulesMenu(p);
+        case 6: return api.kbTest(p);
+        case 7: return statsMenu(p, api);
+        case 8: return api.stop(p, true);
+        case 9: return api.rebuild(p);
     }
 }
 
@@ -116,6 +117,7 @@ async function statsMenu(p, api) {
         "", "§lSkills (last 20 reps)§r",
         ...Object.entries(SKILLS).map(([k, n]) => { const sk = tr.skill(k); return `§7${n}: §f${sk.h.length ? Math.round(tr.acc(k) * 100) + "%" : "-"}§7  cue ${["off", "faint", "full"][tr.level(k)]}`; }),
         "", "§lLevels§r", Object.keys(LADDER).map((k) => `§7${k} §fL${tr.drillLevel(k)}`).join("§7 · "),
+        `§7Benchmark: §f${s.bench?.length ? s.bench[s.bench.length - 1].total + "/100" : "not taken yet"}§7${s.bench?.length > 1 ? ` (first ${s.bench[0].total}, best ${Math.max(...s.bench.map((b) => b.total))})` : ""}`,
         `§7Daily routine streak §f${s.routine?.streak ?? 0}§7 days (${s.routine?.runs ?? 0} runs)`,
     ].join("\n");
     await new ActionFormData().title("My PvP Lab stats").body(body).button("OK").show(p);
