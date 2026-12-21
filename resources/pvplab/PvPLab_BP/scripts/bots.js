@@ -106,6 +106,20 @@ export class Bot {
         // used on the tick it swings (below), so hits can still miss like a real player's.
         sim.lookAtLocation({ x: you.x, y: you.y + 1.3, z: you.z });
 
+        // KNOCKED BACK: hands off. (Fernando 2026-12-21: "I can't even combo them and pick them up in the air".) It used
+        // to keep pressing W at you every tick of the knockback, which ate its own knockback. Now it flies like a
+        // player who just got hit: no input until it lands (or 12 ticks), then it comes back at you.
+        let knocked = false;
+        if (this.lastTaken > 0 && t - this.lastTaken < 12) {
+            let air = true;
+            try { air = !sim.isOnGround; } catch { }
+            knocked = air || t - this.lastTaken < 3;
+        }
+        if (knocked && (this.type.drill === "combo" || this.type.drill === "aim" || this.type.drill === "chase")) {
+            try { sim.isSprinting = false; sim.stopMoving(); } catch { }
+            return;   // a combo target just flies; it doesn't swing back mid-air
+        }
+
         const ty = this.type;
         let fwd = 1, side = 0, sprint = true, click = false, jump = false;
 
@@ -183,6 +197,7 @@ export class Bot {
             }
         }
 
+        if (knocked) { fwd = 0; side = 0; jump = false; sprint = false; }   // fighters can still swing while flying, not steer
         // don't walk off the platform unless knocked off
         const fx = dist > 0.01 ? dx / dist : 0, fz = dist > 0.01 ? dz / dist : 0;
         if (fwd > 0 && !this.groundAhead(me, fx, fz)) fwd = 0;

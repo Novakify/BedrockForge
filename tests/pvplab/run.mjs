@@ -249,6 +249,20 @@ ok("routine summary compares with last time and counts the streak", () => {
     assert.ok(p.msgs.some((m) => m.includes("§a+20")));
     assert.ok(p.msgs.some((m) => m.includes("Streak: §e1 day")));
 });
+ok("knocked-back bots let go of the controls (combos work)", () => {
+    for (const id of ["balanced", "bag", "aimbag", "metronome"]) {
+        const you = fakePlayer("you", { x: 0, y: 121, z: 37 });
+        const b = new Bot(you, BOT_TYPES.findIndex((x) => x.id === id), 1, [0, 121, 40]);
+        b.sim.location = { x: 0, y: 121, z: 40 };
+        system.currentTick = 100; b.onTaken(100);
+        b.sim.isOnGround = false; b.sim.moves = [];
+        for (let t = 101; t <= 108; t++) { system.currentTick = t; b.tick(t); }
+        assert.equal(b.sim.moves.length, 0, id + " pressed keys while flying: " + JSON.stringify(b.sim.moves));
+        b.sim.isOnGround = true;
+        for (let t = 109; t <= 115; t++) { system.currentTick = t; b.tick(t); }
+        assert.ok(b.sim.moves.length > 0, id + " comes back once it lands");
+    }
+});
 ok("bots lock on: they face where you are now and close the gap", () => {
     for (const id of ["balanced", "strafer", "defensive", "bag", "aimbag", "firsthit", "metronome"]) {
         const you = fakePlayer("you", { x: 0, y: 121, z: 30 });
@@ -292,13 +306,16 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
     const titles = []; p.onScreenDisplay.setTitle = (t) => titles.push(t);
     ok("main.js: /scriptevent pvplab:routine starts step 1 and the lab ticks 100 s cleanly", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:routine", sourceEntity: p, message: "" });
-        assert.ok(titles.some((t) => t.includes("Warm-up: aim")), titles.join("|"));
+        assert.ok(titles.some((t) => t.includes("AIM: SWEET SPOT")), "the drill says what it is: " + titles.join("|"));
+        assert.ok(p.msgs.some((m) => m.includes("Step 1 of 6: Warm-up: aim")), p.msgs.join("|"));
+        assert.ok(p.msgs.some((m) => m.includes("Hit the GREEN box")), "and what to do");
         for (let i = 0; i < 2000; i++) { p.location.x = Math.sin(i / 9); system.step(1); }
         assert.ok(p.msgs.some((m) => m.includes("Daily routine")));
     });
     ok("main.js: benchmark starts with fixed settings and no cues", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:bench", sourceEntity: p, message: "" });
-        assert.ok(titles.some((t) => t.includes("Aim + sweet spot")), titles.join("|"));
+        assert.ok(titles.some((t) => t.includes("TEST: AIM: SWEET SPOT")), titles.join("|"));
+        assert.ok(p.msgs.some((m) => m.includes("Test 1 of 6: Aim + sweet spot")));
         assert.ok(p.msgs.some((m) => m.includes("TEST: Aim: sweet spot")), p.msgs.slice(-3).join("|"));
         const before = p.sounds.length;
         system.step(300);
@@ -310,6 +327,28 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         assert.ok(p.msgs.some((m) => m.includes("Strafe: make it miss · L1")), p.msgs.slice(-3).join("|"));
         system.step(200);
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
+    });
+    ok("server knockback (Hive-like default): vanilla hit cancelled, damage + one push re-applied, hit still counts", () => {
+        assert.equal(cfg().kbPreset, 1);
+        const att = fakePlayer("att", { x: 0, y: 121, z: 0 }), vic = fakePlayer("vic", { x: 0, y: 121, z: 2 });
+        vic.addTag("pvplab"); att.isSprinting = true; att.getComponent("minecraft:inventory").container.setItem(0, { typeId: "minecraft:iron_sword" });
+        const kb = [], dmg = []; let hurtSeen = 0;
+        world.afterEvents.entityHurt.subscribe((e) => { if (e.hurtEntity === vic) hurtSeen++; });
+        vic.applyKnockback = (h, v) => kb.push([h, v]);
+        vic.applyDamage = (d, o) => { dmg.push([d, o]); world.afterEvents.entityHurt.fire({ hurtEntity: vic, damage: d, damageSource: { cause: o.cause } }); };
+        const e = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } };
+        world.beforeEvents.entityHurt.fire(e);
+        assert.equal(e.cancel, true, "vanilla hit (and its knockback) cancelled");
+        system.step(1);
+        assert.equal(dmg.length, 1); assert.equal(dmg[0][0], 7); assert.equal(dmg[0][1].damagingEntity, undefined, "no attacker = no vanilla push");
+        assert.equal(kb.length, 1);
+        assert.ok(Math.abs(kb[0][0].z - 0.46) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "pushed away from the attacker, sprint bonus: " + JSON.stringify(kb));
+        assert.ok(Math.abs(kb[0][1] - 0.36) < 1e-6);
+        // our re-applied damage goes back through beforeEvents with no attacker: must not be cancelled again
+        const e2 = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack" } };
+        world.beforeEvents.entityHurt.fire(e2);
+        assert.equal(e2.cancel, false);
+        assert.equal(hurtSeen, 1);
     });
 }
 console.log(`\n${pass} checks passed`);

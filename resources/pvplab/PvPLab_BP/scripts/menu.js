@@ -3,6 +3,7 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { cfg, saveCfg } from "./config.js";
 import { ARENAS } from "./arena.js";
 import { KITS } from "./kits.js";
+import { KB_PRESETS } from "./rules.js";
 import { BOT_TYPES, DIFFS } from "./bots.js";
 import { SKILLS, LADDER } from "./trainer.js";
 
@@ -10,7 +11,7 @@ import { SKILLS, LADDER } from "./trainer.js";
 export async function openMenu(p, api) {
     const c = cfg();
     const f = new ActionFormData().title("§lPvP Lab").body(
-        `§7Arena: §f${ARENAS[c.arena].name}\n§7Kit: §f${KITS[c.kit].name}\n§7Knockback: §f${c.kbPreset ? `custom ${c.kbH}/${c.kbV}` : "vanilla"}§7, i-frames §f${c.iframes}§7 ticks, crits §f${c.noCrits ? "off" : "on"}`)
+        `§7Arena: §f${ARENAS[c.arena].name}\n§7Kit: §f${KITS[c.kit].name}\n§7Knockback: §f${KB_PRESETS[c.kbPreset]?.name ?? "vanilla"}§7, i-frames §f${c.iframes}§7 ticks, crits §f${c.noCrits ? "off" : "on"}`)
         .button("§lDaily routine§r (12 min)").button("Benchmark: weekly test (8 min)").button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
         .button("Measure knockback (test)").button("My stats").button("Stop / lobby").button("Rebuild arenas");
     const r = await f.show(p);
@@ -82,9 +83,11 @@ async function rulesMenu(p) {
         .toggle("Knockback during immunity (vanilla Bedrock behaviour)", { defaultValue: c.iframeKB })
         .toggle("No critical hits (Hive)", { defaultValue: c.noCrits })
         .slider("Hotbar switch delay (ticks)", 0, 4, { defaultValue: c.switchDelay, valueStep: 1 })
-        .dropdown("Knockback", ["Vanilla Bedrock", "Custom (sliders below)"], { defaultValueIndex: c.kbPreset })
-        .slider("Custom horizontal knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
-        .slider("Custom vertical knockback (x100)", 10, 80, { defaultValue: Math.round(c.kbV * 100), valueStep: 1 })
+        .dropdown("Knockback", KB_PRESETS.map((k) => k.name), { defaultValueIndex: c.kbPreset })
+        .slider("Custom: horizontal push (x100)", 10, 80, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
+        .slider("Custom: vertical lift (x100)", 10, 80, { defaultValue: Math.round(c.kbV * 100), valueStep: 1 })
+        .slider("Custom: extra push on a sprint hit (x100)", 0, 40, { defaultValue: Math.round(c.kbSprint * 100), valueStep: 1 })
+        .slider("Custom: lift when already in the air (x100)", 0, 60, { defaultValue: Math.round(c.kbAir * 100), valueStep: 1 })
         .toggle("Coach text on the action bar (off if you use the Bedrock Forge PvP Coach HUD)", { defaultValue: c.actionbar })
         .toggle("Send to the Bedrock Forge PvP Coach HUD (turn off if PVPLAB| lines show in chat)", { defaultValue: c.bfHud })
         .dropdown("Follow-along cues", ["Off (test yourself)", "Auto: fade out as I get consistent", "Always on"], { defaultValueIndex: c.guide })
@@ -93,8 +96,8 @@ async function rulesMenu(p) {
     if (r.canceled || !r.formValues) return;
     const v = r.formValues;
     c.iframes = Number(v[0]); c.iframeKB = !!v[1]; c.noCrits = !!v[2]; c.switchDelay = Number(v[3]);
-    c.kbPreset = Number(v[4]); c.kbH = Number(v[5]) / 100; c.kbV = Number(v[6]) / 100; c.actionbar = !!v[7]; c.bfHud = !!v[8];
-    c.guide = Number(v[9]); c.sounds = !!v[10];
+    c.kbPreset = Number(v[4]); c.kbH = Number(v[5]) / 100; c.kbV = Number(v[6]) / 100; c.kbSprint = Number(v[7]) / 100; c.kbAir = Number(v[8]) / 100;
+    c.actionbar = !!v[9]; c.bfHud = !!v[10]; c.guide = Number(v[11]); c.sounds = !!v[12];
     saveCfg();
     p.sendMessage("§a[PvP Lab] Rules saved.");
 }

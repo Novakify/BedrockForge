@@ -198,20 +198,21 @@ export class Coach {
             if (cfg().actionbar) {
                 const last = this.feed.length ? this.feed[this.feed.length - 1] : "";
                 const dr = this.drill ? ` §8| §b${this.drill.label} §a${this.drill.ok} good§b · ${this.drill.rep}${this.drill.of ? "/" + this.drill.of : ""}` : "";
-                try { this.p.onScreenDisplay.setActionBar(`§fRange §e${reach.toFixed(1)} ${band}§f  Combo §e${this.r.combo}${dr}\n§7${last}`); } catch { }
+                const todo = this.drill?.short ? `§e>> ${this.drill.short.toUpperCase()} <<\n` : "";
+                try { this.p.onScreenDisplay.setActionBar(`${todo}§fRange §e${reach.toFixed(1)} ${band}§f  Combo §e${this.r.combo}${dr}\n§7${last}`); } catch { }
             }
         }
     }
 
-    startDrill(kind, label, of = 20) {
-        this.drill = { kind, label, rep: 0, ok: 0, of, best: 0 };
-        this.send({ e: "drill", kind, label, rep: 0, ok: 0, of });
+    startDrill(kind, label, of = 20, how = "", short = "") {
+        this.drill = { kind, label, rep: 0, ok: 0, of, best: 0, how, short };
+        this.send({ e: "drill", kind, label, rep: 0, ok: 0, of, how });
         this.say(`Drill: ${label}. ${of ? of + " reps." : ""}`);
     }
     drillRep(ok, value = 0) {
         const d = this.drill; if (!d) return;
         d.rep++; if (ok) d.ok++; if (value > d.best) d.best = value;
-        this.send({ e: "drill", kind: d.kind, label: d.label, rep: d.rep, ok: d.ok, of: d.of, best: d.best });
+        this.send({ e: "drill", kind: d.kind, label: d.label, rep: d.rep, ok: d.ok, of: d.of, best: d.best, how: d.how });
         if (d.of && d.rep >= d.of) {
             const pct = Math.round(100 * d.ok / d.rep);
             this.p.sendMessage(`§b[PvP Lab] ${d.label} done: §e${d.ok}/${d.rep}§b (${pct}%)${d.best ? `, best ${d.best}` : ""}`);

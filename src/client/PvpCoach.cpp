@@ -56,7 +56,7 @@ struct State {
     int64_t    lastMsg = 0;
     float      reach = -1; int combo = 0, their = 0;
     std::deque<Note> feed;
-    std::string drillLabel; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
+    std::string drillLabel, drillHow; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
     std::string kbQ; float kbTravel = 0, kbBase = -1; int64_t kbAt = 0;
     // beat light: when their next hit is likely (from their rhythm)
     int64_t lastTakenAt = 0; std::deque<int> takenGaps;
@@ -158,7 +158,7 @@ void handle(json::Value const& v, std::string const& raw) {
         gS.feed.push_back({v["text"].asString(), k == "good" ? 1 : k == "bad" ? 2 : 0, now});
         while (gS.feed.size() > 4) gS.feed.pop_front();
     } else if (e == "drill") {
-        gS.drillLabel = v["label"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
+        gS.drillLabel = v["label"].asString(); gS.drillHow = v["how"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
         gS.drillOf = int(v["of"].asInt()); gS.drillBest = int(v["best"].asInt());
     } else if (e == "kb") {
         gS.kbQ = v["q"].asString(); gS.kbTravel = float(v["travel"].asNumber()); gS.kbAt = now;
@@ -392,6 +392,12 @@ void draw(Frame& f) {
         std::string const t = gS.drillOf ? std::format("{}  {}/{}  ({} of {})", gS.drillLabel, gS.drillOk, gS.drillRep, gS.drillRep, gS.drillOf)
                                          : std::format("{}  {}/{}", gS.drillLabel, gS.drillOk, gS.drillRep);
         bf::hud::drawLabel(ctx, x, y, t, {0.55f, 0.85f, 1.0f, 1}, 0.75f);
+        // what to do, big and in the middle of the screen above the crosshair, the whole set
+        if (!gS.drillHow.empty()) {
+            float const tw = float(gS.drillHow.size()) * 6.0f * 1.1f;   // ~6 px per glyph at scale 1
+            bf::hud::fillBox(ctx, f.width * 0.5f - tw * 0.5f - 6, f.height * 0.30f - 4, tw + 12, 17, {0, 0, 0, 0.45f});
+            bf::hud::drawLabel(ctx, f.width * 0.5f - tw * 0.5f, f.height * 0.30f, gS.drillHow, {1.0f, 0.88f, 0.3f, 1}, 1.1f);
+        }
         if (gS.drillOf) {
             bf::hud::fillBox(ctx, x, y + 10, W, 3, {1, 1, 1, 0.12f});
             bf::hud::fillBox(ctx, x, y + 10, W * std::min(1.f, float(gS.drillRep) / float(gS.drillOf)), 3, {0.55f, 0.85f, 1.0f, 0.9f});
