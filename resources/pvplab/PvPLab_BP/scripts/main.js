@@ -10,12 +10,12 @@ import { installRules, voidCheck } from "./rules.js";
 import { Bot, BOT_TYPES } from "./bots.js";
 import { Coach } from "./coach.js";
 import { openMenu } from "./menu.js";
-import { ROUTINE } from "./trainer.js";
+import { ROUTINE, BENCH } from "./trainer.js";
 
 /** @type {{player:any, bot:Bot|null, coach:Coach|null, arena:any, round:number, wins:number, losses:number, resetAt:number, pausedUntil:number, rounds:number, diffIdx:number}|null} */
 let S = null;
 const coaches = new Map();
-/** daily routine in progress: { i, results: [{kind,label,pct}] } */
+/** daily routine / benchmark in progress: { steps, i, results: [{kind,label,pct}], bench } */
 let R = null;
 
 // which bot + settings each drill uses, at the player's current drill level (trainer.js LADDER)
@@ -41,16 +41,24 @@ const heal = (e) => { try { e.getComponent("minecraft:health")?.resetToMaxValue(
 
 const api = {
     /** start a drill at your level. of = reps per set */
-    drill(p, kind, of) {
+    drill(p, kind, of, fixed) {
         const d = DRILLS[kind]; if (!d) return;
         const coach = coachFor(p);
-        const lv = coach.tr.levelParams(kind), level = coach.tr.drillLevel(kind);
+        const lv = fixed ?? coach.tr.levelParams(kind), level = coach.tr.drillLevel(kind);
         const ti = BOT_TYPES.findIndex((b) => b.id === d.bot);
-        api.start(p, ti, lv.diff ?? 1, { kind, label: `${d.label} · L${level}`, of: of ?? d.of ?? 20, metroPeriod: lv.period, metroJitter: lv.jitter, fast: lv.fast });
+        api.start(p, ti, lv.diff ?? 1, { kind, label: fixed ? `TEST: ${d.label}` : `${d.label} · L${level}`, of: of ?? d.of ?? 20, metroPeriod: lv.period, metroJitter: lv.jitter, fast: lv.fast });
     },
     routine(p) {
-        R = { i: 0, results: [] };
+        coachFor(p).bench = false;
+        R = { steps: ROUTINE, i: 0, results: [], bench: false };
         p.sendMessage("§b[PvP Lab] §lDaily routine§r§b: aim, jump reset, hit select, combo, strafe, then a 3-round fight. About 12 minutes. Cues fade as you get consistent.");
+        routineStep(p);
+    },
+    /** the benchmark: same fixed test every time, no cues, no sounds, doesn't touch your levels. Do it once a week. */
+    bench(p) {
+        coachFor(p).bench = true;
+        R = { steps: BENCH, i: 0, results: [], bench: true };
+        p.sendMessage("§d[PvP Lab] §lBenchmark§r§d: the same test every time, no cues and no sounds, so your score shows what you can really do. About 8 minutes. Do it once a week.");
         routineStep(p);
     },
     start(p, typeIdx, diffIdx, drill, rounds) {
@@ -73,7 +81,7 @@ const api = {
     stop(p, toLobby) {
         if (S?.bot) S.bot.remove();
         S = null;
-        if (toLobby) R = null;
+        if (toLobby) { R = null; const c = coaches.get(p.id); if (c) c.bench = false; }
         if (toLobby) { tp(p, LOBBY); p.removeTag("pvplab"); p.sendMessage("§7[PvP Lab] Stopped."); }
     },
     rebuild(p) { buildAll(p); },
@@ -84,7 +92,7 @@ const api = {
 // a drill set finished: next routine step, or the next set (at the new level if it changed)
 function onSetDone(p, kind, pct, levelChanged) {
     if (R) {
-        const step = ROUTINE[R.i];
+        const step = R.steps[R.i];
         if (step && step.kind === kind) {
             R.results.push({ kind, label: step.label, pct });
             R.i++;
@@ -97,15 +105,19 @@ function onSetDone(p, kind, pct, levelChanged) {
 
 function routineStep(p) {
     if (!R) return;
-    const step = ROUTINE[R.i];
+    const step = R.steps[R.i];
     const coach = coachFor(p);
-    if (!step) { coach.tr.routineDone(R.results); R = null; api.stop(p, true); return; }
-    coach.send({ e: "routine", step: R.i + 1, of: ROUTINE.length, label: step.label });
-    p.onScreenDisplay.setTitle(`§b${step.label}`, { fadeInDuration: 0, stayDuration: 40, fadeOutDuration: 10, subtitle: `§7Step ${R.i + 1} of ${ROUTINE.length}` });
+    if (!step) {
+        if (R.bench) coach.tr.benchDone(R.results); else coach.tr.routineDone(R.results);
+        R = null; api.stop(p, true); return;
+    }
+    const n = R.steps.length, what = R.bench ? "Test" : "Step";
+    coach.send({ e: "routine", step: R.i + 1, of: n, label: (R.bench ? "TEST: " : "") + step.label });
+    p.onScreenDisplay.setTitle(`${R.bench ? "§d" : "§b"}${step.label}`, { fadeInDuration: 0, stayDuration: 40, fadeOutDuration: 10, subtitle: `§7${what} ${R.i + 1} of ${n}` });
     if (step.kind === "fight") {
-        const lv = Math.min(3, Math.max(0, coach.stats.levels.fight ?? 1));
+        const lv = step.fixed ? step.fixed.diff : Math.min(3, Math.max(0, coach.stats.levels.fight ?? 1));
         api.start(p, BOT_TYPES.findIndex((b) => b.id === "balanced"), lv, null, step.of);
-    } else api.drill(p, step.kind, step.of);
+    } else api.drill(p, step.kind, step.of, step.fixed);
 }
 
 function newRound(won) {
@@ -113,10 +125,10 @@ function newRound(won) {
     S.coach.roundEnd(won);
     if (won) S.wins++; else S.losses++;
     if (S.round >= S.rounds) {
-        if (R && ROUTINE[R.i]?.kind === "fight") {      // routine fight over: grade it, adapt the fight level, finish
+        if (R && R.steps[R.i]?.kind === "fight") {      // routine/benchmark fight over: grade it (routine also adapts the fight level)
             const pct = Math.round(100 * S.wins / Math.max(1, S.wins + S.losses));
             const st = S.coach.stats, cur = st.levels.fight ?? 1;
-            st.levels.fight = pct >= 66 ? Math.min(3, cur + 1) : pct < 34 ? Math.max(0, cur - 1) : cur;
+            if (!R.bench) st.levels.fight = pct >= 66 ? Math.min(3, cur + 1) : pct < 34 ? Math.max(0, cur - 1) : cur;
             R.results.push({ kind: "fight", label: `Fight vs ${S.bot.diff.name}`, pct });
             R.i++;
             const p = S.player;
@@ -179,6 +191,7 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     else if (e.id === "pvplab:kbtest") kbTest(p);
     else if (e.id === "pvplab:build") buildAll(p);
     else if (e.id === "pvplab:routine") api.routine(p);
+    else if (e.id === "pvplab:bench") api.bench(p);
     else if (e.id === "pvplab:drill") api.drill(p, (e.message || "jr").trim());
 });
 

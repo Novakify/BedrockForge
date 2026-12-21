@@ -5,12 +5,17 @@ Research behind it: `docs/pvp/` (start at 00_INDEX.md).
 
 ## Install
 1. Copy `PvPLab_BP` into `com.mojang/development_behavior_packs`.
-2. Create a world: **Flat** (any), **Cheats on**, Experiments: **Beta APIs** on. Behavior packs: add **PvP Lab**.
+2. Use the ready-made world: unzip `PvPLab.mcworld` into `Users/<you>/games/com.mojang/minecraftWorlds/pvplab_world`
+   (flat, survival, Normal, cheats on, Beta APIs on, pack attached). `install.sh` does steps 1-2 plus the DLL, with
+   backups. If the game won't open that world, make one by hand: **Flat**, **Cheats on**, Experiments: **Beta APIs**
+   on, Behavior packs: add **PvP Lab**.
 3. Join. Arenas are built in the sky automatically; you get the **PvP Lab** compass (slot 9).
 4. In Bedrock Forge, turn on **PvP Coach** (Combat) for the HUD, and switch the lab's action bar text off in Rules.
 
 ## How to train with it (the short version)
-Do the **Daily routine** once a day (compass, top button, ~12 min): aim, jump reset, hit select, combo, strafe, then a
+Take the **Benchmark** first (menu, 2nd button, ~8 min): the same fixed test every time, no cues, no sounds, so its
+score is the honest number. Retake it once a week; the progress report charts it and the result names your weakest
+skill to focus on. Then do the **Daily routine** once a day (compass, top button, ~12 min): aim, jump reset, hit select, combo, strafe, then a
 3-round fight. Every skill starts with **follow-along cues**; once you hit 80% over 20 reps the cue fades, then turns
 off, so the timing ends up in your hands and not on the screen. If you slip under 60% the cue comes back for a while.
 Passing a drill set (80%+) levels the drill up (faster / less regular bots, up to level 5).
@@ -51,5 +56,5 @@ log"). Make the chart page with:
 `python report.py "<...>\mods\BedrockForgeCore\logs\pvplab"`  → `progress.html` in that folder.
 
 ## Commands
-`/scriptevent pvplab:menu` · `pvplab:routine` · `pvplab:drill jr|hs|combo|aim|strafe|chase` · `pvplab:stop` ·
+`/scriptevent pvplab:menu` · `pvplab:routine` · `pvplab:bench` · `pvplab:drill jr|hs|combo|aim|strafe|chase` · `pvplab:stop` ·
 `pvplab:kbtest` · `pvplab:build`

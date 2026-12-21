@@ -42,6 +42,16 @@ export const ROUTINE = [
     { kind: "fight",  label: "Fight: use it all",   of: 3 },
 ];
 
+// the benchmark: FIXED settings (never your ladder level), no cues, no sounds, so scores compare week to week
+export const BENCH = [
+    { kind: "aim",    label: "Aim + sweet spot",  of: 10, fixed: { diff: 1 } },
+    { kind: "jr",     label: "Jump reset",        of: 15, fixed: { diff: 1, period: 12, jitter: 2 } },
+    { kind: "hs",     label: "Hit select",        of: 10, fixed: { diff: 1 } },
+    { kind: "combo",  label: "Combo 3+",          of: 10, fixed: { diff: 1 } },
+    { kind: "strafe", label: "Strafe",            of: 15, fixed: { diff: 1 } },
+    { kind: "fight",  label: "Fight (Normal bot)", of: 3,  fixed: { diff: 1 } },
+];
+
 const today = () => { try { return new Date().toISOString().slice(0, 10); } catch { return "day"; } };
 
 export class Trainer {
@@ -61,6 +71,7 @@ export class Trainer {
     // ---------- fading guidance ----------
     skill(k) { return (this.c.stats.skills[k] ??= { h: "", lvl: 2 }); }
     level(k) {
+        if (this.c.bench) return 0;     // benchmark: no help at all
         const g = cfg().guide;
         if (g === 0) return 0;
         if (g === 2) return 2;
@@ -87,7 +98,7 @@ export class Trainer {
 
     // ---------- sound feedback (to you only) ----------
     sound(kind, pitch = 1) {
-        if (!cfg().sounds) return;
+        if (!cfg().sounds || this.c.bench) return;
         const ids = { ok: ["random.orb", 1.4, 0.35], miss: ["note.bass", 0.7, 0.5], good: ["random.levelup", pitch, 0.4],
                       tick: ["note.hat", 1.6, 0.6], sweet: ["note.bell", 1.8, 0.45], tock: ["note.snare", 1.2, 0.8], now: ["note.pling", 1.6, 0.7], combo: ["note.pling", pitch, 0.5] };
         const [id, pi, vol] = ids[kind] ?? ids.ok;
@@ -253,6 +264,28 @@ export class Trainer {
         else if (pct >= 80) this.c.say(`${kind.toUpperCase()} maxed at level ${max}. Now carry it into fights`, "good");
         saveStats(this.p, this.c.stats);
         return next;
+    }
+
+    // ---------- benchmark ----------
+    benchDone(results) {
+        const s = this.c.stats; s.bench ??= [];
+        const total = Math.round(results.reduce((a, x) => a + x.pct, 0) / Math.max(1, results.length));
+        const prev = s.bench.length ? s.bench[s.bench.length - 1] : null;
+        const best = s.bench.reduce((m, b) => Math.max(m, b.total), 0);
+        s.bench.push({ day: today(), total, scores: Object.fromEntries(results.map((x) => [x.kind, x.pct])) });
+        if (s.bench.length > 60) s.bench.shift();
+        const lines = [`§d[PvP Lab] §lBenchmark: ${total}/100§r${prev ? `§7  (last ${prev.total}, ${total - prev.total >= 0 ? "§a+" : "§c"}${total - prev.total}§7)` : ""}${total > best && prev ? "  §6NEW BEST" : ""}`];
+        let weakest = null;
+        for (const x of results) {
+            const was = prev?.scores?.[x.kind];
+            lines.push(`§7${x.label}: §f${x.pct}${was !== undefined ? `§7 (${x.pct - was >= 0 ? "§a+" : "§c"}${x.pct - was}§7)` : ""}`);
+            if (!weakest || x.pct < weakest.pct) weakest = x;
+        }
+        if (weakest) lines.push(`§eFocus this week: ${weakest.label} (your lowest). Its drill is in the menu.`);
+        for (const l of lines) this.p.sendMessage(l);
+        this.c.send({ e: "bench", total, prev: prev?.total ?? -1, scores: Object.fromEntries(results.map((x) => [x.kind, x.pct])) });
+        this.c.bench = false;
+        saveStats(this.p, s);
     }
 
     // ---------- daily routine ----------

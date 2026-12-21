@@ -89,6 +89,8 @@ jobs:
           cp -r resources/client out/BedrockForgeCore/resources/client
           cp -r resources/pvplab out/BedrockForgeCore/resources/pvplab
           cp tools/PvPLab/report.py out/BedrockForgeCore/resources/pvplab/report.py
+          cp tools/PvPLab/install.sh out/BedrockForgeCore/resources/pvplab/install.sh
+          python tools/PvPLab/make_world.py resources/pvplab/PvPLab_BP out/BedrockForgeCore/resources/pvplab/PvPLab.mcworld
           cp -r third_party/lyricsflow out/BedrockForgeCore/resources/lyricsflow/licenses
           cd out
           git init -q -b builds
