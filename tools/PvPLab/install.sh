@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # PvP Lab one-shot install (run on the PC's shell bridge). Backs up everything it replaces; deletes nothing.
-#   install.sh <BF mod dir> <com.mojang dir> <BedrockForgeCore.dll> <PvPLab_BP.zip> [PvPLab.mcworld]
+#   install.sh <BF mod dir> <com.mojang dir> <BedrockForgeCore.dll> <PvPLab_BP.zip> [PvPLab.mcworld] [RendererFoundation.dll]
 # BF mod dir   = ...\versions\1.26.51.01\mods\BedrockForgeCore
 # com.mojang   = ...\Minecraft Bedrock\Users\Shared\games\com.mojang   (dev packs live here; worlds are per user)
 set -euo pipefail
-MOD="$1"; MOJ="$2"; DLL="$3"; BPZIP="$4"; WORLD="${5:-}"
+MOD="$1"; MOJ="$2"; DLL="$3"; BPZIP="$4"; WORLD="${5:-}"; RFDLL="${6:-}"
 TS=$(date +%Y%m%d-%H%M%S)
 LOG="$MOD/logs/latest.log"
 
@@ -18,6 +18,13 @@ fi
 cp "$MOD/BedrockForgeCore.dll" "$MOD/BedrockForgeCore.dll.bak-$TS"
 cp "$DLL" "$MOD/BedrockForgeCore.dll"
 echo "DLL installed (backup BedrockForgeCore.dll.bak-$TS)"
+if [ -n "$RFDLL" ]; then   # Renderer Foundation sits next to Bedrock Forge: mods/RendererFoundation
+  RF="$MOD/../RendererFoundation"
+  if [ -f "$RF/RendererFoundation.dll" ]; then
+    cp "$RF/RendererFoundation.dll" "$RF/RendererFoundation.dll.bak-$TS"; cp "$RFDLL" "$RF/RendererFoundation.dll"
+    echo "Renderer Foundation installed (backup RendererFoundation.dll.bak-$TS)"
+  else echo "Renderer Foundation not found next to Bedrock Forge: skipped"; fi
+fi
 
 # 3) behavior pack: move the old one into the mod's _backup, unpack the new one
 DEV="$MOJ/development_behavior_packs"
