@@ -3,6 +3,14 @@
 #include "client/PvpCoach.h"
 #include "client/Module.h"
 #include "client/ShaderPacks.h"
+#include "client/MatchFx.h"
+#include "client/PostFx.h"
+#include "mc/client/player/LocalPlayer.h"
+#include "mc/world/actor/Actor.h"
+#include "mc/world/actor/player/Player.h"
+#include "mc/world/level/Level.h"
+#include <array>
+#include <numbers>
 #include "bf/Hud.h"
 #include "lyrics/core/Json.h"
 #include "ll/api/mod/NativeMod.h"
@@ -48,7 +56,7 @@ struct State {
     int64_t    lastMsg = 0;
     float      reach = -1; int combo = 0, their = 0;
     std::deque<Note> feed;
-    std::string drillLabel; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
+    std::string drillLabel, drillHow; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
     std::string kbQ; float kbTravel = 0, kbBase = -1; int64_t kbAt = 0;
     // beat light: when their next hit is likely (from their rhythm)
     int64_t lastTakenAt = 0; std::deque<int> takenGaps;
@@ -150,7 +158,7 @@ void handle(json::Value const& v, std::string const& raw) {
         gS.feed.push_back({v["text"].asString(), k == "good" ? 1 : k == "bad" ? 2 : 0, now});
         while (gS.feed.size() > 4) gS.feed.pop_front();
     } else if (e == "drill") {
-        gS.drillLabel = v["label"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
+        gS.drillLabel = v["label"].asString(); gS.drillHow = v["how"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
         gS.drillOf = int(v["of"].asInt()); gS.drillBest = int(v["best"].asInt());
     } else if (e == "kb") {
         gS.kbQ = v["q"].asString(); gS.kbTravel = float(v["travel"].asNumber()); gS.kbAt = now;
@@ -206,14 +214,107 @@ void setClean(bool on) {
     for (auto& m : reg.all())
         if (on ? holdOff(*m) : m->suppressed) reg.suppress(*m, on);
 }
+// ---- hitbox overlay: the lab bots' real hitbox (white) and the sweet spot inside it (green), drawn on screen ----
+// Fernando 2026-12-21: "the hitboxes on the body are not visible so I don't know if I'm hitting the sweet spot".
+// Practice only: draws only in the PvP Lab and only on its own bots ("Bot Metronome", "Bot Balanced(2)" ...).
+bool isLabBotName(std::string n) {
+    if (auto nl = n.find('\n'); nl != std::string::npos) n.resize(nl);
+    if (n.size() < 5 || n.compare(0, 4, "Bot ") != 0) return false;
+    for (size_t i = 4; i < n.size(); ++i) {
+        char const c = n[i];
+        if (!(std::isalpha(uint8_t(c)) || std::isdigit(uint8_t(c)) || c == '(' || c == ')')) return false;
+    }
+    return true;
+}
+struct Cam { float px, py, pz, fx, fy, fz, rx, ry, rz, ux, uy, uz, tanH, aspect, w, h; };
+bool project(Cam const& c, float x, float y, float z, float& sx, float& sy) {
+    float const dx = x - c.px, dy = y - c.py, dz = z - c.pz;
+    float const d = dx * c.fx + dy * c.fy + dz * c.fz;
+    if (d < 0.08f) return false;
+    float const rx = dx * c.rx + dy * c.ry + dz * c.rz, uy = dx * c.ux + dy * c.uy + dz * c.uz;
+    sx = (0.5f + 0.5f * rx / (d * c.tanH * c.aspect)) * c.w;
+    sy = (0.5f - 0.5f * uy / (d * c.tanH)) * c.h;
+    return true;
+}
+void dotLine(MinecraftUIRenderContext& ctx, float x0, float y0, float x1, float y1, float sz, Rgba col) {
+    float const len = std::hypot(x1 - x0, y1 - y0);
+    int const n = std::clamp(int(len / (sz * 1.6f)), 1, 220);
+    for (int i = 0; i <= n; ++i) {
+        float const k = float(i) / float(n);
+        bf::hud::fillBox(ctx, x0 + (x1 - x0) * k - sz * 0.5f, y0 + (y1 - y0) * k - sz * 0.5f, sz, sz, col);
+    }
+}
+void drawBox3(MinecraftUIRenderContext& ctx, Cam const& c, float x0, float y0, float z0, float x1, float y1, float z1, float sz, Rgba col) {
+    std::array<std::array<float, 3>, 8> const p{{{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}}};
+    float sx[8], sy[8];
+    bool ok[8];
+    for (int i = 0; i < 8; ++i) ok[i] = project(c, p[i][0], p[i][1], p[i][2], sx[i], sy[i]);
+    static constexpr int e[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (auto const& ed : e)
+        if (ok[ed[0]] && ok[ed[1]]) dotLine(ctx, sx[ed[0]], sy[ed[0]], sx[ed[1]], sy[ed[1]], sz, col);
+}
+void drawHitboxes(Frame& f) {
+    LocalPlayer* lp = f.player;
+    if (!lp) return;
+    BfPostFxV1 const* pf = BF_GetPostFx();
+    if (!pf || pf->fov < 5.f) return;
+    float const al = matchfx::frameAlpha();
+    Vec3 eye;
+    try { eye = static_cast<Actor*>(lp)->getInterpolatedPosition(al); } catch (...) { return; }   // a player's position is its eyes
+    float const yaw = pf->yaw * std::numbers::pi_v<float> / 180.f, pitch = pf->pitch * std::numbers::pi_v<float> / 180.f;
+    Cam c{};
+    c.px = eye.x, c.py = eye.y, c.pz = eye.z;
+    c.fx = -std::sin(yaw) * std::cos(pitch), c.fy = -std::sin(pitch), c.fz = std::cos(yaw) * std::cos(pitch);   // yaw 0 = south (+Z)
+    c.rx = -std::cos(yaw), c.ry = 0.f, c.rz = -std::sin(yaw);                                               // screen right
+    c.ux = c.ry * c.fz - c.rz * c.fy, c.uy = c.rz * c.fx - c.rx * c.fz, c.uz = c.rx * c.fy - c.ry * c.fx;      // right x forward = up
+    c.tanH = std::tan(pf->fov * 0.5f * std::numbers::pi_v<float> / 180.f), c.w = f.width, c.h = f.height, c.aspect = f.width / std::max(1.f, f.height);
+    bool youAir = false;
+    try { youAir = std::fabs(static_cast<Actor*>(lp)->getPosDelta().y) > 0.003f; } catch (...) {}   // moving up/down = off the ground
+    float const feetY = eye.y - 1.62f;
+    lp->getLevel().forEachPlayer([&](Player& pl) {
+        Actor& a = pl;
+        if (&a == static_cast<Actor*>(lp)) return true;
+        std::string name;
+        try { name = a.getNameTag(); } catch (...) { return true; }
+        if (!isLabBotName(name)) return true;
+        auto const& bb = a.getAABB();
+        float ix = 0, iy = 0, iz = 0;
+        try {
+            auto const ip = a.getInterpolatedPosition(al), tp = a.getPosition();
+            ix = ip.x - tp.x, iy = ip.y - tp.y, iz = ip.z - tp.z;
+            if (ix * ix + iy * iy + iz * iz > 4.f) ix = iy = iz = 0.f;
+        } catch (...) {}
+        float const x0 = bb.min.x + ix, y0 = bb.min.y + iy, z0 = bb.min.z + iz, x1 = bb.max.x + ix, y1 = bb.max.y + iy, z1 = bb.max.z + iz;
+        if (std::hypot((x0 + x1) * 0.5f - eye.x, (z0 + z1) * 0.5f - eye.z) > 12.f) return true;
+        drawBox3(f.ctx, c, x0, y0, z0, x1, y1, z1, 1.0f, {1, 1, 1, 0.55f});
+        // the sweet spot, same rules as the lab (trainer.js zone): legs if they're up, head if you're up, else neck/head
+        bool themAir = false;
+        try { themAir = std::fabs(a.getPosDelta().y) > 0.003f; } catch (...) {}
+        float const dy = y0 - feetY, H = y1 - y0;
+        float lo = 0.72f, hi = 1.f;
+        if ((themAir && !youAir) || dy >= 0.5f) lo = 0.f, hi = 0.35f;
+        else if ((youAir && !themAir) || dy <= -0.5f) lo = 0.8f, hi = 1.f;
+        float const in = 0.02f;   // a hair inside the hitbox so both outlines show
+        drawBox3(f.ctx, c, x0 + in, y0 + H * lo, z0 + in, x1 - in, y0 + H * hi, z1 - in, 1.8f, {0.35f, 1.f, 0.45f, 0.95f});
+        return true;
+    });
+}
 } // namespace
 
 bool cleanActive() { return gClean.load(); }
+std::atomic<bool> gInLab{false};
+bool inLab() { return gInLab.load(); }
 void tickClean() {
     auto* mod = Registry::get().find("pvp_coach");
     bool want = false;
     bool const cleanOn = mod && mod->enabled && mod->flag("clean", true);
     shaderpacks::setLabVanilla(cleanOn);
+    {
+        bool lab = shaderpacks::labWorld();
+        std::lock_guard l(gS.m);
+        lab = lab || (gS.lastMsg != 0 && nowMs() - gS.lastMsg < 8000);
+        gInLab = lab;
+    }
     if (shaderpacks::labWorld() && cleanOn) want = true;   // in a PvP Lab world: clean from the first frame
     if (cleanOn) {
         std::lock_guard l(gS.m);
@@ -250,6 +351,7 @@ void draw(Frame& f) {
     if (gS.lastMsg == 0 || now - gS.lastMsg > 5000) return;   // no lab running: nothing to show (servers never send these)
     pollKeys(now);
     auto* mod = Registry::get().find("pvp_coach");
+    if (gInLab.load() && (!mod || mod->flag("hitbox", true))) { try { drawHitboxes(f); } catch (...) {} }
     bool const beatOn = !mod || mod->flag("beat", true);
     auto& ctx = f.ctx;
     float const W = 200.f, x = f.width - W - 8.f, y0 = f.height * 0.28f;
@@ -290,6 +392,12 @@ void draw(Frame& f) {
         std::string const t = gS.drillOf ? std::format("{}  {}/{}  ({} of {})", gS.drillLabel, gS.drillOk, gS.drillRep, gS.drillRep, gS.drillOf)
                                          : std::format("{}  {}/{}", gS.drillLabel, gS.drillOk, gS.drillRep);
         bf::hud::drawLabel(ctx, x, y, t, {0.55f, 0.85f, 1.0f, 1}, 0.75f);
+        // what to do, big and in the middle of the screen above the crosshair, the whole set
+        if (!gS.drillHow.empty()) {
+            float const tw = float(gS.drillHow.size()) * 6.0f * 1.1f;   // ~6 px per glyph at scale 1
+            bf::hud::fillBox(ctx, f.width * 0.5f - tw * 0.5f - 6, f.height * 0.30f - 4, tw + 12, 17, {0, 0, 0, 0.45f});
+            bf::hud::drawLabel(ctx, f.width * 0.5f - tw * 0.5f, f.height * 0.30f, gS.drillHow, {1.0f, 0.88f, 0.3f, 1}, 1.1f);
+        }
         if (gS.drillOf) {
             bf::hud::fillBox(ctx, x, y + 10, W, 3, {1, 1, 1, 0.12f});
             bf::hud::fillBox(ctx, x, y + 10, W * std::min(1.f, float(gS.drillRep) / float(gS.drillOf)), 3, {0.55f, 0.85f, 1.0f, 0.9f});

@@ -106,6 +106,8 @@ void onActorEvent(uint64_t rid, int event);
 void onRealCrit();
 /// the time of day the game should render while a consumer is attached; false = leave the game's own
 bool timeOverride(float& t);
+/// how far this frame is between the last two client ticks (0..1): for drawing actors where the game draws them
+float frameAlpha();
 } // namespace bedrock_forge::client::matchfx
 
 // ---- the local player's match moments, for the stick armor (FiguraBridge writes them as Molang timers):

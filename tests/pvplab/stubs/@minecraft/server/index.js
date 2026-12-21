@@ -9,7 +9,7 @@ export const world = {
 };
 export const system = {
   currentTick: 0, _int: [], _to: [],
-  runInterval(f) { this._int.push(f); return this._int.length; }, runTimeout(f, d = 1) { this._to.push([this.currentTick + d, f]); return 0; },
+  runInterval(f) { this._int.push(f); return this._int.length; }, run(f) { this._to.push([this.currentTick + 1, f]); return 0; }, runTimeout(f, d = 1) { this._to.push([this.currentTick + d, f]); return 0; },
   clearRun() {}, afterEvents: new Proxy({}, { get: (o, k) => (o[k] ??= subs()) }),
   step(n = 1) { for (let i = 0; i < n; i++) { this.currentTick++; this._int.forEach((f) => f()); const due = this._to.filter(([t]) => t <= this.currentTick); this._to = this._to.filter(([t]) => t > this.currentTick); due.forEach(([, f]) => f()); } },
 };

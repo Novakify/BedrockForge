@@ -17,6 +17,39 @@ export function heldBase(attacker) {
     } catch { return 1; }
 }
 
+// Knockback presets. Hive doesn't publish its numbers; these are tuned by feel like the Hive-KB add-ons do (they all
+// cancel vanilla and apply their own push), and Fernando fine-tunes them in Rules -> Knockback.
+// h = horizontal push, v = vertical lift, sprint = extra horizontal when the attacker sprint-hits (what W-tapping
+// resets), air = vertical lift on a target that is already in the air (keeps a combo "picked up" instead of
+// slamming them down or launching them).
+export const KB_PRESETS = [
+    { name: "Vanilla Bedrock" },
+    { name: "Hive-like (server KB)", h: 0.36, v: 0.36, sprint: 0.10, air: 0.30 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.30, v: 0.34, sprint: 0.06, air: 0.32 },
+    { name: "Custom (sliders)" },
+];
+export function kbValues(c) {
+    if (!c.kbPreset) return null;
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir };
+    return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
+}
+const serverHit = new Map();   // victim id -> attacker of the hit we re-applied (so its hurt event still counts)
+
+// one server-style hit: the damage without vanilla's knockback, then our own push from the attacker
+function applyServerHit(victim, att, dmg, kb) {
+    let wasAir = false, sprinting = false;
+    try { wasAir = !victim.isOnGround; } catch { }
+    try { sprinting = !!att.isSprinting; } catch { }
+    const dx = victim.location.x - att.location.x, dz = victim.location.z - att.location.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const h = kb.h + (sprinting ? kb.sprint : 0);
+    serverHit.set(victim.id, att);
+    try { victim.applyDamage(dmg, { cause: EntityDamageCause.entityAttack }); } catch { }   // no damagingEntity = no vanilla knockback
+    serverHit.delete(victim.id);
+    try { victim.clearVelocity?.(); } catch { }   // (players may refuse it: then the push still replaces the lift)
+    try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, wasAir ? kb.air : kb.v); } catch { }
+}
+
 export function installRules(onHit) {
     world.afterEvents.playerHotbarSelectedSlotChange.subscribe((e) => lastSwitch.set(e.player.id, system.currentTick));
 
@@ -38,19 +71,22 @@ export function installRules(onHit) {
             try { strength = !!att.getEffect("strength"); } catch { }
             if (!strength && e.damage > base + 0.01) e.damage = base;
         }
+        // server-style knockback: cancel the vanilla hit (and its push), re-apply the damage and our own push
+        const kb = kbValues(c);
+        if (kb) {
+            const dmg = e.damage;
+            e.cancel = true;
+            system.run(() => { if (victim.isValid && att.isValid) applyServerHit(victim, att, dmg, kb); });
+        }
     });
 
     world.afterEvents.entityHurt.subscribe((e) => {
         if (e.damageSource.cause !== EntityDamageCause.entityAttack) return;
-        const victim = e.hurtEntity, att = e.damageSource.damagingEntity;
+        const victim = e.hurtEntity;
+        const att = e.damageSource.damagingEntity ?? serverHit.get(victim.id);
         if (!victim.hasTag("pvplab") || !att) return;
-        const c = cfg(), t = system.currentTick;
+        const t = system.currentTick;
         lastDamaged.set(victim.id, t);
-        if (c.kbPreset === 1) {
-            const dx = victim.location.x - att.location.x, dz = victim.location.z - att.location.z;
-            const len = Math.hypot(dx, dz) || 1;
-            try { victim.applyKnockback({ x: (dx / len) * c.kbH, z: (dz / len) * c.kbH }, c.kbV); } catch { }
-        }
         onHit(att, victim, t);
     });
 }

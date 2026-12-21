@@ -6,7 +6,7 @@ import { GameMode } from "@minecraft/server";
 import { cfg } from "./config.js";
 import { ARENAS, LOBBY, Y, buildAll } from "./arena.js";
 import { giveKit, menuItem } from "./kits.js";
-import { installRules, voidCheck } from "./rules.js";
+import { installRules, voidCheck, KB_PRESETS } from "./rules.js";
 import { Bot, BOT_TYPES } from "./bots.js";
 import { Coach } from "./coach.js";
 import { openMenu } from "./menu.js";
@@ -19,13 +19,15 @@ const coaches = new Map();
 let R = null;
 
 // which bot + settings each drill uses, at the player's current drill level (trainer.js LADDER)
+// do = the one thing to do, shown big when the drill starts and kept on screen the whole set
+// (Fernando 2026-12-21: "very hard to tell what I'm supposed to be doing, there's no indicator like 'Jump reset'")
 const DRILLS = {
-    jr:     { bot: "metronome", label: "Jump reset" },
-    hs:     { bot: "firsthit",  label: "Hit select" },
-    combo:  { bot: "bag",       label: "Combo 3+" },
-    aim:    { bot: "aimbag",    label: "Aim: sweet spot" },
-    strafe: { bot: "turret",    label: "Strafe: make it miss" },
-    chase:  { bot: "runner",    label: "Chase", of: 0 },
+    jr:     { bot: "metronome", label: "Jump reset",           do: "Let it hit you. Press JUMP the instant you get hit", short: "JUMP the moment it hits you" },
+    hs:     { bot: "firsthit",  label: "Hit select",           do: "Don't swing first. Let it hit you, then hit back fast", short: "WAIT for its hit, then hit back" },
+    combo:  { bot: "bag",       label: "Combo 3+",             do: "Hold W, hit it again as it comes down. 3+ hits in a row", short: "Hold W, re-hit as it lands" },
+    aim:    { bot: "aimbag",    label: "Aim: sweet spot",      do: "Hit the GREEN box on the bot, not just anywhere", short: "Hit the GREEN box" },
+    strafe: { bot: "turret",    label: "Strafe: make it miss", do: "Don't attack. Strafe A / D so its swings miss you", short: "A / D strafe, make it miss" },
+    chase:  { bot: "runner",    label: "Chase",                of: 0, do: "Sprint after it and land hits", short: "Sprint in and hit" },
 };
 
 function coachFor(p) {
@@ -46,7 +48,7 @@ const api = {
         const coach = coachFor(p);
         const lv = fixed ?? coach.tr.levelParams(kind), level = coach.tr.drillLevel(kind);
         const ti = BOT_TYPES.findIndex((b) => b.id === d.bot);
-        api.start(p, ti, lv.diff ?? 1, { kind, label: fixed ? `TEST: ${d.label}` : `${d.label} · L${level}`, of: of ?? d.of ?? 20, metroPeriod: lv.period, metroJitter: lv.jitter, fast: lv.fast });
+        api.start(p, ti, lv.diff ?? 1, { kind, label: fixed ? `TEST: ${d.label}` : `${d.label} · L${level}`, do: d.do, short: d.short, of: of ?? d.of ?? 20, metroPeriod: lv.period, metroJitter: lv.jitter, fast: lv.fast });
     },
     routine(p) {
         coachFor(p).bench = false;
@@ -76,12 +78,17 @@ const api = {
         coach.onSetDone = (kind, pct, levelChanged) => onSetDone(p, kind, pct, levelChanged);
         tp(bot.sim, arena.bot, arena.you);
         S = { player: p, bot, coach, arena, round: 1, wins: 0, losses: 0, resetAt: 0, pausedUntil: system.currentTick + 40, rounds: rounds ?? c.rounds, diffIdx };
-        if (drill) coach.startDrill(drill.kind, drill.label, drill.of ?? 20);
+        if (drill) coach.startDrill(drill.kind, drill.label, drill.of ?? 20, drill.do, drill.short);
+        else coach.send({ e: "drill", kind: "", label: "", rep: 0, ok: 0, of: 0, how: "" });   // clear the last drill's line
         p.sendMessage(`§a[PvP Lab] ${bot.type.name} (${bot.diff.name}) on ${arena.name}. Go in 2 s.`);
-        p.onScreenDisplay.setTitle("§e3", { fadeInDuration: 0, stayDuration: 15, fadeOutDuration: 5, subtitle: "§7PvP Lab" });
+        if (drill?.do) {
+            p.sendMessage(`§e>> ${drill.label.toUpperCase()}: §f${drill.do}`);
+            p.onScreenDisplay.setTitle(`§e${drill.label.replace(/ · L\d+$/, "").toUpperCase()}`, { fadeInDuration: 0, stayDuration: 50, fadeOutDuration: 10, subtitle: `§f${drill.do}` });
+        } else p.onScreenDisplay.setTitle("§e3", { fadeInDuration: 0, stayDuration: 15, fadeOutDuration: 5, subtitle: "§7PvP Lab" });
     },
     stop(p, toLobby) {
         if (S?.bot) S.bot.remove();
+        if (toLobby) { try { coaches.get(p.id)?.send({ e: "drill", kind: "", label: "", rep: 0, ok: 0, of: 0, how: "" }); } catch { } }
         S = null;
         if (toLobby) { R = null; const c = coaches.get(p.id); if (c) c.bench = false; }
         if (toLobby) system.runTimeout(() => ensureMenuItem(p), 2);   // the compass back after Stop (it was missing in game)
@@ -116,8 +123,9 @@ function routineStep(p) {
     }
     const n = R.steps.length, what = R.bench ? "Test" : "Step";
     coach.send({ e: "routine", step: R.i + 1, of: n, label: (R.bench ? "TEST: " : "") + step.label });
-    p.onScreenDisplay.setTitle(`${R.bench ? "§d" : "§b"}${step.label}`, { fadeInDuration: 0, stayDuration: 40, fadeOutDuration: 10, subtitle: `§7${what} ${R.i + 1} of ${n}` });
+    p.sendMessage(`§b[PvP Lab] ${what} ${R.i + 1} of ${n}: ${step.label}`);
     if (step.kind === "fight") {
+        system.runTimeout(() => { try { p.onScreenDisplay.setTitle("§eFIGHT", { fadeInDuration: 0, stayDuration: 50, fadeOutDuration: 10, subtitle: "§fUse it all: first hit, jump reset, combo, strafe" }); } catch { } }, 45);
         const lv = step.fixed ? step.fixed.diff : Math.min(3, Math.max(0, coach.stats.levels.fight ?? 1));
         api.start(p, BOT_TYPES.findIndex((b) => b.id === "balanced"), lv, null, step.of);
     } else api.drill(p, step.kind, step.of, step.fixed);
@@ -259,7 +267,7 @@ system.runInterval(() => {
     if (t >= S.pausedUntil && botOk) S.bot.tick(t);
     // drills never kill you: the knockback still happens, the reps go on (a drill bot slew the AFK player and every
     // death restarted the set with "Round lost" spam - seen in game 2026-12-21)
-    if (S.coach.drill && t % 5 === 0) heal(S.player);
+    if (S.coach.drill && t % 5 === 0) { heal(S.player); if (botOk) heal(S.bot.sim); }   // drill bots stay up too (you kept killing them)
     S.coach.tick(t, botOk ? S.bot.sim : null, botOk ? S.bot : null);
     voidCheck(botOk ? [S.player, S.bot.sim] : [S.player]);
 }, 1);
@@ -269,7 +277,7 @@ system.runInterval(() => {
 function kbTest(p) {
     const dim = p.dimension;
     const runs = [["no input", false, false], ["jump on the hit", true, false], ["sprint-jump toward A on the hit", true, true]];
-    p.sendMessage(`§b[PvP Lab] Knockback test with current rules (${cfg().kbPreset ? `custom ${cfg().kbH}/${cfg().kbV}` : "vanilla"}). Watch the duel pad.`);
+    p.sendMessage(`§b[PvP Lab] Knockback test with current rules (${KB_PRESETS[cfg().kbPreset]?.name ?? "vanilla"}). Watch the duel pad.`);
     tp(p, [6, Y + 1, 40], [0, Y + 1, 40]);
     let i = 0;
     const next = () => {

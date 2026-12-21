@@ -8,9 +8,12 @@ export const DEFAULTS = {
     iframeKB: false,      // vanilla Bedrock knocks back during i-frames; PocketMine-style servers don't. Hive: TEST-ME
     noCrits: true,        // Hive has no critical hits (docs 02)
     switchDelay: 1,       // ticks after changing hotbar slot before an attack counts. Hive has one ("just like players"), length TEST-ME
-    kbPreset: 0,          // 0 vanilla, 1 custom (kbH/kbV below)
-    kbH: 0.40,            // horizontal knockback (vanilla ~0.4). TEST-ME on Hive
-    kbV: 0.40,            // vertical knockback (vanilla cap 0.4). Hive leans vertical. TEST-ME
+    kbPreset: 1,          // rules.js KB_PRESETS: 0 vanilla, 1 Hive-like, 2 combo-friendly, 3 custom (below)
+    kbH: 0.36,            // custom: horizontal push
+    kbV: 0.36,            // custom: vertical lift
+    kbSprint: 0.10,       // custom: extra horizontal on a sprint hit
+    kbAir: 0.30,          // custom: lift when they're already in the air
+    cfgVer: 2,
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
     actionbar: true,
@@ -29,7 +32,12 @@ export function cfg() {
     cache = { ...DEFAULTS };
     try {
         const raw = world.getDynamicProperty("pvplab:cfg");
-        if (typeof raw === "string") Object.assign(cache, JSON.parse(raw));
+        if (typeof raw === "string") {
+            const saved = JSON.parse(raw);
+            // v1 saved "vanilla knockback" by default; Fernando 2026-12-21: "its nothing like hive kb" -> Hive-like
+            if (!saved.cfgVer) { delete saved.kbPreset; delete saved.kbH; delete saved.kbV; }
+            Object.assign(cache, saved, { cfgVer: DEFAULTS.cfgVer });
+        }
     } catch { /* first run */ }
     return cache;
 }

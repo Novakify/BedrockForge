@@ -198,20 +198,21 @@ export class Coach {
             if (cfg().actionbar) {
                 const last = this.feed.length ? this.feed[this.feed.length - 1] : "";
                 const dr = this.drill ? ` §8| §b${this.drill.label} §a${this.drill.ok} good§b · ${this.drill.rep}${this.drill.of ? "/" + this.drill.of : ""}` : "";
-                try { this.p.onScreenDisplay.setActionBar(`§fRange §e${reach.toFixed(1)} ${band}§f  Combo §e${this.r.combo}${dr}\n§7${last}`); } catch { }
+                const todo = this.drill?.short ? `§e>> ${this.drill.short.toUpperCase()} <<\n` : "";
+                try { this.p.onScreenDisplay.setActionBar(`${todo}§fRange §e${reach.toFixed(1)} ${band}§f  Combo §e${this.r.combo}${dr}\n§7${last}`); } catch { }
             }
         }
     }
 
-    startDrill(kind, label, of = 20) {
-        this.drill = { kind, label, rep: 0, ok: 0, of, best: 0 };
-        this.send({ e: "drill", kind, label, rep: 0, ok: 0, of });
+    startDrill(kind, label, of = 20, how = "", short = "") {
+        this.drill = { kind, label, rep: 0, ok: 0, of, best: 0, how, short };
+        this.send({ e: "drill", kind, label, rep: 0, ok: 0, of, how });
         this.say(`Drill: ${label}. ${of ? of + " reps." : ""}`);
     }
     drillRep(ok, value = 0) {
         const d = this.drill; if (!d) return;
         d.rep++; if (ok) d.ok++; if (value > d.best) d.best = value;
-        this.send({ e: "drill", kind: d.kind, label: d.label, rep: d.rep, ok: d.ok, of: d.of, best: d.best });
+        this.send({ e: "drill", kind: d.kind, label: d.label, rep: d.rep, ok: d.ok, of: d.of, best: d.best, how: d.how });
         if (d.of && d.rep >= d.of) {
             const pct = Math.round(100 * d.ok / d.rep);
             this.p.sendMessage(`§b[PvP Lab] ${d.label} done: §e${d.ok}/${d.rep}§b (${pct}%)${d.best ? `, best ${d.best}` : ""}`);
@@ -230,7 +231,8 @@ export class Coach {
     roundEnd(won) {
         const r = this.r, s = this.stats;
         s.fights++; if (won) s.wins++;
-        const acc = r.swings ? Math.round(100 * r.connects / r.swings) : 0;
+        const swings = Math.max(r.swings, r.connects);   // some clicks fire no swing event (138% seen in game)
+        const acc = swings ? Math.min(100, Math.round(100 * r.connects / swings)) : 0;
         const sp = r.spacing.length ? (r.spacing.reduce((a, b) => a + b, 0) / r.spacing.length) : 0;
         const inBand = r.spacing.length ? Math.round(100 * r.spacing.filter((x) => x >= 2.4 && x <= 3.05).length / r.spacing.length) : 0;
         const lines = [
@@ -248,7 +250,7 @@ export class Coach {
     // one concrete thing to work on, picked from this round's weakest number (docs 12 priorities)
     tip() {
         const r = this.r;
-        const acc = r.swings ? r.connects / r.swings : 1;
+        const acc = r.swings ? Math.min(1, r.connects / Math.max(r.swings, r.connects)) : 1;
         if (r.swings > 10 && acc < 0.45) return "Tip: aim at your own eye line (their neck) and track them up when they get knocked up.";
         if (r.exchanges >= 3 && r.firstHits / r.exchanges < 0.3 && r.hsTry < 2) return "Tip: you keep losing the opener. Try hit selecting: take their first hit, counter instantly.";
         if (r.jrTry >= 3 && r.jrClean / r.jrTry < 0.3) return "Tip: your jump resets are off-beat. Don't react; jump about 0.5 s after their previous hit.";

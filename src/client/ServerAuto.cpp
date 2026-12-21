@@ -381,8 +381,12 @@ LL_TYPE_INSTANCE_HOOK(BfAnimatePacketHook, ll::memory::HookPriority::Normal, Leg
             else return (f);
         };
         auto const a = AnimatePacketPayload::Action(get(packet.mAction));
-        if (a == AnimatePacketPayload::Action::CriticalHit || a == AnimatePacketPayload::Action::MagicCriticalHit)
+        if (a == AnimatePacketPayload::Action::CriticalHit || a == AnimatePacketPayload::Action::MagicCriticalHit) {
+            // PvP Lab: crits are off there (Hive has none). The lab cuts the damage back to normal, but the server
+            // still says "crit" and the stars showed (Fernando 2026-12-21) - in the lab the crit animation is dropped
+            if (bedrock_forge::client::pvpcoach::inLab()) return;
             bedrock_forge::impact::reportServerCrit(uint64_t(get(packet.mRuntimeId).rawID));
+        }
     } catch (...) {}
     origin(source, packet);
 }
