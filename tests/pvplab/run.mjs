@@ -366,7 +366,7 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         world.beforeEvents.entityHurt.fire({ cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } });
         system.step(1);
         assert.ok(Math.abs(kb[1][0].z - 1.15 * 0.55) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[1]));
-        assert.equal(kb[1][1], 0, "and adds no lift on top of the jump");
+        assert.ok(Math.abs(kb[1][1] - 0.42) < 1e-6, "and keeps the jump, no extra lift: " + kb[1][1]);
     });
 }
 console.log(`\n${pass} checks passed`);

@@ -58,8 +58,8 @@ function applyServerHit(victim, att, dmg, kb, at) {
     // JUMP RESET: they were on the ground when hit and are already going up (jumped on the hit, or the tick after).
     // On Hive that takes a chunk out of the knockback; measured 2026-12-21 it ADDED to it here (3.06 blocks vs 1.92)
     // because our lift stacked on the jump. Now: less sideways push and no extra lift (the jump is the lift).
-    let jumped = false;
-    try { jumped = !wasAir && victim.getVelocity().y > 0.2; } catch { }
+    let jumped = false, vy = 0;
+    try { vy = victim.getVelocity().y; jumped = !wasAir && vy > 0.2; } catch { }
     const h = (kb.h + (sprinting ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.55 : 1);
     serverHit.set(victim.id, att);
     try { victim.applyDamage(dmg, { cause: EntityDamageCause.entityAttack }); } catch { }   // no damagingEntity = no vanilla knockback
@@ -67,7 +67,9 @@ function applyServerHit(victim, att, dmg, kb, at) {
     try { victim.clearVelocity?.(); } catch { }   // (players may refuse it: then the push still replaces the lift)
     // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
     // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
-    let lift = jumped ? 0 : wasAir ? kb.air : kb.v;
+    // (applyKnockback SETS the vertical speed - measured: lift 0 cancelled the jump, peak +0.42 / 4 ticks - so a jump
+    // reset keeps the jump's own upward speed)
+    let lift = jumped ? vy : wasAir ? kb.air : kb.v;
     if (wasAir && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
     try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
