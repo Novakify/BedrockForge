@@ -197,7 +197,7 @@ export class Coach {
             this.send({ e: "live", reach: +reach.toFixed(2), combo: this.r.combo, their: this.r.theirCombo });
             if (cfg().actionbar) {
                 const last = this.feed.length ? this.feed[this.feed.length - 1] : "";
-                const dr = this.drill ? ` §8| §b${this.drill.label} ${this.drill.ok}/${this.drill.rep}${this.drill.of ? "/" + this.drill.of : ""}` : "";
+                const dr = this.drill ? ` §8| §b${this.drill.label} §a${this.drill.ok} good§b · ${this.drill.rep}${this.drill.of ? "/" + this.drill.of : ""}` : "";
                 try { this.p.onScreenDisplay.setActionBar(`§fRange §e${reach.toFixed(1)} ${band}§f  Combo §e${this.r.combo}${dr}\n§7${last}`); } catch { }
             }
         }

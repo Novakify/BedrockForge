@@ -45,7 +45,8 @@ export class Bot {
         this.fast = !!opts.fast;                        // top drill level: quicker strafes / swings
         this.onSwing = opts.onSwing ?? null;            // (hit:boolean) => void, for the strafe drill
         this.swings = 0; this.misses = 0;
-        const name = "Bot " + this.type.name.split(" ")[0].replace(/[^A-Za-z]/g, "");
+        const name = "Bot " + (this.type.drill ? ({ jr: "Metronome", hs: "Opener", combo: "Bag", aim: "Jumper", strafe: "Turret", chase: "Runner" }[this.type.drill] ?? "Drill")
+                                                : this.type.name.split(" ")[0].replace(/[^A-Za-z]/g, ""));
         this.sim = spawnSimulatedPlayer({ dimension: player.dimension, x: at[0] + 0.5, y: at[1], z: at[2] + 0.5 }, name, GameMode.Survival);
         this.sim.addTag("pvplab"); this.sim.addTag("pvplab_bot");
         giveKit(this.sim, cfg().kit, false);
