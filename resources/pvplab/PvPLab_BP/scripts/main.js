@@ -226,6 +226,11 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
             const D = spawnSimulatedPlayer({ dimension: p.dimension, x: l.x + (v.x / len) * n, y: l.y, z: l.z + (v.z / len) * n }, "Bot Dummy", GameMode.Survival);
             D.addTag("pvplab"); D.addTag("pvplab_bot"); D.addTag("pvplab_dummy");
             system.runTimeout(() => { try { D.lookAtEntity(p); } catch { } }, 5);
+            // keep the Bedrock Forge coach awake (it draws only while lab events arrive)
+            const h = system.runInterval(() => {
+                if (!D.isValid) { system.clearRun(h); return; }
+                try { coachFor(p).send({ e: "ping" }); } catch { }
+            }, 40);
         }
     }
     else if (e.id === "pvplab:kb") {   // /scriptevent pvplab:kb vanilla|hive|combo|<h> <v> [air] [sprint]   (tuning without the menu)
