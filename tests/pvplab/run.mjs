@@ -313,6 +313,7 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
 {
     const { world } = await imp(join(build, "node_modules/@minecraft/server/index.js"));
     await imp(join(build, "main.js"));
+    globalThis.__rules = await imp(join(build, "rules.js"));
     const p = fakePlayer("you", { x: 0, y: 121, z: 34 });
     const titles = []; p.onScreenDisplay.setTitle = (t) => titles.push(t);
     ok("main.js: /scriptevent pvplab:routine starts step 1 and the lab ticks 100 s cleanly", () => {
@@ -339,34 +340,34 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         system.step(200);
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
     });
-    ok("server knockback (Hive-like default): vanilla hit cancelled, damage + one push re-applied, hit still counts", () => {
+    ok("server knockback (Hive-like): vanilla hit lands on its own tick, then one push replaces vanilla's", () => {
         assert.equal(cfg().kbPreset, 1);
+        const { noteJump } = globalThis.__rules;
         const att = fakePlayer("att", { x: 0, y: 121, z: 0 }), vic = fakePlayer("vic", { x: 0, y: 121, z: 2 });
         vic.addTag("pvplab"); att.isSprinting = true; att.getComponent("minecraft:inventory").container.setItem(0, { typeId: "minecraft:iron_sword" });
-        const kb = [], dmg = []; let hurtSeen = 0;
-        world.afterEvents.entityHurt.subscribe((e) => { if (e.hurtEntity === vic) hurtSeen++; });
+        const kb = [];
         vic.applyKnockback = (h, v) => kb.push([h, v]);
-        vic.applyDamage = (d, o) => { dmg.push([d, o]); world.afterEvents.entityHurt.fire({ hurtEntity: vic, damage: d, damageSource: { cause: o.cause } }); };
-        const e = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } };
-        world.beforeEvents.entityHurt.fire(e);
-        assert.equal(e.cancel, true, "vanilla hit (and its knockback) cancelled");
-        system.step(1);
-        assert.equal(dmg.length, 1); assert.equal(dmg[0][0], 7); assert.equal(dmg[0][1].damagingEntity, undefined, "no attacker = no vanilla push");
+        const hit = () => {
+            const e = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } };
+            world.beforeEvents.entityHurt.fire(e);
+            assert.equal(e.cancel, false, "the vanilla hit is NOT cancelled (hurt time stays on its own tick)");
+            world.afterEvents.entityHurt.fire({ hurtEntity: vic, damage: e.damage, damageSource: e.damageSource });
+            system.step(1);
+        };
+        hit();
         assert.equal(kb.length, 1);
-        assert.ok(Math.abs(kb[0][0].z - 1.15) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "pushed away from the attacker, sprint bonus: " + JSON.stringify(kb));
+        assert.ok(Math.abs(kb[0][0].z - 1.15) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker + sprint bonus: " + JSON.stringify(kb));
         assert.ok(Math.abs(kb[0][1] - 0.42) < 1e-6);
-        // our re-applied damage goes back through beforeEvents with no attacker: must not be cancelled again
-        const e2 = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack" } };
-        world.beforeEvents.entityHurt.fire(e2);
-        assert.equal(e2.cancel, false);
-        assert.equal(hurtSeen, 1);
-        // jump reset: grounded when hit, going up a tick later -> less push, no extra lift
-        system.step(11);   // past the hurt time
-        vic.getVelocity = () => ({ x: 0, y: 0.42, z: 0 });
-        world.beforeEvents.entityHurt.fire({ cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } });
-        system.step(1);
-        assert.ok(Math.abs(kb[1][0].z - 1.15 * 0.32) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[1]));
-        assert.ok(Math.abs(kb[1][1] - 0.42) < 1e-6, "and keeps the jump, no extra lift: " + kb[1][1]);
+        // a hit exactly 10 ticks later lands (the old 1-tick-late damage made it miss)
+        system.step(9); hit();
+        assert.equal(kb.length, 2, "hit at +10 ticks counts");
+        // jump reset: jumped on the hit tick -> far less push, a jump's lift
+        system.step(10); noteJump(vic); hit();
+        assert.ok(Math.abs(kb[2][0].z - 1.15 * 0.32) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
+        assert.ok(Math.abs(kb[2][1] - 0.42) < 1e-6);
+        // air hit: re-lift
+        system.step(10); vic.isOnGround = false; hit();
+        assert.ok(Math.abs(kb[3][1] - 0.45) < 1e-6, "air hit re-lifts: " + kb[3][1]);
     });
 }
 console.log(`\n${pass} checks passed`);
