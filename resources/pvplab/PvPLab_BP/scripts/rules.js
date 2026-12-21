@@ -26,13 +26,13 @@ export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
     // measured in game 2026-12-21 (kbtest, no input): vanilla 2.07 blocks / peak +1.15 / 10 ticks airborne;
     // h 0.9 v 0.42 -> 1.92 / +1.25 / 11: a bit less sideways and a bit more lift than vanilla, the Hive description
-    { name: "Hive-like (server KB)", h: 0.90, v: 0.42, sprint: 0.25, air: 0.45, cap: 2.6, jr: 0.55 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.75, v: 0.42, sprint: 0.15, air: 0.45, cap: 2.2, jr: 0.55 },
+    { name: "Hive-like (server KB)", h: 0.90, v: 0.42, sprint: 0.25, air: 0.45, cap: 2.6, jr: 0.32 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.75, v: 0.42, sprint: 0.15, air: 0.45, cap: 2.2, jr: 0.32 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6, jr: 0.55 };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6, jr: 0.32 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
 const serverHit = new Map();   // victim id -> attacker of the hit we re-applied (so its hurt event still counts)
@@ -60,7 +60,7 @@ function applyServerHit(victim, att, dmg, kb, at) {
     // because our lift stacked on the jump. Now: less sideways push and no extra lift (the jump is the lift).
     let jumped = false, vy = 0;
     try { vy = victim.getVelocity().y; jumped = !wasAir && vy > 0.2; } catch { }
-    const h = (kb.h + (sprinting ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.55 : 1);
+    const h = (kb.h + (sprinting ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.32 : 1);
     serverHit.set(victim.id, att);
     try { victim.applyDamage(dmg, { cause: EntityDamageCause.entityAttack }); } catch { }   // no damagingEntity = no vanilla knockback
     serverHit.delete(victim.id);
@@ -69,7 +69,7 @@ function applyServerHit(victim, att, dmg, kb, at) {
     // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
     // (applyKnockback SETS the vertical speed - measured: lift 0 cancelled the jump, peak +0.42 / 4 ticks - so a jump
     // reset keeps the jump's own upward speed)
-    let lift = jumped ? vy : wasAir ? kb.air : kb.v;
+    let lift = jumped ? Math.min(vy, 0.42) : wasAir ? kb.air : kb.v;
     if (wasAir && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
     try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
