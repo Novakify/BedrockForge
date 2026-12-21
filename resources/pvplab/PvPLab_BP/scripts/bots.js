@@ -120,8 +120,8 @@ export class Bot {
                 } else if (this.mode === "approach") {
                     side = Math.sin(t / 5) > 0 ? 0.6 : -0.6;
                     if (dist < 3.0) { click = true; this.mode = "fight"; this.modeUntil = t + 30; this.cycle++; this.nextClick = t + irnd(9, 12); }
-                } else {          // the short fight after the opener
-                    side = this.strafeStep(t, "short");
+                } else {          // the short fight after the opener (holds spacing: it pressed into you in game)
+                    side = this.strafeStep(t, "short"); fwd = dist > 2.9 ? 1 : dist < 2.2 ? -0.8 : 0;
                     if (t >= this.nextClick && dist < 3.4) { click = true; this.nextClick = t + irnd(9, 12); }
                 }
                 break;
