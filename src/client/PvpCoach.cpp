@@ -236,22 +236,22 @@ bool project(Cam const& c, float x, float y, float z, float& sx, float& sy) {
     sy = (0.5f - 0.5f * uy / (d * c.tanH)) * c.h;
     return true;
 }
-void dotLine(MinecraftUIRenderContext& ctx, float x0, float y0, float x1, float y1, float sz, Rgba col) {
-    float const len = std::hypot(x1 - x0, y1 - y0);
-    int const n = std::clamp(int(len / (sz * 1.6f)), 1, 220);
-    for (int i = 0; i <= n; ++i) {
-        float const k = float(i) / float(n);
-        bf::hud::fillBox(ctx, x0 + (x1 - x0) * k - sz * 0.5f, y0 + (y1 - y0) * k - sz * 0.5f, sz, sz, col);
+// the screen rectangle a world box covers (false if any corner is behind the camera)
+bool screenRect(Cam const& c, float x0, float y0, float z0, float x1, float y1, float z1, float& l, float& t, float& r, float& b) {
+    l = t = 1e9f; r = b = -1e9f;
+    for (int i = 0; i < 8; ++i) {
+        float sx, sy;
+        if (!project(c, i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0, sx, sy)) return false;
+        l = std::min(l, sx), r = std::max(r, sx), t = std::min(t, sy), b = std::max(b, sy);
     }
+    return r > 0 && b > 0 && l < c.w && t < c.h;
 }
-void drawBox3(MinecraftUIRenderContext& ctx, Cam const& c, float x0, float y0, float z0, float x1, float y1, float z1, float sz, Rgba col) {
-    std::array<std::array<float, 3>, 8> const p{{{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}}};
-    float sx[8], sy[8];
-    bool ok[8];
-    for (int i = 0; i < 8; ++i) ok[i] = project(c, p[i][0], p[i][1], p[i][2], sx[i], sy[i]);
-    static constexpr int e[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-    for (auto const& ed : e)
-        if (ok[ed[0]] && ok[ed[1]]) dotLine(ctx, sx[ed[0]], sy[ed[0]], sx[ed[1]], sy[ed[1]], sz, col);
+// a rectangle outline: 4 thin boxes (the old dotted 3D edges cost thousands of draws a frame: FPS 419 -> 78 with one bot)
+void outline(MinecraftUIRenderContext& ctx, float l, float t, float r, float b, float w, Rgba col) {
+    bf::hud::fillBox(ctx, l, t, r - l, w, col);
+    bf::hud::fillBox(ctx, l, b - w, r - l, w, col);
+    bf::hud::fillBox(ctx, l, t + w, w, b - t - 2 * w, col);
+    bf::hud::fillBox(ctx, r - w, t + w, w, b - t - 2 * w, col);
 }
 void drawHitboxes(Frame& f) {
     LocalPlayer* lp = f.player;
@@ -286,7 +286,9 @@ void drawHitboxes(Frame& f) {
         } catch (...) {}
         float const x0 = bb.min.x + ix, y0 = bb.min.y + iy, z0 = bb.min.z + iz, x1 = bb.max.x + ix, y1 = bb.max.y + iy, z1 = bb.max.z + iz;
         if (std::hypot((x0 + x1) * 0.5f - eye.x, (z0 + z1) * 0.5f - eye.z) > 12.f) return true;
-        drawBox3(f.ctx, c, x0, y0, z0, x1, y1, z1, 1.0f, {1, 1, 1, 0.55f});
+        float l, t, r, b;
+        if (!screenRect(c, x0, y0, z0, x1, y1, z1, l, t, r, b)) return true;
+        outline(f.ctx, l, t, r, b, 1.0f, {1, 1, 1, 0.6f});
         // the sweet spot, same rules as the lab (trainer.js zone): legs if they're up, head if you're up, else neck/head
         bool themAir = false;
         try { themAir = std::fabs(a.getPosDelta().y) > 0.003f; } catch (...) {}
@@ -294,8 +296,13 @@ void drawHitboxes(Frame& f) {
         float lo = 0.72f, hi = 1.f;
         if ((themAir && !youAir) || dy >= 0.5f) lo = 0.f, hi = 0.35f;
         else if ((youAir && !themAir) || dy <= -0.5f) lo = 0.8f, hi = 1.f;
-        float const in = 0.02f;   // a hair inside the hitbox so both outlines show
-        drawBox3(f.ctx, c, x0 + in, y0 + H * lo, z0 + in, x1 - in, y0 + H * hi, z1 - in, 1.8f, {0.35f, 1.f, 0.45f, 0.95f});
+        // the sweet spot: the same screen width as the hitbox, the band's height (a box seen from the side)
+        float sl, st, sr, sb;
+        if (screenRect(c, x0, y0 + H * lo, z0, x1, y0 + H * hi, z1, sl, st, sr, sb)) {
+            sl = std::max(sl, l), sr = std::min(sr, r);
+            bf::hud::fillBox(f.ctx, sl, st, sr - sl, sb - st, {0.35f, 1.f, 0.45f, 0.22f});
+            outline(f.ctx, sl, st, sr, sb, 1.5f, {0.35f, 1.f, 0.45f, 0.95f});
+        }
         return true;
     });
 }
@@ -348,10 +355,11 @@ bool onChat(std::string const& message) {
 void draw(Frame& f) {
     std::lock_guard l(gS.m);
     int64_t const now = nowMs();
+    auto* mod = Registry::get().find("pvp_coach");
+    // the hitbox overlay: anywhere in the lab, also between fights (a still dummy sends no events)
+    if (gInLab.load() && (!mod || mod->flag("hitbox", true))) { try { drawHitboxes(f); } catch (...) {} }
     if (gS.lastMsg == 0 || now - gS.lastMsg > 5000) return;   // no lab running: nothing to show (servers never send these)
     pollKeys(now);
-    auto* mod = Registry::get().find("pvp_coach");
-    if (gInLab.load() && (!mod || mod->flag("hitbox", true))) { try { drawHitboxes(f); } catch (...) {} }
     bool const beatOn = !mod || mod->flag("beat", true);
     auto& ctx = f.ctx;
     float const W = 200.f, x = f.width - W - 8.f, y0 = f.height * 0.28f;

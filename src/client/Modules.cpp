@@ -823,7 +823,13 @@ LL_TYPE_INSTANCE_HOOK(BfFovHook, ll::memory::HookPriority::Normal, LevelRenderer
     if (std::abs(now - target) < 0.01f) now = target;
     gZoomNow = now;
     fov *= ::bf::lyrics::win::cinemaFovScale();
-    postfx::noteFov(fov / now);
+    // getFov also runs for the held item (its own FOV). The PvP Coach hitbox overlay projects with this value and came
+    // out 1.33x too big (2026-12-21), so only the world call (variable) is noted; both are logged once to check.
+    static std::atomic<int> logged{0};
+    if (logged.load() < 6 && (diag::fovHook % 600) == 1) { ++logged; ll::mod::NativeMod::current()->getLogger().info("[BF] fov hook: variable={} fov={:.1f}", variable, fov / now); }
+    static std::atomic<bool> sawVariable{false};
+    if (variable) sawVariable = true;
+    if (variable || !sawVariable.load()) postfx::noteFov(fov / now);
     return fov / now;
 }
 

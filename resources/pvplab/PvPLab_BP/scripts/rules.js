@@ -24,16 +24,21 @@ export function heldBase(attacker) {
 // slamming them down or launching them).
 export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
-    { name: "Hive-like (server KB)", h: 0.36, v: 0.36, sprint: 0.10, air: 0.40, cap: 2.6 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.30, v: 0.34, sprint: 0.06, air: 0.40, cap: 2.2 },
+    // measured in game 2026-12-21 (kbtest, no input): vanilla 2.07 blocks / peak +1.15 / 10 ticks airborne;
+    // h 0.9 v 0.42 -> 1.92 / +1.25 / 11: a bit less sideways and a bit more lift than vanilla, the Hive description
+    { name: "Hive-like (server KB)", h: 0.45, v: 0.42, sprint: 0.12, air: 0.36, airH: 0.35, cap: 1.2, jr: 0 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.36, v: 0.42, sprint: 0.08, air: 0.38, airH: 0.25, cap: 1.2, jr: 0 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6 };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, airH: 0.35, cap: 1.2, jr: 0 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
-const serverHit = new Map();   // victim id -> attacker of the hit we re-applied (so its hurt event still counts)
+// last tick each entity pressed jump (players: the jump button; bots and tests call noteJump themselves)
+const lastJump = new Map();
+export function noteJump(en) { try { lastJump.set(en.id, system.currentTick); } catch { } }
+const pendingHit = new Map();   // victim id -> { air, sprint } as the hit saw it
 
 // blocks between an entity's feet and the ground under it (0 on the ground, 5 = nothing found)
 function heightAboveGround(en) {
@@ -47,26 +52,27 @@ function heightAboveGround(en) {
     return 5;
 }
 
-// one server-style hit: the damage without vanilla's knockback, then our own push from the attacker
-function applyServerHit(victim, att, dmg, kb) {
-    let wasAir = false, sprinting = false;
-    try { wasAir = !victim.isOnGround; } catch { }
-    try { sprinting = !!att.isSprinting; } catch { }
+// Server-style push. The vanilla hit (damage + hurt time) lands on its own tick - re-applying the damage a tick late
+// (first version) moved the hurt timer and made every other hit of a 10-tick combo miss (measured 2026-12-21:
+// heights 0/0.8/0/0.8/0, 3 of 5 hits). Only the push is replaced, the tick after: applyKnockback SETS the velocity.
+// at = what the hit saw on its own tick (grounded? sprinting?), t = that tick.
+function serverPush(victim, att, kb, at, t) {
     const dx = victim.location.x - att.location.x, dz = victim.location.z - att.location.z;
     const len = Math.hypot(dx, dz) || 1;
-    const h = kb.h + (sprinting ? kb.sprint : 0);
-    serverHit.set(victim.id, att);
-    try { victim.applyDamage(dmg, { cause: EntityDamageCause.entityAttack }); } catch { }   // no damagingEntity = no vanilla knockback
-    serverHit.delete(victim.id);
-    try { victim.clearVelocity?.(); } catch { }   // (players may refuse it: then the push still replaces the lift)
+    // JUMP RESET: on the ground when hit and jumped within a tick or two of it -> much less push, the jump is the lift
+    const j = lastJump.get(victim.id);
+    const jumped = !at.air && j !== undefined && j >= t - 2 && j <= t + 1;
+    // (the sideways part ADDS to vanilla's - measured: h 0.9 gave 2.99 blocks once vanilla's push stayed in)
+    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0 : 1) * (at.air ? kb.airH ?? 1 : 1);
     // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
     // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
-    let lift = wasAir ? kb.air : kb.v;
-    if (wasAir && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
+    let lift = jumped ? 0.42 : at.air ? kb.air : kb.v;
+    if (at.air && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
     try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
 
 export function installRules(onHit) {
+    world.afterEvents.playerButtonInput.subscribe((e) => { if (e.button === "Jump" && e.newButtonState === "Pressed") noteJump(e.player); });
     world.afterEvents.playerHotbarSelectedSlotChange.subscribe((e) => lastSwitch.set(e.player.id, system.currentTick));
 
     world.beforeEvents.entityHurt.subscribe((e) => {
@@ -87,22 +93,24 @@ export function installRules(onHit) {
             try { strength = !!att.getEffect("strength"); } catch { }
             if (!strength && e.damage > base + 0.01) e.damage = base;
         }
-        // server-style knockback: cancel the vanilla hit (and its push), re-apply the damage and our own push
-        const kb = kbValues(c);
-        if (kb) {
-            const dmg = e.damage;
-            e.cancel = true;
-            system.run(() => { if (victim.isValid && att.isValid) applyServerHit(victim, att, dmg, kb); });
+        // server-style knockback: remember what the hit sees now (grounded? sprinting?) for the push after it
+        if (kbValues(c)) {
+            const at = { air: false, sprint: false };
+            try { at.air = !victim.isOnGround; } catch { }
+            try { at.sprint = !!att.isSprinting; } catch { }
+            pendingHit.set(victim.id, at);
         }
     });
 
     world.afterEvents.entityHurt.subscribe((e) => {
         if (e.damageSource.cause !== EntityDamageCause.entityAttack) return;
-        const victim = e.hurtEntity;
-        const att = e.damageSource.damagingEntity ?? serverHit.get(victim.id);
+        const victim = e.hurtEntity, att = e.damageSource.damagingEntity;
         if (!victim.hasTag("pvplab") || !att) return;
         const t = system.currentTick;
         lastDamaged.set(victim.id, t);
+        const kb = kbValues(cfg()), at = pendingHit.get(victim.id);
+        pendingHit.delete(victim.id);
+        if (kb && at) system.run(() => { if (victim.isValid && att.isValid) serverPush(victim, att, kb, at, t); });
         onHit(att, victim, t);
     });
 }

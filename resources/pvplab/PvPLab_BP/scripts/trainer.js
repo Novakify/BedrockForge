@@ -156,7 +156,9 @@ export class Trainer {
             // the sweet-spot box, outlined on the side facing you; it moves with the situation. Tiny sparks that live
             // ~0.2 s, redrawn every 2 ticks: a crisp outline that follows them (villager_happy lived 1 s+ and piled into
             // a green cloud that hid the opponent - seen in game 2026-12-21)
-            const every = lvl === 2 ? 2 : lvl === 1 ? 6 : 0;
+            // with Bedrock Forge connected its overlay draws the hitbox + sweet spot on screen: no sparks on top of it
+            // (both at once cluttered the bot - seen 2026-12-21)
+            const every = cfg().bfHud ? 0 : lvl === 2 ? 2 : lvl === 1 ? 6 : 0;
             if (every && !close && t - this.lastMarker >= every) {
                 this.lastMarker = t;
                 for (const pt of (lvl === 2 ? this.outline(sim) : [aim.spot])) { try { sim.dimension.spawnParticle("minecraft:electric_spark_particle", pt); } catch { } }
