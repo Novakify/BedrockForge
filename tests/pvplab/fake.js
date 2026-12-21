@@ -14,7 +14,7 @@ export function fakePlayer(name, loc = { x: 0, y: 121, z: 0 }) {
     attack() { this.attacks++; return true; }, attackEntity() { return true; }, disconnect() { this.isValid = false; }, respawn() { return true; }, kill() {},
     setSpawnPoint() {}, sounds: [], playSound(id, o) { this.sounds.push([id, o?.pitch ?? 1]); },
     view: { x: 0, y: 0, z: 1 }, getViewDirection() { return this.view; }, getHeadLocation() { return { x: this.location.x, y: this.location.y + 1.62, z: this.location.z }; },
-    particles: 0,
+    particles: 0, getVelocity() { return { x: 0, y: 0, z: 0 }; },
   };
   return p;
 }

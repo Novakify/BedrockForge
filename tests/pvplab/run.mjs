@@ -353,13 +353,20 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         system.step(1);
         assert.equal(dmg.length, 1); assert.equal(dmg[0][0], 7); assert.equal(dmg[0][1].damagingEntity, undefined, "no attacker = no vanilla push");
         assert.equal(kb.length, 1);
-        assert.ok(Math.abs(kb[0][0].z - 0.46) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "pushed away from the attacker, sprint bonus: " + JSON.stringify(kb));
-        assert.ok(Math.abs(kb[0][1] - 0.36) < 1e-6);
+        assert.ok(Math.abs(kb[0][0].z - 1.15) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "pushed away from the attacker, sprint bonus: " + JSON.stringify(kb));
+        assert.ok(Math.abs(kb[0][1] - 0.42) < 1e-6);
         // our re-applied damage goes back through beforeEvents with no attacker: must not be cancelled again
         const e2 = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack" } };
         world.beforeEvents.entityHurt.fire(e2);
         assert.equal(e2.cancel, false);
         assert.equal(hurtSeen, 1);
+        // jump reset: grounded when hit, going up a tick later -> less push, no extra lift
+        system.step(11);   // past the hurt time
+        vic.getVelocity = () => ({ x: 0, y: 0.42, z: 0 });
+        world.beforeEvents.entityHurt.fire({ cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } });
+        system.step(1);
+        assert.ok(Math.abs(kb[1][0].z - 1.15 * 0.55) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[1]));
+        assert.equal(kb[1][1], 0, "and adds no lift on top of the jump");
     });
 }
 console.log(`\n${pass} checks passed`);

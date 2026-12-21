@@ -84,7 +84,7 @@ async function rulesMenu(p) {
         .toggle("No critical hits (Hive)", { defaultValue: c.noCrits })
         .slider("Hotbar switch delay (ticks)", 0, 4, { defaultValue: c.switchDelay, valueStep: 1 })
         .dropdown("Knockback", KB_PRESETS.map((k) => k.name), { defaultValueIndex: c.kbPreset })
-        .slider("Custom: horizontal push (x100)", 10, 80, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
+        .slider("Custom: horizontal push (x100, 90 = Hive-like)", 20, 160, { defaultValue: Math.round(c.kbH * 100), valueStep: 1 })
         .slider("Custom: vertical lift (x100)", 10, 80, { defaultValue: Math.round(c.kbV * 100), valueStep: 1 })
         .slider("Custom: extra push on a sprint hit (x100)", 0, 40, { defaultValue: Math.round(c.kbSprint * 100), valueStep: 1 })
         .slider("Custom: lift when already in the air (x100)", 0, 60, { defaultValue: Math.round(c.kbAir * 100), valueStep: 1 })

@@ -24,13 +24,15 @@ export function heldBase(attacker) {
 // slamming them down or launching them).
 export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
-    { name: "Hive-like (server KB)", h: 0.36, v: 0.36, sprint: 0.10, air: 0.40, cap: 2.6 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.30, v: 0.34, sprint: 0.06, air: 0.40, cap: 2.2 },
+    // measured in game 2026-12-21 (kbtest, no input): vanilla 2.07 blocks / peak +1.15 / 10 ticks airborne;
+    // h 0.9 v 0.42 -> 1.92 / +1.25 / 11: a bit less sideways and a bit more lift than vanilla, the Hive description
+    { name: "Hive-like (server KB)", h: 0.90, v: 0.42, sprint: 0.25, air: 0.45, cap: 2.6, jr: 0.55 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.75, v: 0.42, sprint: 0.15, air: 0.45, cap: 2.2, jr: 0.55 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6 };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6, jr: 0.55 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
 const serverHit = new Map();   // victim id -> attacker of the hit we re-applied (so its hurt event still counts)
@@ -48,20 +50,24 @@ function heightAboveGround(en) {
 }
 
 // one server-style hit: the damage without vanilla's knockback, then our own push from the attacker
-function applyServerHit(victim, att, dmg, kb) {
-    let wasAir = false, sprinting = false;
-    try { wasAir = !victim.isOnGround; } catch { }
-    try { sprinting = !!att.isSprinting; } catch { }
+// at = what the hit saw on its own tick (grounded? sprinting?): the push lands a tick later
+function applyServerHit(victim, att, dmg, kb, at) {
+    const wasAir = at.air, sprinting = at.sprint;
     const dx = victim.location.x - att.location.x, dz = victim.location.z - att.location.z;
     const len = Math.hypot(dx, dz) || 1;
-    const h = kb.h + (sprinting ? kb.sprint : 0);
+    // JUMP RESET: they were on the ground when hit and are already going up (jumped on the hit, or the tick after).
+    // On Hive that takes a chunk out of the knockback; measured 2026-12-21 it ADDED to it here (3.06 blocks vs 1.92)
+    // because our lift stacked on the jump. Now: less sideways push and no extra lift (the jump is the lift).
+    let jumped = false;
+    try { jumped = !wasAir && victim.getVelocity().y > 0.2; } catch { }
+    const h = (kb.h + (sprinting ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.55 : 1);
     serverHit.set(victim.id, att);
     try { victim.applyDamage(dmg, { cause: EntityDamageCause.entityAttack }); } catch { }   // no damagingEntity = no vanilla knockback
     serverHit.delete(victim.id);
     try { victim.clearVelocity?.(); } catch { }   // (players may refuse it: then the push still replaces the lift)
     // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
     // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
-    let lift = wasAir ? kb.air : kb.v;
+    let lift = jumped ? 0 : wasAir ? kb.air : kb.v;
     if (wasAir && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
     try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
@@ -91,8 +97,11 @@ export function installRules(onHit) {
         const kb = kbValues(c);
         if (kb) {
             const dmg = e.damage;
+            const at = { air: false, sprint: false };
+            try { at.air = !victim.isOnGround; } catch { }
+            try { at.sprint = !!att.isSprinting; } catch { }
             e.cancel = true;
-            system.run(() => { if (victim.isValid && att.isValid) applyServerHit(victim, att, dmg, kb); });
+            system.run(() => { if (victim.isValid && att.isValid) applyServerHit(victim, att, dmg, kb, at); });
         }
     });
 

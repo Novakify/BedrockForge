@@ -9,11 +9,11 @@ export const DEFAULTS = {
     noCrits: true,        // Hive has no critical hits (docs 02)
     switchDelay: 1,       // ticks after changing hotbar slot before an attack counts. Hive has one ("just like players"), length TEST-ME
     kbPreset: 1,          // rules.js KB_PRESETS: 0 vanilla, 1 Hive-like, 2 combo-friendly, 3 custom (below)
-    kbH: 0.36,            // custom: horizontal push
-    kbV: 0.36,            // custom: vertical lift
-    kbSprint: 0.10,       // custom: extra horizontal on a sprint hit
-    kbAir: 0.30,          // custom: lift when they're already in the air
-    cfgVer: 2,
+    kbH: 0.90,            // custom: horizontal push (0.9 = 1.92 blocks measured; vanilla 2.07)
+    kbV: 0.42,            // custom: vertical lift
+    kbSprint: 0.25,       // custom: extra horizontal on a sprint hit
+    kbAir: 0.45,          // custom: lift when they're already in the air
+    cfgVer: 3,
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
     actionbar: true,
@@ -35,7 +35,8 @@ export function cfg() {
         if (typeof raw === "string") {
             const saved = JSON.parse(raw);
             // v1 saved "vanilla knockback" by default; Fernando 2026-12-21: "its nothing like hive kb" -> Hive-like
-            if (!saved.cfgVer) { delete saved.kbPreset; delete saved.kbH; delete saved.kbV; }
+            if (!saved.cfgVer) delete saved.kbPreset;
+            if ((saved.cfgVer ?? 0) < 3) { delete saved.kbH; delete saved.kbV; delete saved.kbSprint; delete saved.kbAir; }   // first numbers were 3x too weak
             Object.assign(cache, saved, { cfgVer: DEFAULTS.cfgVer });
         }
     } catch { /* first run */ }
