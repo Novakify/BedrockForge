@@ -517,6 +517,10 @@ void atmosTick() {
         static int const kRf[4] = {3, 1, 2, 0};   // Living Skies, Cloud Sea, Novak Glass, Vanilla -> RF's skymode
         int const pick = gSkyWorldPick.load();   // Shuffle landed on Cloud Sea (1) / Novak Glass (2)
         out += std::format("skymode {}\n", mode < 0 ? -1 : mode == 0 && pick ? pick : kRf[std::clamp(mode, 0, 3)]);
+        // a Shuffle turn on Cloud Sea / Novak Glass is the SKY only: RF must not switch the block shaders for it
+        // (it did, and the next sky never switched them back: Cloud Sea blocks stuck on everywhere, 2026-12-20)
+        out += std::format("skyshuffle {}\n", mode == 0 && pick ? 1 : 0);
+        out += std::format("clean {}\n", pvpcoach::cleanActive() ? 1 : 0);   // PvP Lab clean view: RF's own effects off too
         int const q = sk ? int(sk->num("quality", 0) + 0.5f) : 0;   // Fast = 2x2, Balanced = 2x1, Sharp = full (RF's VRS on the dome)
         out += std::format("livesky_rate {}\n", q <= 0 ? 2 : q == 1 ? 1 : 0);
     }
@@ -1007,7 +1011,8 @@ void registerBuiltins() {
     // measured about your own play. Nothing to show anywhere else (no lab events on servers).
     {
         auto& pc = r.add("pvp_coach", "PvP Coach", Category::Combat, "PvP Lab practice HUD: reach, combos, jump-reset timing, drills", true);
-        pc.toggleSetting("beat", "Jump-reset beat light", true).toggleSetting("log", "Save session log (progress report)", true);
+        pc.toggleSetting("beat", "Jump-reset beat light", true).toggleSetting("log", "Save session log (progress report)", true)
+          .toggleSetting("clean", "Clean view in PvP Lab (every other visual off while you train)", true);
         pc.hud = [](Frame& f) { pvpcoach::draw(f); };
     }
     r.add("cps", "CPS", Category::Hud, "Left | right clicks per second", true).hud = [](Frame& f) {
@@ -1796,6 +1801,7 @@ void installRuntime() {
         try { pvppreset::tick(ctx.mClient); } catch (...) {}
         hitch::gCur.fb = hitch::since(tSec); tSec = std::chrono::steady_clock::now();
         forgerender::tick();
+        try { pvpcoach::tickClean(); } catch (...) {}   // PvP Lab clean view before the Atmos write, so RF hears it this frame
         try { atmosTick(); } catch (...) {}
         try { cost::tick(); } catch (...) {}   // [BF] FPS cost badge measurements
         refreshAccent();

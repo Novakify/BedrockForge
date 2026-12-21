@@ -2,11 +2,14 @@
 // Everything here is feedback about YOUR play: it never presses, aims or clicks anything.
 #include "client/PvpCoach.h"
 #include "client/Module.h"
+#include "client/ShaderPacks.h"
 #include "bf/Hud.h"
 #include "lyrics/core/Json.h"
 #include "ll/api/mod/NativeMod.h"
 
 #include <algorithm>
+#include <atomic>
+#include <string_view>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -186,7 +189,38 @@ void pollKeys(int64_t now) {
     }
     gS.wPrev = w; gS.sPrev = s; gS.spPrev = sp;
 }
+// ---- clean view: while the lab runs, every other client visual is held off (not saved: they come back after) ----
+std::atomic<bool> gClean{false};
+bool holdOff(Module const& m) {
+    if (m.id == "pvp_coach" || m.id == "shaderpacks" || m.id == "main_menu") return false;   // blocks: decided at world load
+    if (m.category == Category::Visual) return true;
+    static constexpr std::string_view kAlso[] = {"hit_color", "combo", "reach_display", "target_hud",   // the coach shows these
+                                                 "motion_blur", "hand_movement"};
+    for (auto id : kAlso) if (m.id == id) return true;
+    return false;   // HUD info, camera feel (FOV, sensitivity, zoom), movement: unchanged, so practice feels like matches
+}
+void setClean(bool on) {
+    if (gClean.load() == on) return;
+    gClean = on;
+    auto& reg = Registry::get();
+    for (auto& m : reg.all())
+        if (on ? holdOff(*m) : m->suppressed) reg.suppress(*m, on);
+}
 } // namespace
+
+bool cleanActive() { return gClean.load(); }
+void tickClean() {
+    auto* mod = Registry::get().find("pvp_coach");
+    bool want = false;
+    bool const cleanOn = mod && mod->enabled && mod->flag("clean", true);
+    shaderpacks::setLabVanilla(cleanOn);
+    if (shaderpacks::labWorld() && cleanOn) want = true;   // in a PvP Lab world: clean from the first frame
+    if (cleanOn) {
+        std::lock_guard l(gS.m);
+        want = want || (gS.lastMsg != 0 && nowMs() - gS.lastMsg < 8000);   // lab events in the last 8 s
+    }
+    setClean(want);
+}
 
 bool onChat(std::string const& message) {
     auto const at = message.find("PVPLAB|");
