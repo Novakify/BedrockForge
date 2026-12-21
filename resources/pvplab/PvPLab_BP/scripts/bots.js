@@ -24,7 +24,7 @@ export const BOT_TYPES = [
 ];
 
 export const DIFFS = [
-    { name: "Easy",   aimLag: 6, aimErr: 0.35, cpsAdd: -3, jrMul: 0.4, react: 6, reactJR: 0.0 },
+    { name: "Easy",   aimLag: 6, aimErr: 0.35, cpsAdd: -3, jrMul: 0.4, react: 6, reactJR: 0.0, noStrafe: true },   // like Zeqa's easy bot: low CPS, no strafing
     { name: "Normal", aimLag: 4, aimErr: 0.22, cpsAdd: -1, jrMul: 0.8, react: 4, reactJR: 0.0 },
     { name: "Hard",   aimLag: 3, aimErr: 0.14, cpsAdd: 0,  jrMul: 1.0, react: 3, reactJR: 0.15 },
     { name: "Elite",  aimLag: 2, aimErr: 0.08, cpsAdd: 1,  jrMul: 1.1, react: 2, reactJR: 0.45 },
@@ -175,7 +175,7 @@ export class Bot {
                     break;
                 }
                 // small sidesteps only (a heavy strafer a bit more): it stays on you instead of running around
-                side = this.strafeStep(t, ty.strafe === "wide" ? "short" : ty.strafe) * (ty.strafe === "wide" ? 0.8 : 0.45);
+                side = this.diff.noStrafe ? 0 : this.strafeStep(t, ty.strafe === "wide" ? "short" : ty.strafe) * (ty.strafe === "wide" ? 0.8 : 0.45);
                 fwd = dist > 2.4 ? 1 : 0.35;   // always pressing; in range it keeps leaning in instead of stopping
                 // spacing (docs 05 §4): sprint in, W-tap right after landing a hit, S-tap when too close
                 if (ty.wtap && t - this.lastDealt <= 1) { fwd = 0; sprint = false; }
@@ -183,6 +183,16 @@ export class Bot {
                 // hit select: decide at the start of an exchange whether to let you hit first
                 if (dist > 4.5) { this.hsWait = Math.random() < ty.hs; this.hsInRange = 0; }
                 if (this.hsWait && dist < 3.2 && ++this.hsInRange > 12) this.hsWait = false;   // waits 0.6 s at most, then attacks
+                // ITS COMBO: it just hit you and you're in the air. A good player runs straight under you and swings the tick
+                // your 10-tick hurt time ends (earlier clicks do nothing on Bedrock), not at a random click rate.
+                let youAir = false;
+                try { youAir = !tg.isOnGround; } catch { }
+                if (this.lastDealt > 0 && t - this.lastDealt < 16 && youAir) {
+                    side = 0; fwd = dist > 1.6 ? 1 : 0;
+                    const due = this.lastDealt + 10 + Math.max(0, this.diff.react - 2);
+                    if (t >= due && t >= this.nextClick && dist < 3.6) { click = true; this.nextClick = t + 2; }
+                    break;
+                }
                 const reacting = this.hsHurtAt > 0 && t - this.hsHurtAt < this.diff.react;
                 if (!this.hsWait && !reacting && t >= this.nextClick && dist < 3.6) {
                     click = true;

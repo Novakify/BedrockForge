@@ -24,16 +24,28 @@ export function heldBase(attacker) {
 // slamming them down or launching them).
 export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
-    { name: "Hive-like (server KB)", h: 0.36, v: 0.36, sprint: 0.10, air: 0.30 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.30, v: 0.34, sprint: 0.06, air: 0.32 },
+    { name: "Hive-like (server KB)", h: 0.36, v: 0.36, sprint: 0.10, air: 0.40, cap: 2.6 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.30, v: 0.34, sprint: 0.06, air: 0.40, cap: 2.2 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
 const serverHit = new Map();   // victim id -> attacker of the hit we re-applied (so its hurt event still counts)
+
+// blocks between an entity's feet and the ground under it (0 on the ground, 5 = nothing found)
+function heightAboveGround(en) {
+    try {
+        const l = en.location;
+        for (let d = 0; d < 5; d++) {
+            const b = en.dimension.getBlock({ x: Math.floor(l.x), y: Math.floor(l.y - d - 0.01), z: Math.floor(l.z) });
+            if (b && !b.isAir) return Math.max(0, l.y - Math.floor(l.y - d - 0.01) - 1);
+        }
+    } catch { }
+    return 5;
+}
 
 // one server-style hit: the damage without vanilla's knockback, then our own push from the attacker
 function applyServerHit(victim, att, dmg, kb) {
@@ -47,7 +59,11 @@ function applyServerHit(victim, att, dmg, kb) {
     try { victim.applyDamage(dmg, { cause: EntityDamageCause.entityAttack }); } catch { }   // no damagingEntity = no vanilla knockback
     serverHit.delete(victim.id);
     try { victim.clearVelocity?.(); } catch { }   // (players may refuse it: then the push still replaces the lift)
-    try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, wasAir ? kb.air : kb.v); } catch { }
+    // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
+    // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
+    let lift = wasAir ? kb.air : kb.v;
+    if (wasAir && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
+    try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
 
 export function installRules(onHit) {
