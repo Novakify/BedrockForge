@@ -26,13 +26,13 @@ export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
     // measured in game 2026-12-21 (kbtest, no input): vanilla 2.07 blocks / peak +1.15 / 10 ticks airborne;
     // h 0.9 v 0.42 -> 1.92 / +1.25 / 11: a bit less sideways and a bit more lift than vanilla, the Hive description
-    { name: "Hive-like (server KB)", h: 0.90, v: 0.42, sprint: 0.25, air: 0.45, cap: 2.6, jr: 0.32 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.75, v: 0.42, sprint: 0.15, air: 0.45, cap: 2.2, jr: 0.32 },
+    { name: "Hive-like (server KB)", h: 0.45, v: 0.42, sprint: 0.12, air: 0.42, airH: 0.6, cap: 1.6, jr: 0.32 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.36, v: 0.42, sprint: 0.08, air: 0.42, airH: 0.5, cap: 1.4, jr: 0.32 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, cap: 2.6, jr: 0.32 };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, airH: 0.6, cap: 1.6, jr: 0.32 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
 // last tick each entity pressed jump (players: the jump button; bots and tests call noteJump themselves)
@@ -62,7 +62,8 @@ function serverPush(victim, att, kb, at, t) {
     // JUMP RESET: on the ground when hit and jumped within a tick or two of it -> much less push, the jump is the lift
     const j = lastJump.get(victim.id);
     const jumped = !at.air && j !== undefined && j >= t - 2 && j <= t + 1;
-    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.32 : 1);
+    // (the sideways part ADDS to vanilla's - measured: h 0.9 gave 2.99 blocks once vanilla's push stayed in)
+    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.32 : 1) * (at.air ? kb.airH ?? 1 : 1);
     // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
     // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
     let lift = jumped ? 0.42 : at.air ? kb.air : kb.v;

@@ -356,18 +356,18 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         };
         hit();
         assert.equal(kb.length, 1);
-        assert.ok(Math.abs(kb[0][0].z - 1.15) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker + sprint bonus: " + JSON.stringify(kb));
+        assert.ok(Math.abs(kb[0][0].z - 0.57) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker + sprint bonus: " + JSON.stringify(kb));
         assert.ok(Math.abs(kb[0][1] - 0.42) < 1e-6);
         // a hit exactly 10 ticks later lands (the old 1-tick-late damage made it miss)
         system.step(9); hit();
         assert.equal(kb.length, 2, "hit at +10 ticks counts");
         // jump reset: jumped on the hit tick -> far less push, a jump's lift
         system.step(10); noteJump(vic); hit();
-        assert.ok(Math.abs(kb[2][0].z - 1.15 * 0.32) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
+        assert.ok(Math.abs(kb[2][0].z - 0.57 * 0.32) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
         assert.ok(Math.abs(kb[2][1] - 0.42) < 1e-6);
         // air hit: re-lift
         system.step(10); vic.isOnGround = false; hit();
-        assert.ok(Math.abs(kb[3][1] - 0.45) < 1e-6, "air hit re-lifts: " + kb[3][1]);
+        assert.ok(Math.abs(kb[3][1] - 0.42) < 1e-6, "air hit re-lifts: " + kb[3][1]);
     });
 }
 console.log(`\n${pass} checks passed`);
