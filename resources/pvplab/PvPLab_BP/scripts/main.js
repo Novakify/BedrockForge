@@ -218,6 +218,16 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     if (e.id === "pvplab:menu") openMenu(p, api);
     else if (e.id === "pvplab:stop") api.stop(p, true);
     else if (e.id === "pvplab:kbtest") kbTest(p);
+    else if (e.id === "pvplab:dummy") {   // a bot that stands still N blocks in front of you (hitbox overlay check); again = remove
+        for (const d of world.getPlayers({ tags: ["pvplab_dummy"] })) { try { d.disconnect(); } catch { } }
+        const n = parseFloat(e.message) || 0;
+        if (n > 0) {
+            const l = p.location, v = p.getViewDirection(), len = Math.hypot(v.x, v.z) || 1;
+            const D = spawnSimulatedPlayer({ dimension: p.dimension, x: l.x + (v.x / len) * n, y: l.y, z: l.z + (v.z / len) * n }, "Bot Dummy", GameMode.Survival);
+            D.addTag("pvplab"); D.addTag("pvplab_bot"); D.addTag("pvplab_dummy");
+            system.runTimeout(() => { try { D.lookAtEntity(p); } catch { } }, 5);
+        }
+    }
     else if (e.id === "pvplab:kb") {   // /scriptevent pvplab:kb vanilla|hive|combo|<h> <v> [air] [sprint]   (tuning without the menu)
         const c = cfg(), a = (e.message || "").trim().split(/\s+/);
         const named = { vanilla: 0, hive: 1, combo: 2 };
