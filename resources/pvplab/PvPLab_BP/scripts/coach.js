@@ -176,7 +176,7 @@ export class Coach {
             const msg = {
                 clean: `Clean jump reset${saved !== null ? `, ${saved.toFixed(1)} blocks less knockback than usual` : ""}`,
                 late: `Jump reset late by ${dj} tick${dj > 1 ? "s" : ""} (${dj * 50} ms): jump a beat earlier, predict their swing`,
-                early: `Jump reset early by ${-dj} tick${dj < -1 ? "s" : ""}: you were airborne when hit (more knockback)`,
+                early: `Jump reset early by ${-dj} tick${dj < -1 ? "s" : ""}: you were already in the air when hit, so it re-lifted you (easy to combo). Jump ON the hit`,
                 air: `Hit while airborne: pushed ${travel.toFixed(1)} blocks`,
                 none: null,
             }[q];

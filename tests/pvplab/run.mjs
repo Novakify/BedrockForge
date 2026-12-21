@@ -328,6 +328,14 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         for (let i = 0; i < 2000; i++) { p.location.x = Math.sin(i / 9); system.step(1); }
         assert.ok(p.msgs.some((m) => m.includes("Daily routine")));
     });
+    ok("main.js: a routine step can be skipped (counts 0%) and the routine moves on", () => {
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:routine", sourceEntity: p, message: "" });
+        system.step(5);
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:skip", sourceEntity: p, message: "" });
+        assert.ok(p.msgs.some((m) => m.includes("Skipped: Warm-up: aim")));
+        assert.ok(p.msgs.some((m) => m.includes("Step 2 of 6: Jump reset")), p.msgs.slice(-4).join("|"));
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
+    });
     ok("main.js: benchmark starts with fixed settings and no cues", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:bench", sourceEntity: p, message: "" });
         assert.ok(titles.some((t) => t.includes("TEST: AIM: SWEET SPOT")), titles.join("|"));

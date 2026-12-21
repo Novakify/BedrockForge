@@ -288,7 +288,7 @@ void drawHitboxes(Frame& f) {
         if (std::hypot((x0 + x1) * 0.5f - eye.x, (z0 + z1) * 0.5f - eye.z) > 12.f) return true;
         float l, t, r, b;
         if (!screenRect(c, x0, y0, z0, x1, y1, z1, l, t, r, b)) return true;
-        outline(f.ctx, l, t, r, b, 1.0f, {1, 1, 1, 0.6f});
+        outline(f.ctx, l, t, r, b, 1.5f, {1, 1, 1, 0.75f});
         // the sweet spot, same rules as the lab (trainer.js zone): legs if they're up, head if you're up, else neck/head
         bool themAir = false;
         try { themAir = std::fabs(a.getPosDelta().y) > 0.003f; } catch (...) {}

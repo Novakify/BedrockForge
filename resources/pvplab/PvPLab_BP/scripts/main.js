@@ -100,6 +100,15 @@ const api = {
         if (toLobby) { tp(p, LOBBY); p.removeTag("pvplab"); p.sendMessage("§7[PvP Lab] Stopped."); }
     },
     rebuild(p) { buildAll(p); },
+    /** skip the current routine/benchmark step (counts as 0%) - a step you can't finish used to block the routine */
+    skip(p) {
+        if (!R) { p.sendMessage("§7[PvP Lab] No routine running."); return; }
+        const step = R.steps[R.i];
+        if (step) { R.results.push({ kind: step.kind, label: step.label + " (skipped)", pct: 0 }); R.i++; }
+        p.sendMessage(`§e[PvP Lab] Skipped: ${step?.label ?? ""}`);
+        routineStep(p);
+    },
+    inRoutine: () => !!R,
     levels: (p) => coachFor(p).tr,
     kbTest,
 };
@@ -258,6 +267,7 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     }
     else if (e.id === "pvplab:build") buildAll(p);
     else if (e.id === "pvplab:routine") api.routine(p);
+    else if (e.id === "pvplab:skip") api.skip(p);
     else if (e.id === "pvplab:bench") api.bench(p);
     else if (e.id === "pvplab:drill") api.drill(p, (e.message || "jr").trim());
     else if (e.id === "pvplab:debug") {   // where is the bot, and does teleporting it work? (prints the real error)

@@ -14,9 +14,11 @@ export async function openMenu(p, api) {
         `§7Arena: §f${ARENAS[c.arena].name}\n§7Kit: §f${KITS[c.kit].name}\n§7Knockback: §f${KB_PRESETS[c.kbPreset]?.name ?? "vanilla"}§7, i-frames §f${c.iframes}§7 ticks, crits §f${c.noCrits ? "off" : "on"}`)
         .button("§lDaily routine§r (12 min)").button("Benchmark: weekly test (8 min)").button("Fight a bot").button("Drills").button("Arena & kit").button("Combat rules (Hive-like)")
         .button("Measure knockback (test)").button("My stats").button("Stop / lobby").button("Rebuild arenas");
+    if (api.inRoutine()) f.button("§eSkip this routine step");
     const r = await f.show(p);
     if (r.canceled || r.selection === undefined) return;
     switch (r.selection) {
+        case 10: return api.skip(p);
         case 0: return api.routine(p);
         case 1: return api.bench(p);
         case 2: return fightMenu(p, api);
