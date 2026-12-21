@@ -36,10 +36,15 @@ function coachFor(p) {
     return c;
 }
 
+// never heal (or teleport) someone who is dead: setting a dead player's health back to full made the server count
+// them alive without a respawn, and the client hung on "Respawning..." for good (reproduced 2026-12-21 01:26 after
+// a lost round; same hang as the night before after a drill death)
+const isDead = (e) => { try { return (e.getComponent("minecraft:health")?.currentValue ?? 1) <= 0; } catch { return false; } };
 const tp = (e, at, faceAt) => {
+    if (isDead(e)) return;   // (see isDead below) - they respawn and the next reset places them
     try { e.teleport({ x: at[0] + 0.5, y: at[1], z: at[2] + 0.5 }, faceAt ? { facingLocation: { x: faceAt[0] + 0.5, y: faceAt[1] + 1.5, z: faceAt[2] + 0.5 } } : undefined); } catch { }
 };
-const heal = (e) => { try { e.getComponent("minecraft:health")?.resetToMaxValue(); } catch { } };
+const heal = (e) => { try { if (!isDead(e)) e.getComponent("minecraft:health")?.resetToMaxValue(); } catch { } };
 
 const api = {
     /** start a drill at your level. of = reps per set */
@@ -279,6 +284,7 @@ system.runInterval(() => {
     if (!S) return;
     const t = system.currentTick;
     if (!S.player.isValid) { api.stop(S.player, false); return; }
+    if (S.resetAt && t >= S.resetAt && isDead(S.player)) S.resetAt = t + 5;   // wait for the respawn
     if (S.resetAt && t >= S.resetAt) {
         S.resetAt = 0;
         const bot = S.bot;

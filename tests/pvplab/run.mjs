@@ -344,6 +344,21 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         system.step(200);
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
     });
+    ok("a dead player is never healed or teleported (the 'Respawning...' hang); the round waits for the respawn", () => {
+        let hp = 20, healed = 0, tps = 0;
+        p.getComponent = ((orig) => (k) => k === "minecraft:health" ? { get currentValue() { return hp; }, resetToMaxValue() { healed++; hp = 20; } } : orig(k))(p.getComponent);
+        p.teleport = () => { tps++; };
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:fight", sourceEntity: p, message: "balanced 1 3" });
+        system.step(60);
+        hp = 0; healed = 0; tps = 0;
+        world.afterEvents.entityDie.fire({ deadEntity: p });
+        system.step(80);
+        assert.equal(healed, 0, "healed while dead"); assert.equal(tps, 0, "teleported while dead");
+        hp = 20;                                  // respawned
+        system.step(10);
+        assert.ok(tps > 0, "placed for the next round once alive");
+        system.afterEvents.scriptEventReceive.fire({ id: "pvplab:stop", sourceEntity: p, message: "" });
+    });
     ok("server knockback (Hive-like): vanilla hit lands on its own tick, then one push replaces vanilla's", () => {
         assert.equal(cfg().kbPreset, 1);
         const { noteJump } = globalThis.__rules;
