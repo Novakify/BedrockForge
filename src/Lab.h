@@ -14,4 +14,8 @@ namespace rf::lab {
 void init(std::filesystem::path const& configDir);   // call first in Mod::load(), before any D3D12 hook
 bool vvTest();                                         // true for the whole session when vvtest was on at start
 bool pixLoaded();
+// Bedrock Forge's PvP Lab "clean view" (Atmos.txt "clean 1"): while it is on, Renderer Foundation draws none of its own
+// effects (World FX sky, kill / impact animations, fireworks, shards, Living Skies). Nothing is saved: they come back after.
+bool clean();
+void setClean(bool on);
 } // namespace rf::lab
