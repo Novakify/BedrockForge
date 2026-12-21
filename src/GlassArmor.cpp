@@ -1,4 +1,5 @@
 // Renderer Foundation - Glass Armor M0 probe (see GlassArmor.h). Original code for Renderer Foundation.
+#include "Lab.h"
 #include "GlassArmor.h"
 #include "Dred.h"
 #include "SkyPass.h"
@@ -582,10 +583,11 @@ void installEarly() {
 }
 
 namespace {
-bool armorOn() { return gEnabled.load(std::memory_order_relaxed) && gArmour.load(std::memory_order_relaxed); }
+// PvP Lab clean view (rf::lab::clean): no glass on armour, bodies or items while you train - vanilla looks only
+bool armorOn() { return gEnabled.load(std::memory_order_relaxed) && gArmour.load(std::memory_order_relaxed) && !rf::lab::clean(); }
 }
-bool bodyOn() { return gSelf.load(std::memory_order_relaxed) || gOthers.load(std::memory_order_relaxed); }
-bool itemsOn() { return gItems.load(std::memory_order_relaxed); }
+bool bodyOn() { return (gSelf.load(std::memory_order_relaxed) || gOthers.load(std::memory_order_relaxed)) && !rf::lab::clean(); }
+bool itemsOn() { return gItems.load(std::memory_order_relaxed) && !rf::lab::clean(); }
 bool enabled() { return armorOn() || bodyOn() || itemsOn(); }
 bool tracking() {
     return enabled() || gCap.load(std::memory_order_relaxed) != 0 || rf::worldfx::tracking();
