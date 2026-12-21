@@ -89,6 +89,9 @@ void noteWorldFile(std::wstring_view p) {
     for (auto& c : low) c = wchar_t(std::towlower(c));
     auto at = low.find(L"minecraftworlds");
     if (at == std::wstring::npos) return;
+    // only a world's LevelDB (minecraftWorlds\<id>\db\...) means it is really loading: the worlds list reads every
+    // world's level.dat / icon, and the PvP Lab one then switched the clean view on in the menu (seen 2026-12-21)
+    if (low.find(L"\\db\\", at) == std::wstring::npos && low.find(L"/db/", at) == std::wstring::npos) return;
     size_t const idStart = at + kDir.size() + 1;
     if (idStart >= p.size()) return;
     size_t const idEnd = p.find_first_of(L"\\/", idStart);
@@ -168,7 +171,7 @@ std::string noteWorldJoined() {
     // the game takes its block shaders when it loads (and, as far as seen, when it loads a world): the pack active now
     // is the one the world shows
     gLoadedAtmos = gLabWorld.load() && gLabVanilla.load() ? 2 : atmosOf(gActiveName);   // a lab world shows vanilla blocks
-    return (gLabWorld.load() && gLabVanilla.load() ? std::string("PvP Lab world -> vanilla blocks (pack '") + gActiveName + "' held)" : gActiveName) +
+    return (gLabWorld.load() && gLabVanilla.load() ? std::string("PvP Lab world -> clean view (block shaders load at game start, so pack '") + gActiveName + "' still shows on blocks)" : gActiveName) +
            " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ")";
 }
 
