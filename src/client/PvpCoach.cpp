@@ -41,7 +41,38 @@ namespace json = bf::lyrics::json;
 int64_t nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-float tw(std::string const& s, float sc) { return 6.0f * sc * float(s.size()); }
+// text width in the default Minecraft font (glyph width + 1 spacing): the old 6 px-per-char guess left the instruction
+// box off-centre and cut tips early
+float tw(std::string const& s, float sc) {
+    float w = 0;
+    for (unsigned char ch : s) {
+        int g = 6;
+        switch (ch) {
+        case 'i': case '.': case ',': case ':': case ';': case '!': case '\'': case '|': g = 2; break;
+        case 'l': case '`': g = 3; break;
+        case 't': case 'I': case ' ': case '[': case ']': case '"': case '*': g = 4; break;
+        case 'f': case 'k': case '(': case ')': case '<': case '>': case '{': case '}': g = 5; break;
+        case '@': case '~': g = 7; break;
+        default: break;
+        }
+        w += float(g);
+    }
+    return w * sc;
+}
+// split text into lines no wider than maxW (by words)
+std::vector<std::string> wrap(std::string const& s, float sc, float maxW) {
+    std::vector<std::string> out;
+    std::string line, word;
+    auto flush = [&] {
+        std::string const t = line.empty() ? word : line + " " + word;
+        if (!line.empty() && tw(t, sc) > maxW) { out.push_back(line); line = word; } else line = t;
+        word.clear();
+    };
+    for (char ch : s) { if (ch == ' ') { if (!word.empty()) flush(); } else word += ch; }
+    if (!word.empty()) flush();
+    if (!line.empty()) out.push_back(line);
+    return out;
+}
 
 constexpr int kW = 'W', kA = 'A', kS = 'S', kD = 'D', kSpace = 0x20;
 
@@ -56,7 +87,7 @@ struct State {
     int64_t    lastMsg = 0;
     float      reach = -1; int combo = 0, their = 0;
     std::deque<Note> feed;
-    std::string drillLabel, drillHow; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
+    std::string drillLabel, drillHow, drillKind; int drillRep = 0, drillOk = 0, drillOf = 0, drillBest = 0;
     std::string kbQ; float kbTravel = 0, kbBase = -1; int64_t kbAt = 0;
     // beat light: when their next hit is likely (from their rhythm)
     int64_t lastTakenAt = 0; std::deque<int> takenGaps;
@@ -158,7 +189,7 @@ void handle(json::Value const& v, std::string const& raw) {
         gS.feed.push_back({v["text"].asString(), k == "good" ? 1 : k == "bad" ? 2 : 0, now});
         while (gS.feed.size() > 4) gS.feed.pop_front();
     } else if (e == "drill") {
-        gS.drillLabel = v["label"].asString(); gS.drillHow = v["how"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
+        gS.drillLabel = v["label"].asString(); gS.drillHow = v["how"].asString(); gS.drillKind = v["kind"].asString(); gS.drillRep = int(v["rep"].asInt()); gS.drillOk = int(v["ok"].asInt());
         gS.drillOf = int(v["of"].asInt()); gS.drillBest = int(v["best"].asInt());
     } else if (e == "kb") {
         gS.kbQ = v["q"].asString(); gS.kbTravel = float(v["travel"].asNumber()); gS.kbAt = now;
@@ -302,6 +333,8 @@ void drawHitboxes(Frame& f) {
             sl = std::max(sl, l), sr = std::min(sr, r);
             bf::hud::fillBox(f.ctx, sl, st, sr - sl, sb - st, {0.35f, 1.f, 0.45f, 0.22f});
             outline(f.ctx, sl, st, sr, sb, 1.5f, {0.35f, 1.f, 0.45f, 0.95f});
+            // say what the green box is (once it's big enough to read next to)
+            if (sb - st > 7.f) bf::hud::drawLabel(f.ctx, sr + 4, st + (sb - st) * 0.5f - 3, "sweet spot", {0.45f, 1.f, 0.55f, 0.9f}, 0.55f);
         }
         return true;
     });
@@ -362,91 +395,114 @@ void draw(Frame& f) {
     pollKeys(now);
     bool const beatOn = !mod || mod->flag("beat", true);
     auto& ctx = f.ctx;
-    float const W = 200.f, x = f.width - W - 8.f, y0 = f.height * 0.28f;
+
+    // ---- the instruction: ONE place, top centre, the whole set (2026-12-21 review: it was in 4 places at once) ----
+    if (!gS.drillLabel.empty() && !gS.drillHow.empty()) {
+        float const sc = 1.0f, w = tw(gS.drillHow, sc), bx = f.width * 0.5f - w * 0.5f - 8, by = f.height * 0.17f;
+        bf::hud::fillBox(ctx, bx, by, w + 16, 18, {0.04f, 0.03f, 0.07f, 0.6f});
+        bf::hud::fillBox(ctx, bx, by + 17, w + 16, 1, {1.0f, 0.82f, 0.3f, 0.9f});
+        bf::hud::drawLabel(ctx, bx + 8, by + 5, gS.drillHow, {1.0f, 0.9f, 0.45f, 1}, sc);
+    }
+
+    // ---- the panel: left side (on the right it sat on your sword), sized to what it shows ----
+    static float lastH = 120.f;
+    float const W = 190.f, x = 10.f, y0 = f.height * 0.40f;
     float y = y0;
-
-    bf::hud::fillBox(ctx, x - 6, y - 6, W + 12, 166, {0.05f, 0.03f, 0.09f, 0.62f});
-    bf::hud::fillBox(ctx, x - 6, y - 6, 2, 166, kNeon);
-    bf::hud::drawLabel(ctx, x, y, "PVP COACH", kNeon, 0.8f);
-    if (!gS.routine.empty()) bf::hud::drawLabel(ctx, x + 62, y, gS.routine, {0.55f, 0.85f, 1.0f, 1}, 0.7f);
+    bf::hud::fillBox(ctx, x - 6, y - 6, W + 12, lastH + 10, {0.04f, 0.03f, 0.07f, 0.66f});
+    bf::hud::fillBox(ctx, x - 6, y - 6, 2, lastH + 10, kNeon);
+    bf::hud::drawLabel(ctx, x, y, "PVP COACH", kNeon, 0.7f);
+    if (!gS.routine.empty()) bf::hud::drawLabel(ctx, x + W - tw(gS.routine, 0.65f), y, gS.routine, {0.55f, 0.85f, 1.0f, 1}, 0.65f);
     y += 12;
 
-    // range bar 0..4 blocks: red = too close, green = outspacing band 2.4..3.0
-    if (gS.reach >= 0) {
-        auto px = [&](float d) { return x + std::clamp(d / 4.f, 0.f, 1.f) * W; };
-        bf::hud::fillBox(ctx, x, y, W, 6, {1, 1, 1, 0.12f});
-        bf::hud::fillBox(ctx, px(0.f), y, px(1.8f) - px(0.f), 6, {1.0f, 0.35f, 0.3f, 0.35f});
-        bf::hud::fillBox(ctx, px(2.4f), y, px(3.0f) - px(2.4f), 6, {0.45f, 1.0f, 0.55f, 0.55f});
-        bf::hud::fillBox(ctx, px(gS.reach) - 1, y - 2, 2, 10, {1, 1, 1, 1});
-        std::string const lab = gS.reach < 1.8f ? "too close" : gS.reach <= 3.0f ? "in range" : "out of range";
-        bf::hud::drawLabel(ctx, x, y + 9, std::format("reach {:.1f}  {}", gS.reach, lab), gS.reach < 1.8f ? kBad : gS.reach <= 3.0f ? kGood : kDim, 0.75f);
-        y += 22;
-    }
-
-    float const flash = gS.comboFlashAt && now - gS.comboFlashAt < 300 ? 1.f - float(now - gS.comboFlashAt) / 300.f : 0.f;
-    bf::hud::drawLabel(ctx, x, y, std::format("COMBO {}", gS.combo), {1, 1, 1 - flash * 0.5f, 1}, 1.2f + flash * 0.3f);
-    bf::hud::drawLabel(ctx, x + 110, y + 3, std::format("theirs {}", gS.their), gS.their >= 2 ? kBad : kDim, 0.75f);
-    y += 18;
-
-    if (!gS.kbQ.empty() && now - gS.kbAt < 4000) {
-        std::string t = gS.kbQ == "clean" ? "JR clean" : gS.kbQ == "late" ? "JR late" : gS.kbQ == "early" ? "JR early" : gS.kbQ == "air" ? "hit in the air" : "no JR";
-        t += std::format("  pushed {:.1f}", gS.kbTravel);
-        if (gS.kbBase >= 0) t += std::format(" (usual {:.1f})", gS.kbBase);
-        bf::hud::drawLabel(ctx, x, y, t, gS.kbQ == "clean" ? kGood : gS.kbQ == "none" ? kDim : kBad, 0.75f);
-    }
-    y += 12;
-
+    // drill: name, reps and a bar (green part = good reps)
     if (!gS.drillLabel.empty()) {
-        std::string const t = gS.drillOf ? std::format("{}  {}/{}  ({} of {})", gS.drillLabel, gS.drillOk, gS.drillRep, gS.drillRep, gS.drillOf)
-                                         : std::format("{}  {}/{}", gS.drillLabel, gS.drillOk, gS.drillRep);
-        bf::hud::drawLabel(ctx, x, y, t, {0.55f, 0.85f, 1.0f, 1}, 0.75f);
-        // what to do, big and in the middle of the screen above the crosshair, the whole set
-        if (!gS.drillHow.empty()) {
-            float const tw = float(gS.drillHow.size()) * 6.0f * 1.1f;   // ~6 px per glyph at scale 1
-            bf::hud::fillBox(ctx, f.width * 0.5f - tw * 0.5f - 6, f.height * 0.30f - 4, tw + 12, 17, {0, 0, 0, 0.45f});
-            bf::hud::drawLabel(ctx, f.width * 0.5f - tw * 0.5f, f.height * 0.30f, gS.drillHow, {1.0f, 0.88f, 0.3f, 1}, 1.1f);
-        }
+        std::string name = gS.drillLabel, level;
+        if (auto at = name.find(" \xC2\xB7 L"); at != std::string::npos) { level = "level " + name.substr(at + 5); name.resize(at); }
+        bf::hud::drawLabel(ctx, x, y, name, {1, 1, 1, 1}, 0.95f);
+        if (!level.empty()) bf::hud::drawLabel(ctx, x + tw(name, 0.95f) + 6, y + 2, level, kDim, 0.65f);
+        y += 11;
         if (gS.drillOf) {
-            bf::hud::fillBox(ctx, x, y + 10, W, 3, {1, 1, 1, 0.12f});
-            bf::hud::fillBox(ctx, x, y + 10, W * std::min(1.f, float(gS.drillRep) / float(gS.drillOf)), 3, {0.55f, 0.85f, 1.0f, 0.9f});
+            bf::hud::drawLabel(ctx, x, y, std::format("rep {} of {}   {} good", gS.drillRep, gS.drillOf, gS.drillOk), kDim, 0.7f);
+            y += 10;
+            float const k = std::min(1.f, float(gS.drillRep) / float(gS.drillOf)), g = std::min(1.f, float(gS.drillOk) / float(gS.drillOf));
+            bf::hud::fillBox(ctx, x, y, W, 3, {1, 1, 1, 0.12f});
+            bf::hud::fillBox(ctx, x, y, W * k, 3, {0.55f, 0.85f, 1.0f, 0.6f});
+            bf::hud::fillBox(ctx, x, y, W * g, 3, {kGood.r, kGood.g, kGood.b, 0.95f});
+            y += 8;
+        } else {
+            bf::hud::drawLabel(ctx, x, y, std::format("{} good", gS.drillOk), kDim, 0.7f);
+            y += 11;
         }
     }
-    y += 16;
 
-    // skills: how consistent you are and whether its cue is still on (full / faint / off = you own it)
+    // range: a bar from 0 to 4 blocks; red = too close, green = the spacing you want (2.4 - 3.0)
+    if (gS.reach >= 0) {
+        std::string const lab = gS.reach < 1.8f ? "too close" : gS.reach < 2.4f ? "close" : gS.reach <= 3.0f ? "good spacing" : "out of reach";
+        Rgba const lc = gS.reach < 1.8f ? kBad : gS.reach <= 3.0f ? kGood : kDim;
+        bf::hud::drawLabel(ctx, x, y, std::format("Range {:.1f}", gS.reach), {1, 1, 1, 1}, 0.75f);
+        bf::hud::drawLabel(ctx, x + W - tw(lab, 0.75f), y, lab, lc, 0.75f);
+        y += 10;
+        auto px = [&](float d) { return x + std::clamp(d / 4.f, 0.f, 1.f) * W; };
+        bf::hud::fillBox(ctx, x, y, W, 4, {1, 1, 1, 0.12f});
+        bf::hud::fillBox(ctx, px(0.f), y, px(1.8f) - px(0.f), 4, {1.0f, 0.35f, 0.3f, 0.4f});
+        bf::hud::fillBox(ctx, px(2.4f), y, px(3.0f) - px(2.4f), 4, {0.45f, 1.0f, 0.55f, 0.6f});
+        bf::hud::fillBox(ctx, px(gS.reach) - 1, y - 2, 2, 8, {1, 1, 1, 1});
+        y += 10;
+    }
+
+    // combo: yours big, theirs small
     {
-        static char const* const kOrder[][2] = {{"jr", "JR"}, {"hs", "HS"}, {"aim", "AIM"}, {"sweet", "SWT"}, {"space", "RNG"}, {"strafe", "STR"}, {"combo", "CMB"}};
-        float cx = x;
-        for (auto const& [k, lab] : kOrder) {
-            auto it = gS.skills.find(k);
-            int const acc = it == gS.skills.end() ? -1 : it->second.acc;
-            int const lvl = it == gS.skills.end() ? 2 : it->second.lvl;
-            Rgba c = lvl == 0 ? kGood : lvl == 1 ? Rgba{1, 0.85f, 0.4f, 1} : kDim;
-            std::string const t = acc >= 0 ? std::format("{} {}", lab, acc) : std::string(lab);
-            bf::hud::drawLabel(ctx, cx, y, t, c, 0.62f);
-            cx += tw(t, 0.62f) + 6;
-        }
-        y += 10;
-        std::string extra;
-        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) {
-            extra += std::format("aim {}%", gS.aimPct);
-            if (gS.sweetPct >= 0) extra += std::format("  sweet {}%", gS.sweetPct);
-            extra += "   ";
-        }
-        if (int const r = wtapRate(); r >= 0) extra += std::format("W-tap {}%", r);
-        if (!extra.empty()) { bf::hud::drawLabel(ctx, x, y, extra, kDim, 0.65f); y += 10; }
+        float const flash = gS.comboFlashAt && now - gS.comboFlashAt < 300 ? 1.f - float(now - gS.comboFlashAt) / 300.f : 0.f;
+        bf::hud::drawLabel(ctx, x, y, std::format("Combo {}", gS.combo), {1, 1, 1 - flash * 0.5f, 1}, 1.15f + flash * 0.25f);
+        std::string const th = std::format("their combo {}", gS.their);
+        bf::hud::drawLabel(ctx, x + W - tw(th, 0.7f), y + 3, th, gS.their >= 2 ? kBad : kDim, 0.7f);
+        y += 16;
     }
 
-    for (auto const& n : gS.feed) {
-        float const a = std::clamp(1.f - float(now - n.at - 4000) / 2000.f, 0.f, 1.f);
-        if (a <= 0) continue;
-        Rgba c = n.kind == 1 ? kGood : n.kind == 2 ? kBad : Rgba{1, 1, 1, 1};
-        c.a = a;
-        std::string t = n.text;
-        if (tw(t, 0.7f) > W) t = t.substr(0, size_t(W / (6.f * 0.7f)) - 2) + "..";
-        bf::hud::drawLabel(ctx, x, y, t, c, 0.7f);
-        y += 10;
+    // the last knockback you took
+    if (!gS.kbQ.empty() && now - gS.kbAt < 4000) {
+        std::string t = gS.kbQ == "clean" ? "Jump reset: clean" : gS.kbQ == "late" ? "Jump reset: late" : gS.kbQ == "early" ? "Jump reset: early"
+                      : gS.kbQ == "air" ? "Hit in the air" : "No jump reset";
+        t += std::format("  pushed {:.1f}", gS.kbTravel);
+        if (gS.kbBase >= 0) t += std::format(" (normal {:.1f})", gS.kbBase);
+        bf::hud::drawLabel(ctx, x, y, t, gS.kbQ == "clean" ? kGood : gS.kbQ == "none" ? kDim : kBad, 0.7f);
+        y += 11;
     }
+
+    // how you're doing on the skill this drill trains (full words, not "JR 0 HS 0 SWT 5")
+    {
+        static std::pair<char const*, char const*> const kSkill[] = {{"jr", "jr"}, {"hs", "hs"}, {"combo", "combo"}, {"aim", "sweet"}, {"strafe", "strafe"}};
+        static std::pair<char const*, char const*> const kName[] = {{"jr", "Jump reset"}, {"hs", "Hit select"}, {"combo", "Combo"}, {"sweet", "Sweet spot"}, {"strafe", "Strafe"}};
+        char const* key = nullptr;
+        for (auto const& [d, k] : kSkill) if (gS.drillKind == d) key = k;
+        std::string line;
+        if (key) {
+            auto it = gS.skills.find(key);
+            if (it != gS.skills.end() && it->second.acc >= 0) {
+                char const* nm = key;
+                for (auto const& [k, n] : kName) if (std::string_view(k) == key) nm = n;
+                line = std::format("{} accuracy {}%{}", nm, it->second.acc, it->second.lvl == 0 ? "  (cues off: you own it)" : "");
+            }
+        }
+        if (int const r = wtapRate(); r >= 0 && !key) line += std::format("W-tap {}%", r);
+        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) line += (line.empty() ? "" : "   ") + std::format("on target {}%  sweet {}%", gS.aimPct, std::max(0, gS.sweetPct));
+        if (!line.empty()) { for (auto const& l : wrap(line, 0.65f, W)) { bf::hud::drawLabel(ctx, x, y, l, kDim, 0.65f); y += 9; } y += 2; }
+    }
+
+    // tips: the newest 3, whole sentences (wrapped, never cut off)
+    {
+        int shown = 0;
+        for (auto it = gS.feed.rbegin(); it != gS.feed.rend() && shown < 3; ++it) {
+            auto const& n = *it;
+            float const a = std::clamp(1.f - float(now - n.at - 4000) / 2000.f, 0.f, 1.f);
+            if (a <= 0) continue;
+            Rgba c = n.kind == 1 ? kGood : n.kind == 2 ? kBad : Rgba{1, 1, 1, 1};
+            c.a = a;
+            for (auto const& l : wrap(n.text, 0.68f, W)) { bf::hud::drawLabel(ctx, x, y, l, c, 0.68f); y += 9; }
+            y += 3; ++shown;
+        }
+    }
+    lastH = std::max(40.f, y - y0);
 
     // beat light (training wheels for jump resets): fills toward their PREDICTED next hit, from their own rhythm.
     // It shows timing you could read yourself (their swing rhythm); turn it off once you've got the feel.

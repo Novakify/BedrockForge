@@ -13,10 +13,10 @@ export const DEFAULTS = {
     kbV: 0.42,            // custom: vertical lift
     kbSprint: 0.12,       // custom: extra horizontal on a sprint hit
     kbAir: 0.36,          // custom: lift when they're already in the air
-    cfgVer: 4,
+    cfgVer: 5,
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
-    actionbar: true,
+    actionbar: false,     // the Bedrock Forge PvP Coach panel shows all of it (both at once repeated everything - 2026-12-21)
     bfHud: true,          // send coach events to the Bedrock Forge "PvP Coach" HUD (hidden chat lines). Off if you see PVPLAB| text in chat
     guide: 1,             // follow-along cues: 0 off, 1 auto (fade out as you get consistent), 2 always on
     sounds: true,         // right/wrong sounds + jump-reset count-in
@@ -37,6 +37,7 @@ export function cfg() {
             // v1 saved "vanilla knockback" by default; Fernando 2026-12-21: "its nothing like hive kb" -> Hive-like
             if (!saved.cfgVer) delete saved.kbPreset;
             if ((saved.cfgVer ?? 0) < 4) { delete saved.kbH; delete saved.kbV; delete saved.kbSprint; delete saved.kbAir; }   // first numbers were 3x too weak
+            if ((saved.cfgVer ?? 0) < 5) delete saved.actionbar;
             Object.assign(cache, saved, { cfgVer: DEFAULTS.cfgVer });
         }
     } catch { /* first run */ }
