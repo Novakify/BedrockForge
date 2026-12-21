@@ -183,7 +183,7 @@ ok("sweet spot: neck on level ground, legs when they're airborne, head when you'
     assert.deepEqual([tr.aimInfo(bot).sweet, tr.aimInfo(bot).zone], [true, "head"]);
     assert.ok(Math.abs(tr.aimInfo(bot).spot.y - 122.62) < 0.01, "marker sits on the head zone");
     const o = tr.outline(bot);
-    assert.equal(o.length, 8); assert.ok(o.every((q) => q.y >= 122.43 && q.y <= 122.81 && Math.abs(q.z - 2.7) < 0.01), "outline on the near face, head band");
+    assert.equal(o.length, 5); assert.ok(o.every((q) => q.y >= 122.43 && q.y <= 122.81 && Math.abs(q.z - 2.7) < 0.01), "outline on the near face, head band");
 });
 ok("uses the game's real hitbox when it has one (sneaking = shorter box)", () => {
     const p = fakePlayer("you", { x: 0, y: 121, z: 0 }), bot = fakePlayer("bot", { x: 0, y: 121, z: 3 });

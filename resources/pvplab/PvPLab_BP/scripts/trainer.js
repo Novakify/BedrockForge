@@ -152,10 +152,13 @@ export class Trainer {
                 this.aimRepT = 0; this.aimRepOn = 0; this.aimRepSweet = 0;
             }
             const lvl = Math.max(this.level("aim"), this.level("sweet"));
-            const every = lvl === 2 ? 3 : lvl === 1 ? 10 : 0;
-            if (every && t - this.lastMarker >= every) {   // the sweet-spot box, outlined on the side facing you; it moves with the situation
+            // the sweet-spot box, outlined on the side facing you; it moves with the situation. Tiny sparks that live
+            // ~0.2 s, redrawn every 2 ticks: a crisp outline that follows them (villager_happy lived 1 s+ and piled into
+            // a green cloud that hid the opponent - seen in game 2026-12-21)
+            const every = lvl === 2 ? 2 : lvl === 1 ? 6 : 0;
+            if (every && t - this.lastMarker >= every) {
                 this.lastMarker = t;
-                for (const pt of (lvl === 2 ? this.outline(sim) : [aim.spot])) { try { sim.dimension.spawnParticle("minecraft:villager_happy", pt); } catch { } }
+                for (const pt of (lvl === 2 ? this.outline(sim) : [aim.spot])) { try { sim.dimension.spawnParticle("minecraft:electric_spark_particle", pt); } catch { } }
             }
         }
 
@@ -229,7 +232,7 @@ export class Trainer {
         const sx = -uz * half, sz = ux * half;                                       // sideways along that face
         const ylo = b.y0 + H * z.lo, yhi = b.y0 + H * z.hi, ym = (ylo + yhi) / 2;
         const pts = [];
-        for (const [k, y] of [[-1, ylo], [0, ylo], [1, ylo], [-1, yhi], [0, yhi], [1, yhi], [-1, ym], [1, ym]]) pts.push({ x: fx + sx * k, y, z: fz + sz * k });
+        for (const [k, y] of [[-1, ylo], [1, ylo], [-1, yhi], [1, yhi], [0, ym]]) pts.push({ x: fx + sx * k, y, z: fz + sz * k });
         return pts;
     }
 

@@ -82,6 +82,7 @@ const api = {
         if (S?.bot) S.bot.remove();
         S = null;
         if (toLobby) { R = null; const c = coaches.get(p.id); if (c) c.bench = false; }
+        if (toLobby) system.runTimeout(() => ensureMenuItem(p), 2);   // the compass back after Stop (it was missing in game)
         if (toLobby) { tp(p, LOBBY); p.removeTag("pvplab"); p.sendMessage("§7[PvP Lab] Stopped."); }
     },
     rebuild(p) { buildAll(p); },
@@ -165,9 +166,27 @@ world.afterEvents.entityDie.subscribe((e) => {
     else if (e.deadEntity.id === S.player.id) newRound(false);
 });
 
+const isBot = (p) => { try { return p.hasTag("pvplab_bot") || (S?.bot && p.id === S.bot.sim.id) || /^Bot [A-Za-z]+(\(\d+\))?$/.test(p.name); } catch { return false; } };
+
+// bots left over from an earlier script load (/reload, a crash): nobody drives them any more - out of the way
+system.runTimeout(() => {
+    for (const p of world.getPlayers({ tags: ["pvplab_bot"] })) {
+        if (S?.bot && p.id === S.bot.sim.id) continue;
+        try { p.runCommand("gamemode spectator @s"); p.teleport({ x: 0.5, y: 200, z: 0.5 }); } catch { }
+    }
+}, 20);
+
 world.afterEvents.playerSpawn.subscribe((e) => {
     const p = e.player;
+    if (isBot(p)) return;   // simulated players "join" too: never pull a bot to the lobby (seen in game 2026-12-21)
     if (e.initialSpawn) {
+        // first join: the world spawn is high above nothing - put a floor under the lobby and stand on it right away
+        // (seen in game 2026-12-21: "fell from a high place" on the very first join, which also emptied the hotbar)
+        system.run(() => {
+            try { p.dimension.runCommand(`fill -4 ${Y} -4 4 ${Y} 4 minecraft:quartz_block keep`); } catch { }
+            try { p.addEffect("slow_falling", 200, { showParticles: false }); } catch { }
+            tp(p, LOBBY);
+        });
         system.runTimeout(() => {
             if (world.getDynamicProperty("pvplab:built") !== 2) buildAll(p);
             else tp(p, LOBBY);
@@ -193,6 +212,14 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     else if (e.id === "pvplab:routine") api.routine(p);
     else if (e.id === "pvplab:bench") api.bench(p);
     else if (e.id === "pvplab:drill") api.drill(p, (e.message || "jr").trim());
+    else if (e.id === "pvplab:debug") {   // where is the bot, and does teleporting it work? (prints the real error)
+        if (!S?.bot) { p.sendMessage("no bot"); return; }
+        const b = S.bot.sim, l = b.location, a = S.arena.bot;
+        p.sendMessage(`bot at ${l.x.toFixed(1)} ${l.y.toFixed(1)} ${l.z.toFixed(1)} valid=${S.bot.valid} dead=${S.bot.dead} target ${a.join(" ")}`);
+        try { b.teleport({ x: a[0] + 0.5, y: a[1], z: a[2] + 0.5 }); p.sendMessage("plain teleport: ok"); } catch (err) { p.sendMessage("plain teleport: " + err); }
+        try { b.teleport({ x: a[0] + 0.5, y: a[1], z: a[2] + 0.5 }, { facingLocation: { x: 0.5, y: 122, z: 34.5 } }); p.sendMessage("facing teleport: ok"); } catch (err) { p.sendMessage("facing teleport: " + err); }
+        system.runTimeout(() => { const m = b.location; p.sendMessage(`after: ${m.x.toFixed(1)} ${m.y.toFixed(1)} ${m.z.toFixed(1)}`); }, 2);
+    }
 });
 
 function ensureMenuItem(p) {
@@ -221,6 +248,12 @@ system.runInterval(() => {
         S.player.onScreenDisplay.setTitle(`§eRound ${S.round}`, { fadeInDuration: 0, stayDuration: 20, fadeOutDuration: 5, subtitle: `§7${S.wins} - ${S.losses}` });
     }
     const botOk = S.bot && S.bot.valid && !S.bot.dead;
+    // in the start pause, keep the bot on its spot: a brand-new simulated player ignores its first teleports and
+    // drops from the world spawn instead (seen in game 2026-12-21: bot falling at -5 110 7, "Range 30")
+    if (botOk && t < S.pausedUntil && t % 4 === 0) {
+        const l = S.bot.sim.location, a = S.arena.bot;
+        if (Math.abs(l.x - a[0] - 0.5) > 0.6 || Math.abs(l.z - a[2] - 0.5) > 0.6 || Math.abs(l.y - a[1]) > 1.5) tp(S.bot.sim, a, S.arena.you);
+    }
     if (t >= S.pausedUntil && botOk) S.bot.tick(t);
     S.coach.tick(t, botOk ? S.bot.sim : null, botOk ? S.bot : null);
     voidCheck(botOk ? [S.player, S.bot.sim] : [S.player]);
