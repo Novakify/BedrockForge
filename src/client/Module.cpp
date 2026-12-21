@@ -66,10 +66,28 @@ Module* Registry::find(std::string const& id) {
     return nullptr;
 }
 void Registry::setEnabled(Module& m, bool on) {
+    if (m.suppressed) {             // you changed it yourself while it was held off: your choice wins, no restore later
+        m.suppressed = false;
+        if (!on) { save(); return; }
+    }
     if (m.planned || m.enabled == on) return;
     m.enabled = on;
     if (m.onToggle) m.onToggle(on);
     save();
+}
+
+void Registry::suppress(Module& m, bool on) {
+    if (on) {
+        if (m.planned || !m.enabled || m.suppressed) return;
+        m.suppressed = true;
+        m.enabled    = false;
+        if (m.onToggle) m.onToggle(false);
+    } else {
+        if (!m.suppressed) return;
+        m.suppressed = false;
+        m.enabled    = true;
+        if (m.onToggle) m.onToggle(true);
+    }
 }
 
 void Registry::load(std::string const& path) {
@@ -103,7 +121,7 @@ void Registry::save() const {
             if (st.kind == Setting::Kind::Toggle) s[st.id] = st.on;
             else s[st.id] = st.value;
         }
-        j[m->id] = {{"enabled", m->enabled}, {"key", m->key}, {"favorite", m->favorite}, {"settings", s}};
+        j[m->id] = {{"enabled", m->enabled || m->suppressed}, {"key", m->key}, {"favorite", m->favorite}, {"settings", s}};
     }
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::path(mPath).parent_path(), ec);

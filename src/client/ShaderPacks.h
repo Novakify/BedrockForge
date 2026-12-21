@@ -21,6 +21,9 @@ void uninstall();
 std::vector<std::string> listPacks();
 std::string              activePack(); // "off" when none
 std::string              noteWorldJoined();   // a world was joined: its block look is the active pack (returns a log line)
+void                     leftWorld();         // the world was left: forget which local world was loading
+bool                     labWorld();          // the world loading/loaded is a PvP Lab world (vanilla block shaders there)
+void                     setLabVanilla(bool on); // PvP Coach "clean view": PvP Lab worlds get vanilla block shaders
 int                      loadedAtmosphere(); // the block shader the game really loaded: 0 Cloud Sea, 1 Novak Glass, 2 other, -1 not yet
 /// Switch the active pack (writes config/shaderpack.txt). Takes effect for every material opened afterwards.
 bool setActivePack(std::string const& name);

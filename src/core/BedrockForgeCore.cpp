@@ -81,6 +81,7 @@ bool Core::enable() {
     mSubs.on<ll::event::ClientExitLevelEvent>([this](ll::event::ClientExitLevelEvent&) {
         gInWorld = false;
         impact::setLocalPlayerId(0);
+        client::shaderpacks::leftWorld();
         getSelf().getLogger().info("[BF] Left the world after {} client ticks.", gTicks.load());
     });
     mSubs.on<ll::event::ClientLevelTickEvent>([this](ll::event::ClientLevelTickEvent&) {

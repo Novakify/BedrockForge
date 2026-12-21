@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cwctype>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <mutex>
@@ -73,10 +74,50 @@ std::atomic<int> gLoadedAtmos{-1};
 std::atomic<long> gRcOpens{0};   // RenderChunk.material.bin opens seen (when does the game really take block shaders?)
 int atmosOf(std::string const& pack) { return pack == "NovakGlass" ? 1 : pack == "CloudSea" ? 0 : 2; }
 
+// ---- PvP Lab worlds load with vanilla block shaders (PvP Coach "clean view") ----
+// The game only takes block shaders while a world loads, so this is decided then: when the game opens a file inside
+// minecraftWorlds\<id>\, we read that world's world_behavior_packs.json once; the PvP Lab pack's UUID there = a lab world.
+constexpr char kLabPackUuid[] = "b5e16107-f962-47da-a438-a1cb667c505f";
+std::atomic<bool> gLabWorld{false}, gLabVanilla{true};
+std::mutex        gWorldMutex;
+std::wstring      gWorldId;
+thread_local bool tReading = false;   // our own read below goes through the same hooked file APIs
+void noteWorldFile(std::wstring_view p) {
+    if (tReading) return;
+    static constexpr std::wstring_view kDir = L"minecraftWorlds";
+    std::wstring low(p);
+    for (auto& c : low) c = wchar_t(std::towlower(c));
+    auto at = low.find(L"minecraftworlds");
+    if (at == std::wstring::npos) return;
+    size_t const idStart = at + kDir.size() + 1;
+    if (idStart >= p.size()) return;
+    size_t const idEnd = p.find_first_of(L"\\/", idStart);
+    if (idEnd == std::wstring_view::npos) return;
+    std::wstring id(p.substr(idStart, idEnd - idStart));
+    {
+        std::lock_guard l(gWorldMutex);
+        if (id == gWorldId) return;
+        gWorldId = id;
+    }
+    bool lab = false;
+    tReading = true;
+    try {
+        std::ifstream in{fs::path(std::wstring(p.substr(0, idEnd))) / "world_behavior_packs.json"};
+        std::string s((std::istreambuf_iterator<char>(in)), {});
+        lab = s.find(kLabPackUuid) != std::string::npos;
+    } catch (...) {}
+    tReading = false;
+    gLabWorld = lab;
+}
+
 bool redirect(int api, wchar_t const* path, wchar_t* out, unsigned long outLen) {
     if (gYield.load(std::memory_order_relaxed)) return false;
     std::wstring_view p(path);
-    if (!endsWithI(p, L".material.bin")) return false;
+    if (!endsWithI(p, L".material.bin")) {
+        if (containsI(p, L"minecraftWorlds")) noteWorldFile(p);
+        return false;
+    }
+    if (gLabWorld.load(std::memory_order_relaxed) && gLabVanilla.load(std::memory_order_relaxed)) return false;   // PvP Lab: vanilla
     auto st = gState.load();
     if (st->packDir.empty() && st->rpDir.empty()) return false;
     if (api >= 0 && api < 4) ++gSeen[api];
@@ -120,11 +161,15 @@ std::vector<std::string> listPacks() {
 
 std::string activePack() { return gActiveName; }
 int         loadedAtmosphere() { return gLoadedAtmos.load(); }
+void        leftWorld() { { std::lock_guard l(gWorldMutex); gWorldId.clear(); } gLabWorld = false; }
+bool        labWorld() { return gLabWorld.load(); }
+void        setLabVanilla(bool on) { gLabVanilla = on; }
 std::string noteWorldJoined() {
     // the game takes its block shaders when it loads (and, as far as seen, when it loads a world): the pack active now
     // is the one the world shows
-    gLoadedAtmos = atmosOf(gActiveName);
-    return gActiveName + " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ")";
+    gLoadedAtmos = gLabWorld.load() && gLabVanilla.load() ? 2 : atmosOf(gActiveName);   // a lab world shows vanilla blocks
+    return (gLabWorld.load() && gLabVanilla.load() ? std::string("PvP Lab world -> vanilla blocks (pack '") + gActiveName + "' held)" : gActiveName) +
+           " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ")";
 }
 
 // E-024: with Renderer Foundation loaded, BF stopped redirecting and RF's own loader served nothing (vanilla terrain on

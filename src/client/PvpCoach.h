@@ -12,4 +12,8 @@ namespace bedrock_forge::client::pvpcoach {
 bool onChat(std::string const& message);
 /// draw the coach HUD (called by the "pvp_coach" module)
 void draw(bedrock_forge::client::Frame& f);
+/// PvP Lab clean view is on right now: every other client visual is held off (Renderer Foundation hears it via Atmos.txt)
+bool cleanActive();
+/// keep the clean view in step with the lab (call every client frame, in or out of the lab)
+void tickClean();
 } // namespace bedrock_forge::client::pvpcoach

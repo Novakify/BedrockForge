@@ -48,6 +48,7 @@ struct Module {
     bool        planned  = false; // roadmap entry, not implemented yet
     int         key      = 0;     // Windows VK toggle key, 0 = none
     bool        favorite = false; // pinned to the top of its list (middle click in the menu)
+    bool        suppressed = false; // switched off for now by the client (PvP Lab clean view); still saved as on
     std::vector<Setting>          settings;
     std::function<void(Frame&)>   hud;      // called every HUD frame while enabled
     std::function<void(bool)>     onToggle; // called after enabled changes
@@ -68,6 +69,8 @@ public:
     Module* find(std::string const& id);
     std::vector<std::unique_ptr<Module>>& all() { return mModules; }
     void setEnabled(Module& m, bool on);
+    // switch a module off for now without touching your saved settings (save() still writes it as on), and back
+    void suppress(Module& m, bool on);
     bool on(std::string const& id) { auto* m = find(id); return m && m->enabled && !m->planned; }
 
     void load(std::string const& path);
