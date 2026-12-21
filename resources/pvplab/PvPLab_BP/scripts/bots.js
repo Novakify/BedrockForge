@@ -45,7 +45,8 @@ export class Bot {
         this.fast = !!opts.fast;                        // top drill level: quicker strafes / swings
         this.onSwing = opts.onSwing ?? null;            // (hit:boolean) => void, for the strafe drill
         this.swings = 0; this.misses = 0;
-        const name = "Bot " + this.type.name.split(" ")[0].replace(/[^A-Za-z]/g, "");
+        const name = "Bot " + (this.type.drill ? ({ jr: "Metronome", hs: "Opener", combo: "Bag", aim: "Jumper", strafe: "Turret", chase: "Runner" }[this.type.drill] ?? "Drill")
+                                                : this.type.name.split(" ")[0].replace(/[^A-Za-z]/g, ""));
         this.sim = spawnSimulatedPlayer({ dimension: player.dimension, x: at[0] + 0.5, y: at[1], z: at[2] + 0.5 }, name, GameMode.Survival);
         this.sim.addTag("pvplab"); this.sim.addTag("pvplab_bot");
         giveKit(this.sim, cfg().kit, false);
@@ -119,8 +120,8 @@ export class Bot {
                 } else if (this.mode === "approach") {
                     side = Math.sin(t / 5) > 0 ? 0.6 : -0.6;
                     if (dist < 3.0) { click = true; this.mode = "fight"; this.modeUntil = t + 30; this.cycle++; this.nextClick = t + irnd(9, 12); }
-                } else {          // the short fight after the opener
-                    side = this.strafeStep(t, "short");
+                } else {          // the short fight after the opener (holds spacing: it pressed into you in game)
+                    side = this.strafeStep(t, "short"); fwd = dist > 2.9 ? 1 : dist < 2.2 ? -0.8 : 0;
                     if (t >= this.nextClick && dist < 3.4) { click = true; this.nextClick = t + irnd(9, 12); }
                 }
                 break;

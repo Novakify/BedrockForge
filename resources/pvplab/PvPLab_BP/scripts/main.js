@@ -64,7 +64,9 @@ const api = {
     start(p, typeIdx, diffIdx, drill, rounds) {
         api.stop(p, false);
         const c = cfg();
-        const arena = ARENAS[c.arena] ?? ARENAS[0];
+        // drills knock you back rep after rep: on the open duel pad that meant falling off every 3-4 hits (seen in game
+        // 2026-12-21), so drills always run in the walled MidF box; fights use the arena you picked
+        const arena = (drill?.kind ? ARENAS.find((x) => x.id === "midf") : null) ?? ARENAS[c.arena] ?? ARENAS[0];
         p.addTag("pvplab");
         tp(p, arena.you, arena.bot); heal(p); giveKit(p, c.kit, true);
         try { p.setSpawnPoint({ dimension: p.dimension, x: arena.you[0] + 0.5, y: arena.you[1], z: arena.you[2] + 0.5 }); } catch { }
@@ -255,6 +257,9 @@ system.runInterval(() => {
         if (Math.abs(l.x - a[0] - 0.5) > 0.6 || Math.abs(l.z - a[2] - 0.5) > 0.6 || Math.abs(l.y - a[1]) > 1.5) tp(S.bot.sim, a, S.arena.you);
     }
     if (t >= S.pausedUntil && botOk) S.bot.tick(t);
+    // drills never kill you: the knockback still happens, the reps go on (a drill bot slew the AFK player and every
+    // death restarted the set with "Round lost" spam - seen in game 2026-12-21)
+    if (S.coach.drill && t % 5 === 0) heal(S.player);
     S.coach.tick(t, botOk ? S.bot.sim : null, botOk ? S.bot : null);
     voidCheck(botOk ? [S.player, S.bot.sim] : [S.player]);
 }, 1);
@@ -272,7 +277,7 @@ function kbTest(p) {
         const [label, jump, sprint] = runs[i++];
         const A = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: 37.5 }, "TestA", GameMode.Survival);
         const B = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: sprint ? 42.0 : 40.0 }, "TestB", GameMode.Survival);
-        A.addTag("pvplab"); B.addTag("pvplab");
+        A.addTag("pvplab"); B.addTag("pvplab"); A.addTag("pvplab_bot"); B.addTag("pvplab_bot");   // the first-join handler must leave them be
         system.runTimeout(() => {
             try { A.lookAtEntity(B); B.lookAtEntity(A); } catch { }
             if (sprint) { try { B.isSprinting = true; B.moveRelative(0, 1, 1); } catch { } }

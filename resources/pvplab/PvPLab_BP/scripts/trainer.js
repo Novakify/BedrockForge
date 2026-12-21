@@ -139,6 +139,7 @@ export class Trainer {
         // aim: is your crosshair on their hitbox right now? (ray from your eye vs their box)
         if (dist < 4.5) {
             const aim = this.aimInfo(sim);
+            const close = dist < 1.6;   // right up close the sparks fill the screen (seen in game): no outline there
             this.lastAim = aim;
             const on = aim.on;
             this.aimT++; if (on) this.aimOn++;
@@ -156,7 +157,7 @@ export class Trainer {
             // ~0.2 s, redrawn every 2 ticks: a crisp outline that follows them (villager_happy lived 1 s+ and piled into
             // a green cloud that hid the opponent - seen in game 2026-12-21)
             const every = lvl === 2 ? 2 : lvl === 1 ? 6 : 0;
-            if (every && t - this.lastMarker >= every) {
+            if (every && !close && t - this.lastMarker >= every) {
                 this.lastMarker = t;
                 for (const pt of (lvl === 2 ? this.outline(sim) : [aim.spot])) { try { sim.dimension.spawnParticle("minecraft:electric_spark_particle", pt); } catch { } }
             }
