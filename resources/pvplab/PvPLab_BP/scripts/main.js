@@ -3,7 +3,7 @@
 import { world, system } from "@minecraft/server";
 import { spawnSimulatedPlayer } from "@minecraft/server-gametest";
 import { GameMode } from "@minecraft/server";
-import { cfg } from "./config.js";
+import { cfg, saveCfg } from "./config.js";
 import { ARENAS, LOBBY, Y, buildAll } from "./arena.js";
 import { giveKit, menuItem } from "./kits.js";
 import { installRules, voidCheck, KB_PRESETS } from "./rules.js";
@@ -218,6 +218,18 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
     if (e.id === "pvplab:menu") openMenu(p, api);
     else if (e.id === "pvplab:stop") api.stop(p, true);
     else if (e.id === "pvplab:kbtest") kbTest(p);
+    else if (e.id === "pvplab:kb") {   // /scriptevent pvplab:kb vanilla|hive|combo|<h> <v> [air] [sprint]   (tuning without the menu)
+        const c = cfg(), a = (e.message || "").trim().split(/\s+/);
+        const named = { vanilla: 0, hive: 1, combo: 2 };
+        if (a[0] in named) c.kbPreset = named[a[0]];
+        else if (a.length >= 2 && !isNaN(+a[0])) {
+            c.kbPreset = 3; c.kbH = +a[0]; c.kbV = +a[1];
+            if (a[2] !== undefined) c.kbAir = +a[2];
+            if (a[3] !== undefined) c.kbSprint = +a[3];
+        }
+        saveCfg();
+        p.sendMessage(`§b[PvP Lab] Knockback: ${KB_PRESETS[c.kbPreset].name}${c.kbPreset === 3 ? ` h ${c.kbH} v ${c.kbV} air ${c.kbAir} sprint ${c.kbSprint}` : ""}`);
+    }
     else if (e.id === "pvplab:build") buildAll(p);
     else if (e.id === "pvplab:routine") api.routine(p);
     else if (e.id === "pvplab:bench") api.bench(p);
