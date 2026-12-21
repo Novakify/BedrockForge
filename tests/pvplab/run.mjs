@@ -117,8 +117,7 @@ for (let ti = 0; ti < BOT_TYPES.length; ti++) for (let di = 0; di < DIFFS.length
             if (t % 41 === 0) b.onDealt(t);
             b.tick(t);
         }
-        if (!BOT_TYPES[ti].drill || ["jr", "hs", "chase", "strafe"].includes(BOT_TYPES[ti].drill)) assert.ok(b.sim.attacks > 0, "should have swung");
-        else assert.equal(b.sim.attacks, 0, "drill bags never attack");
+        assert.ok(b.sim.attacks > 0, "every bot swings at you now (locked on)");
         assert.ok(b.sim.moves.length + 1 > 0);
     });
 }
@@ -249,6 +248,18 @@ ok("routine summary compares with last time and counts the streak", () => {
     c.tr.routineDone([{ kind: "jr", label: "Jump reset", pct: 70 }]);
     assert.ok(p.msgs.some((m) => m.includes("§a+20")));
     assert.ok(p.msgs.some((m) => m.includes("Streak: §e1 day")));
+});
+ok("bots lock on: they face where you are now and close the gap", () => {
+    for (const id of ["balanced", "strafer", "defensive", "bag", "aimbag", "firsthit", "metronome"]) {
+        const you = fakePlayer("you", { x: 0, y: 121, z: 30 });
+        const b = new Bot(you, BOT_TYPES.findIndex((x) => x.id === id), 1, [0, 121, 40]);
+        b.sim.location = { x: 0, y: 121, z: 40 };
+        let looks = [];
+        b.sim.lookAtLocation = (l) => looks.push(l);
+        system.currentTick = 1; b.tick(1);
+        assert.ok(Math.abs(looks[0].z - 30) < 0.01 && Math.abs(looks[0].x) < 0.01, id + " looks at you now");
+        assert.ok(b.sim.moves.at(-1)?.[1] > 0.5, id + " moves forward at range: " + JSON.stringify(b.sim.moves.at(-1)));
+    }
 });
 ok("bot reports misses and its swing plan", () => {
     const p = fakePlayer("you", { x: 0, y: 121, z: 37.5 }); let seen = 0;

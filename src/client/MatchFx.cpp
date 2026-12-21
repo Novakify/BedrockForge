@@ -836,6 +836,7 @@ uint32_t         gBlurActorsFrame = 0;
 extern "C" __declspec(dllexport) BfBlurActorsV1 const* BF_GetBlurActors() { return &gBlurActors[gBlurActorsCur.load(std::memory_order_acquire)]; }
 namespace bedrock_forge::client::matchfx {
 std::atomic<int64_t> gTickMs{0};   // the last client level tick (for the frame's interpolation alpha)
+float frameAlpha() { return std::clamp(float(nowMs() - gTickMs.load(std::memory_order_relaxed)) / 50.0f, 0.0f, 1.0f); }
 void blurActorsFrame(LocalPlayer& lp, bool cuteOn, bool keepStill) {
     int const w = gBlurActorsCur.load(std::memory_order_relaxed) ^ 1;
     BfBlurActorsV1& o = gBlurActors[w];

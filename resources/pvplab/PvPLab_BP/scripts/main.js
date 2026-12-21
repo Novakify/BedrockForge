@@ -259,7 +259,7 @@ system.runInterval(() => {
     if (t >= S.pausedUntil && botOk) S.bot.tick(t);
     // drills never kill you: the knockback still happens, the reps go on (a drill bot slew the AFK player and every
     // death restarted the set with "Round lost" spam - seen in game 2026-12-21)
-    if (S.coach.drill && t % 5 === 0) heal(S.player);
+    if (S.coach.drill && t % 5 === 0) { heal(S.player); if (botOk) heal(S.bot.sim); }   // drill bots stay up too (you kept killing them)
     S.coach.tick(t, botOk ? S.bot.sim : null, botOk ? S.bot : null);
     voidCheck(botOk ? [S.player, S.bot.sim] : [S.player]);
 }, 1);

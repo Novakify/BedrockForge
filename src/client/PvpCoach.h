@@ -14,6 +14,8 @@ bool onChat(std::string const& message);
 void draw(bedrock_forge::client::Frame& f);
 /// PvP Lab clean view is on right now: every other client visual is held off (Renderer Foundation hears it via Atmos.txt)
 bool cleanActive();
+/// you are in the PvP Lab right now (its world, or its events are coming in), whatever the clean-view setting
+bool inLab();
 /// keep the clean view in step with the lab (call every client frame, in or out of the lab)
 void tickClean();
 } // namespace bedrock_forge::client::pvpcoach
