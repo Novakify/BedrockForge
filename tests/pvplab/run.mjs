@@ -263,6 +263,17 @@ ok("knocked-back bots let go of the controls (combos work)", () => {
         assert.ok(b.sim.moves.length > 0, id + " comes back once it lands");
     }
 });
+ok("a bot comboing you chases straight and swings when your hurt time ends", () => {
+    const you = fakePlayer("you", { x: 0, y: 122, z: 37 }); you.isOnGround = false;
+    const b = new Bot(you, BOT_TYPES.findIndex((x) => x.id === "balanced"), 2, [0, 121, 40]);
+    b.sim.location = { x: 0, y: 121, z: 39.5 };
+    b.onDealt(200); b.nextClick = 0;
+    const swings = [];
+    b.onSwing = () => swings.push(system.currentTick);
+    for (let t = 201; t <= 214; t++) { system.currentTick = t; b.tick(t); }
+    assert.ok(swings.length >= 1 && swings[0] >= 210, "first swing at/after the hurt time: " + swings);
+    assert.ok(b.sim.moves.every((m) => m[0] === 0), "no strafing while it chases: " + JSON.stringify(b.sim.moves));
+});
 ok("bots lock on: they face where you are now and close the gap", () => {
     for (const id of ["balanced", "strafer", "defensive", "bag", "aimbag", "firsthit", "metronome"]) {
         const you = fakePlayer("you", { x: 0, y: 121, z: 30 });
