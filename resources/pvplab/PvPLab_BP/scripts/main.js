@@ -284,6 +284,33 @@ system.runInterval(() => {
     voidCheck(botOk ? [S.player, S.bot.sim] : [S.player]);
 }, 1);
 
+// ---------- combo test: A chases B and hits it every 10 ticks (the moment hurt time ends), 5 hits ----------
+// Prints B's height above the floor at each hit and how far it travelled: a combo should keep it up, not launch it.
+function comboTest(p, done) {
+    const dim = p.dimension;
+    const A = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: 37.5 }, "TestA", GameMode.Survival);
+    const B = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: 40.0 }, "TestB", GameMode.Survival);
+    for (const e of [A, B]) { e.addTag("pvplab"); e.addTag("pvplab_bot"); }
+    system.runTimeout(() => {
+        const z0 = B.location.z, hs = [];
+        let k = 0, hits = 0, peak = 0;
+        const h = system.runInterval(() => {
+            k++;
+            const l = B.location;
+            peak = Math.max(peak, l.y - (Y + 1));
+            // A keeps up like a player running in: 2.3 blocks behind B, on the floor, facing it
+            try { A.teleport({ x: l.x, y: Y + 1, z: l.z - 2.3 }); A.lookAtEntity(B); } catch { }
+            if (k % 10 === 1 && hits < 5) { hs.push((l.y - (Y + 1)).toFixed(2)); hits++; try { A.attackEntity(B); } catch { } }
+            if (k >= 70) {
+                system.clearRun(h);
+                p.sendMessage(`§fcombo x5 (a hit every 10 ticks): §eheight at each hit ${hs.join(" / ")}§f, peak +${peak.toFixed(2)}, travelled ${(l.z - z0).toFixed(2)} blocks`);
+                A.disconnect(); B.disconnect();
+                system.runTimeout(done, 10);
+            }
+        }, 1);
+    }, 20);
+}
+
 // ---------- test T1: measure what one hit does (docs/pvp/10) ----------
 // Two simulated players: A hits B. Three runs: B does nothing / B jumps on the hit tick / B sprint-jumps at A on the hit tick.
 function kbTest(p) {
@@ -293,7 +320,7 @@ function kbTest(p) {
     tp(p, [6, Y + 1, 40], [0, Y + 1, 40]);
     let i = 0;
     const next = () => {
-        if (i >= runs.length) { p.sendMessage("§b[PvP Lab] Test done. Copy these numbers into docs/pvp/results (T1/T5)."); return; }
+        if (i >= runs.length) { comboTest(p, () => p.sendMessage("§b[PvP Lab] Test done. Copy these numbers into docs/pvp/results (T1/T5).")); return; }
         const [label, jump, sprint] = runs[i++];
         const A = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: 37.5 }, "TestA", GameMode.Survival);
         const B = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: sprint ? 42.0 : 40.0 }, "TestB", GameMode.Survival);
