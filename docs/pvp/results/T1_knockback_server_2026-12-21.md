@@ -32,3 +32,20 @@ Changed: velocity is cleared before the push (bots now behave like the client), 
 air hits x0.8, and bots have a hard reach limit (Easy 2.5, Normal 2.7, Hard 2.85, Elite 3.0).
 **Not yet measured in game.** `pvplab:kbtest` now ends with a bot hitting YOU three times: that line is the one to tune by.
 Still no measured Hive reference: Hive publishes no numbers.
+
+## Second correction (2026-12-21 ~20:55, measured in game)
+
+The correction above misread the log. The coach's "pushed" covers only the first 8 ticks, so 0.9 can't be compared with a
+full 2.07. Standing still, the old preset gave 1.4-1.6 over 8 ticks on the real player and the new one gives the same;
+the 0.9 readings were most likely him holding W. Plain-hit knockback therefore did NOT really change; the jump-reset
+and air-hit multipliers did.
+
+Real player, hands off, current Hive-like preset: 1.90 / 1.90 / 1.90 blocks, peak +1.25 (test bots 1.92). Air hits and
+sprint hits push more (1.6-1.9 over 8 ticks). Bot hits landed from at most 2.46 (Easy) and 2.68 (Hard).
+
+## Hive reference: `logs/pvplab/kb_ref.jsonl`
+
+The client now records the player's own movement for ~1.5 s after every hit taken, on any server (setting "Record how
+hits push you"). One line per hit: `lab`, `pre` (samples before the hit), `again` (cut short by the next hit), `from`
+(offset to the nearest player), `s` = [dx, dy, dz, vx, vy, vz, keys] per tick, keys 1=W 2=S 4=jump. Fit the preset from
+lines with `lab:false`, grounded, keys 0 first, then W-held and air hits.
