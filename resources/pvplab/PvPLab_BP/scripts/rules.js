@@ -24,37 +24,22 @@ export function heldBase(attacker) {
 // slamming them down or launching them).
 export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
-    // Bot-on-bot (kbtest): vanilla 2.07 blocks / +1.15 / 10 ticks; h 0.9 v 0.42 with velocity cleared first 1.92 / +1.25 / 11.
-    // On the REAL player (Fernando's session log 2026-12-21 18:39) h 0.45 only pushed ~0.9 blocks and jr 0 let him walk
-    // forward (-0.54): on a client the push replaces vanilla's, on a bot it added to it. So: clear first, one h for both.
-    // jr / airH / sprint here are NOT measured yet with the cleared push - run kbtest.
-    { name: "Hive-like (server KB)", h: 0.90, v: 0.42, sprint: 0.12, air: 0.36, airH: 0.8, cap: 1.2, jr: 0.5 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.72, v: 0.42, sprint: 0.08, air: 0.38, airH: 0.7, cap: 1.2, jr: 0.5 },
+    // MEASURED on Hive BedWars (Fernando, 2026-12-21 23:00-23:59, 201 hits he took, logs/pvplab/kb_ref.jsonl): every hit SETS
+    // the velocity to 0.40 sideways (away from the attacker) and 0.40 up. Same on the ground and in the air, no sprint
+    // bonus, no leftover of your own speed, no height cap, nothing special for a jump reset (the jump itself does it).
+    // Script units: applyKnockback h 1.0 = 0.40 blocks/tick on the first tick (measured: 0.90 gave 0.36), v is 1:1.
+    { name: "Hive (measured)", h: 1.0, v: 0.40, sprint: 0, air: 0.40, airH: 1 },
+    { name: "Combo-friendly (easier than Hive)", h: 0.80, v: 0.40, sprint: 0, air: 0.40, airH: 0.85 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, airH: 0.8, cap: 1.2, jr: 0.5 };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, airH: 1 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
-// last tick each entity pressed jump (players: the jump button; bots and tests call noteJump themselves)
-const lastJump = new Map();
-export function noteJump(en) { try { lastJump.set(en.id, system.currentTick); } catch { } }
 const botReach = new Map();   // simulated player id -> farthest edge distance it may hit from (its difficulty)
 export function setBotReach(id, r) { botReach.set(id, r); }
 const pendingHit = new Map();   // victim id -> { air, sprint } as the hit saw it
-
-// blocks between an entity's feet and the ground under it (0 on the ground, 5 = nothing found)
-function heightAboveGround(en) {
-    try {
-        const l = en.location;
-        for (let d = 0; d < 5; d++) {
-            const b = en.dimension.getBlock({ x: Math.floor(l.x), y: Math.floor(l.y - d - 0.01), z: Math.floor(l.z) });
-            if (b && !b.isAir) return Math.max(0, l.y - Math.floor(l.y - d - 0.01) - 1);
-        }
-    } catch { }
-    return 5;
-}
 
 // Server-style push. The vanilla hit (damage + hurt time) lands on its own tick - re-applying the damage a tick late
 // (first version) moved the hurt timer and made every other hit of a 10-tick combo miss (measured 2026-12-21:
@@ -63,21 +48,14 @@ function heightAboveGround(en) {
 function serverPush(victim, att, kb, at, t) {
     const dx = victim.location.x - att.location.x, dz = victim.location.z - att.location.z;
     const len = Math.hypot(dx, dz) || 1;
-    // JUMP RESET: on the ground when hit and jumped within a tick or two of it -> much less push, the jump is the lift
-    const j = lastJump.get(victim.id);
-    const jumped = !at.air && j !== undefined && j >= t - 2 && j <= t + 1;
-    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.5 : 1) * (at.air ? kb.airH ?? 1 : 1);
-    // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
-    // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
-    let lift = jumped ? 0.42 : at.air ? kb.air : kb.v;
-    if (at.air && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
+    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (at.air ? kb.airH ?? 1 : 1);
+    const lift = at.air ? kb.air : kb.v;
     // bots keep vanilla's sideways speed under ours unless it's cleared; players refuse this call and replace it anyway
     try { victim.clearVelocity(); } catch { }
     try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
 
 export function installRules(onHit) {
-    world.afterEvents.playerButtonInput.subscribe((e) => { if (e.button === "Jump" && e.newButtonState === "Pressed") noteJump(e.player); });
     world.afterEvents.playerHotbarSelectedSlotChange.subscribe((e) => lastSwitch.set(e.player.id, system.currentTick));
 
     world.beforeEvents.entityHurt.subscribe((e) => {

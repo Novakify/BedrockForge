@@ -5,7 +5,7 @@ import { system, GameMode } from "@minecraft/server";
 import { spawnSimulatedPlayer } from "@minecraft/server-gametest";
 import { giveKit } from "./kits.js";
 import { cfg } from "./config.js";
-import { noteJump, setBotReach } from "./rules.js";
+import { setBotReach } from "./rules.js";
 
 export const BOT_TYPES = [
     // fighters (07_OPPONENT_COUNTERPLAY.md)
@@ -85,7 +85,7 @@ export class Bot {
         this.lastTaken = t;
         if (this.hsWait) { this.hsWait = false; this.hsHurtAt = t; }
         // Elite bots sometimes jump on the hit itself (a perfect jump reset, faster than a human can react)
-        if (!this.type.drill && Math.random() < this.diff.reactJR) { try { if (this.sim.isOnGround) { noteJump(this.sim); this.sim.jump(); } } catch { } }
+        if (!this.type.drill && Math.random() < this.diff.reactJR) { try { if (this.sim.isOnGround) { this.sim.jump(); } } catch { } }
     }
 
     // where the bot thinks you'll be: your position some ticks ago + aim error (a human-like delay)
@@ -236,7 +236,7 @@ export class Bot {
         try {
             sim.isSprinting = sprint && fwd > 0.5;
             if (Math.abs(fwd) > 0.05 || Math.abs(side) > 0.05) sim.moveRelative(side, fwd, 1); else sim.stopMoving();
-            if (jump && sim.isOnGround) { noteJump(sim); sim.jump(); }
+            if (jump && sim.isOnGround) { sim.jump(); }
             if (click) {
                 sim.lookAtLocation(this.aimPoint());   // the swing uses the lagged, slightly-off aim
                 const hit = !!sim.attack();
