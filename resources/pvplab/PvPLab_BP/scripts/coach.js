@@ -253,9 +253,9 @@ export class Coach {
     // one concrete thing to work on, picked from this round's weakest number (docs 12 priorities)
     tip() {
         const r = this.r;
-        if (r.dealt === 0) return "Tip: you never landed a hit. Get them on your crosshair first, then swing at the green box.";
         const acc = r.swings ? Math.min(1, r.connects / Math.max(r.swings, r.connects)) : 1;
         if (r.swings > 10 && acc < 0.45) return "Tip: aim at your own eye line (their neck) and track them up when they get knocked up.";
+        if (r.dealt === 0) return "Tip: you never landed a hit. Get them on your crosshair first, then swing at the green box.";
         if (r.exchanges >= 3 && r.firstHits / r.exchanges < 0.3 && r.hsTry < 2) return "Tip: you keep losing the opener. Try hit selecting: take their first hit, counter instantly.";
         if (r.jrTry >= 3 && r.jrClean / r.jrTry < 0.3) return "Tip: your jump resets are off-beat. Don't react; jump about 0.5 s after their previous hit.";
         if (r.bestCombo < 3 && r.dealt >= 6) return "Tip: combos break early. After each hit, ease off W for a moment so you land back at 2.5–3 blocks.";
