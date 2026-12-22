@@ -6,6 +6,7 @@
 #include "client/MatchFx.h"
 #include "client/PostFx.h"
 #include "mc/client/player/LocalPlayer.h"
+#include "mc/legacy/ActorRuntimeID.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/Level.h"
