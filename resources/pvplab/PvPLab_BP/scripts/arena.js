@@ -9,6 +9,7 @@ export const ARENAS = [
     { id: "duel",   name: "Duel pad (flat, open edges)", you: [0, Y + 1, 34], bot: [0, Y + 1, 46],
       build: (d) => { fill(d, [-12, Y, 28], [12, Y, 52], "minecraft:smooth_stone"); stripe(d, 0, 28, 52); } },
     { id: "midf",   name: "MidF box (walled)", you: [0, Y + 1, 80], bot: [0, Y + 1, 92],
+      inner: { x0: -11, x1: 11, z0: 75, z1: 97 },   // 4 blocks clear of every wall (drills hold here)
       build: (d) => {
           fill(d, [-15, Y, 71], [15, Y, 101], "minecraft:polished_andesite");
           wall(d, -16, 70, 16, 102, "minecraft:glass", 4);

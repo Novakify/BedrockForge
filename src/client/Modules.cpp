@@ -1019,7 +1019,8 @@ void registerBuiltins() {
         auto& pc = r.add("pvp_coach", "PvP Coach", Category::Combat, "PvP Lab practice HUD: reach, combos, jump-reset timing, drills", true);
         pc.toggleSetting("beat", "Jump-reset beat light", true).toggleSetting("log", "Save session log (progress report)", true)
           .toggleSetting("clean", "Clean view in PvP Lab (every other visual off while you train)", true)
-          .toggleSetting("hitbox", "Show the lab bots' hitbox + sweet spot (PvP Lab only)", true);
+          .toggleSetting("hitbox", "Show the lab bots' hitbox + sweet spot (PvP Lab only)", true)
+          .toggleSetting("kbref", "Record how hits push you (any server, to match the lab to it)", true);
         pc.hud = [](Frame& f) { pvpcoach::draw(f); };
     }
     r.add("cps", "CPS", Category::Hud, "Left | right clicks per second", true).hud = [](Frame& f) {
@@ -1814,6 +1815,7 @@ void installRuntime() {
         refreshAccent();
         hitch::gCur.fr = hitch::since(tSec); tSec = std::chrono::steady_clock::now();
         auto* player = ctx.mClient.getLocalPlayer();
+        if (player) { try { pvpcoach::sampleKnockback(*player); } catch (...) {} }
         gLocalPlayer = static_cast<void*>(static_cast<Player*>(player));
         if (player) gLocalId = player->getOrCreateUniqueID().rawID;
         if (player) { try { std::string const n = player->getRealName(); std::lock_guard l(gNickMutex); if (n != gNickReal) gNickReal = n; } catch (...) {} }

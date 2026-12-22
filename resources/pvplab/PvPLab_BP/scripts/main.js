@@ -79,7 +79,7 @@ const api = {
         try { p.setSpawnPoint({ dimension: p.dimension, x: arena.you[0] + 0.5, y: arena.you[1], z: arena.you[2] + 0.5 }); } catch { }
         const coach = coachFor(p);
         coach.resetRound(); coach.drill = null;
-        const bot = new Bot(p, typeIdx, diffIdx, arena.bot, { ...(drill ?? {}), onSwing: (hit) => { if (S?.coach) S.coach.tr.onBotSwing(hit); } });
+        const bot = new Bot(p, typeIdx, diffIdx, arena.bot, { ...(drill ?? {}), box: drill?.kind ? arena.inner : null, onSwing: (hit) => { if (S?.coach) S.coach.tr.onBotSwing(hit); } });
         coach.onSetDone = (kind, pct, levelChanged) => onSetDone(p, kind, pct, levelChanged);
         tp(bot.sim, arena.bot, arena.you);
         S = { player: p, bot, coach, arena, round: 1, wins: 0, losses: 0, resetAt: 0, pausedUntil: system.currentTick + 40, rounds: rounds ?? c.rounds, diffIdx };
@@ -87,8 +87,9 @@ const api = {
         else coach.send({ e: "drill", kind: "", label: "", rep: 0, ok: 0, of: 0, how: "" });   // clear the last drill's line
         p.sendMessage(`§a[PvP Lab] ${bot.type.name} (${bot.diff.name}) on ${arena.name}. Go in 2 s.`);
         if (drill?.do) {
-            p.sendMessage(`§e>> ${drill.label.toUpperCase()}: §f${drill.do}`);
-            p.onScreenDisplay.setTitle(`§e${drill.label.replace(/ · L\d+$/, "").toUpperCase()}`, { fadeInDuration: 0, stayDuration: 50, fadeOutDuration: 10, subtitle: `§f${drill.do}` });
+            // with the BF panel on, its top bar carries the instruction the whole set: one place, not three
+            if (!cfg().bfHud) p.sendMessage(`§e>> ${drill.label.toUpperCase()}: §f${drill.do}`);
+            p.onScreenDisplay.setTitle(`§e${drill.label.replace(/ · L\d+$/, "").toUpperCase()}`, { fadeInDuration: 0, stayDuration: 50, fadeOutDuration: 10, ...(cfg().bfHud ? {} : { subtitle: `§f${drill.do}` }) });
         } else p.onScreenDisplay.setTitle("§e3", { fadeInDuration: 0, stayDuration: 15, fadeOutDuration: 5, subtitle: "§7PvP Lab" });
     },
     stop(p, toLobby) {

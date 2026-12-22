@@ -179,7 +179,7 @@ export class Coach {
                 clean: `Clean jump reset${saved !== null ? `, ${saved.toFixed(1)} blocks less knockback than usual` : ""}`,
                 late: `Jump reset late by ${dj} tick${dj > 1 ? "s" : ""} (${dj * 50} ms): jump a beat earlier, predict their swing`,
                 early: `Jump reset early by ${-dj} tick${dj < -1 ? "s" : ""}: you were already in the air when hit, so it re-lifted you (easy to combo). Jump ON the hit`,
-                air: `Hit while airborne: pushed ${travel.toFixed(1)} blocks`,
+                air: cfg().bfHud ? null : `Hit while airborne: pushed ${travel.toFixed(1)} blocks`,   // (the BF panel has its own line for this)
                 none: null,
             }[q];
             if (msg) this.say(msg, q === "clean" ? "good" : "bad");
@@ -241,9 +241,10 @@ export class Coach {
             `§${won ? "a" : "c"}[PvP Lab] Round ${won ? "won" : "lost"}§7: hits §f${r.dealt}§7 dealt / §f${r.taken}§7 taken, best combo §f${r.bestCombo}`,
             `§7First hit in §f${r.firstHits}/${r.exchanges}§7 exchanges · hit selects §f${r.hs}/${r.hsTry}§7 · jump resets §f${r.jrClean}/${r.jrTry}§7 clean`,
             `§7Swing accuracy §f${acc}%§7 · average reach §f${sp.toFixed(2)}§7 (outspacing band 2.4–3.0: §f${inBand}%§7)`,
-            `§8${this.tip()}`,
+            `§e${this.tip()}`,
         ];
-        for (const l of lines) this.p.sendMessage(l);
+        // the BF panel shows the numbers as a card: chat only gets the one thing to work on
+        for (const l of cfg().bfHud ? lines.slice(-1) : lines) this.p.sendMessage(l);
         this.send({ e: "round", won, tl: r.events.map(([tt, y]) => [tt - (r.events[0]?.[0] ?? tt), y]), dealt: r.dealt, taken: r.taken, best: r.bestCombo, first: r.firstHits, ex: r.exchanges, hs: r.hs, hsTry: r.hsTry, jr: r.jrClean, jrTry: r.jrTry, acc, reach: +sp.toFixed(2), inBand });
         saveStats(this.p, s);
         this.resetRound();
@@ -252,6 +253,7 @@ export class Coach {
     // one concrete thing to work on, picked from this round's weakest number (docs 12 priorities)
     tip() {
         const r = this.r;
+        if (r.dealt === 0) return "Tip: you never landed a hit. Get them on your crosshair first, then swing at the green box.";
         const acc = r.swings ? Math.min(1, r.connects / Math.max(r.swings, r.connects)) : 1;
         if (r.swings > 10 && acc < 0.45) return "Tip: aim at your own eye line (their neck) and track them up when they get knocked up.";
         if (r.exchanges >= 3 && r.firstHits / r.exchanges < 0.3 && r.hsTry < 2) return "Tip: you keep losing the opener. Try hit selecting: take their first hit, counter instantly.";
@@ -259,6 +261,7 @@ export class Coach {
         if (r.bestCombo < 3 && r.dealt >= 6) return "Tip: combos break early. After each hit, ease off W for a moment so you land back at 2.5–3 blocks.";
         const sp = r.spacing.length ? r.spacing.reduce((a, b) => a + b, 0) / r.spacing.length : 3;
         if (sp < 2.0) return "Tip: you're fighting too close. Hit from the edge of your reach so they can't hit back.";
+        if (r.taken > r.dealt) return "Tip: they out-hit you. Hold W only until you're in range, strafe, and hit first.";
         return "Tip: good round. Next: try the same fight against a harder bot.";
     }
 }

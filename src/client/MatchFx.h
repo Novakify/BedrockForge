@@ -108,6 +108,8 @@ void onRealCrit();
 bool timeOverride(float& t);
 /// how far this frame is between the last two client ticks (0..1): for drawing actors where the game draws them
 float frameAlpha();
+/// when the last client level tick ran (ms); changes once per tick
+int64_t lastTickMs();
 } // namespace bedrock_forge::client::matchfx
 
 // ---- the local player's match moments, for the stick armor (FiguraBridge writes them as Molang timers):

@@ -294,6 +294,19 @@ ok("every bot can still get in range and swing with its difficulty's reach, and 
         assert.ok(at.every((x) => x <= [2.5, 2.7, 2.85, 3.0][d] + 1e-6), `${id}/${d} swung from ${Math.max(...at).toFixed(2)}`);
     }
 });
+ok("drill bots don't pin you against the wall: near it they stop coming and stop swinging", () => {
+    for (const id of BOT_TYPES.filter((b) => b.drill && b.drill !== "chase").map((b) => b.id)) {
+        const you = fakePlayer("you", { x: 0, y: 121, z: 72 });
+        const b = new Bot(you, BOT_TYPES.findIndex((x) => x.id === id), 1, [0, 121, 74], { box: { x0: -11, x1: 11, z0: 75, z1: 97 } });
+        b.sim.location = { x: 0, y: 121, z: 74 }; b.sim.moves = []; let n = 0; b.sim.attack = () => { n++; return true; };
+        for (let t = 1; t <= 100; t++) { system.currentTick = t; b.tick(t); }
+        assert.equal(n, 0, id + " swung at the wall"); assert.ok(b.sim.moves.every((m) => m[1] <= 0), id + " kept pushing");
+        you.location = { x: 0, y: 121, z: 80 };
+        b.sim.location = { x: 0, y: 121, z: 82.3 };
+        for (let t = 101; t <= 300; t++) { system.currentTick = t; b.tick(t); }
+        assert.ok(n > 0, id + " resumes in the middle");
+    }
+});
 ok("bots lock on: they face where you are now and close the gap", () => {
     for (const id of ["balanced", "strafer", "defensive", "bag", "aimbag", "firsthit", "metronome"]) {
         const you = fakePlayer("you", { x: 0, y: 121, z: 30 });
@@ -340,7 +353,8 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         system.afterEvents.scriptEventReceive.fire({ id: "pvplab:routine", sourceEntity: p, message: "" });
         assert.ok(titles.some((t) => t.includes("AIM: SWEET SPOT")), "the drill says what it is: " + titles.join("|"));
         assert.ok(p.msgs.some((m) => m.includes("Step 1 of 6: Warm-up: aim")), p.msgs.join("|"));
-        assert.ok(p.msgs.some((m) => m.includes("Hit the GREEN box")), "and what to do");
+        assert.ok(p.msgs.some((m) => m.startsWith("PVPLAB|") && m.includes("Hit the GREEN box")), "and what to do (sent to the BF panel)");
+        assert.ok(!p.msgs.some((m) => m.startsWith("§e>>")), "not repeated in chat");
         for (let i = 0; i < 2000; i++) { p.location.x = Math.sin(i / 9); system.step(1); }
         assert.ok(p.msgs.some((m) => m.includes("Daily routine")));
     });

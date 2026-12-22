@@ -44,6 +44,7 @@ export class Bot {
         this.diff = DIFFS[diffIdx] ?? DIFFS[1];
         this.target = player;
         this.start = at;
+        this.box = opts.box ?? null;                    // drills: the area you have to be in (away from the walls)
         this.metroPeriod = opts.metroPeriod ?? 12;      // JR drill: ticks between swings
         this.metroJitter = opts.metroJitter ?? 0;       // JR drill: random +- ticks (0 = steady beat)
         this.fast = !!opts.fast;                        // top drill level: quicker strafes / swings
@@ -219,6 +220,13 @@ export class Bot {
         }
 
         if (knocked) { fwd = 0; side = 0; jump = false; sprint = false; }   // fighters can still swing while flying, not steer
+        // drills: never pin you against the wall (you can't be knocked back there: reps read 0 blocks, 2026-12-21).
+        // Near a wall it stops coming and stops swinging until you walk back to the middle.
+        const bx = this.box;
+        if (bx && ty.drill !== "chase" && (you.x < bx.x0 || you.x > bx.x1 || you.z < bx.z0 || you.z > bx.z1)) {
+            fwd = dist < 5 ? -0.6 : 0; side = 0; jump = false; click = false;
+            if (t % 20 === 0) { try { tg.onScreenDisplay.setActionBar("§eWalk back to the middle"); } catch { } }
+        }
         // don't walk off the platform unless knocked off
         const fx = dist > 0.01 ? dx / dist : 0, fz = dist > 0.01 ? dz / dist : 0;
         if (fwd > 0 && !this.groundAhead(me, fx, fz)) fwd = 0;
