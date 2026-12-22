@@ -6,6 +6,7 @@
 #include "client/MatchFx.h"
 #include "client/PostFx.h"
 #include "mc/client/player/LocalPlayer.h"
+#include "mc/legacy/ActorRuntimeID.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/Level.h"
@@ -186,6 +187,8 @@ void handle(json::Value const& v, std::string const& raw) {
     }
     else if (e == "note") {
         std::string const k = v["kind"].asString();
+        // the same tip again: refresh it instead of stacking copies
+        std::erase_if(gS.feed, [t = v["text"].asString()](Note const& n) { return n.text == t; });
         gS.feed.push_back({v["text"].asString(), k == "good" ? 1 : k == "bad" ? 2 : 0, now});
         while (gS.feed.size() > 4) gS.feed.pop_front();
     } else if (e == "drill") {
@@ -334,7 +337,11 @@ void drawHitboxes(Frame& f) {
             bf::hud::fillBox(f.ctx, sl, st, sr - sl, sb - st, {0.35f, 1.f, 0.45f, 0.22f});
             outline(f.ctx, sl, st, sr, sb, 1.5f, {0.35f, 1.f, 0.45f, 0.95f});
             // say what the green box is (once it's big enough to read next to)
-            if (sb - st > 7.f) bf::hud::drawLabel(f.ctx, sr + 4, st + (sb - st) * 0.5f - 3, "sweet spot", {0.45f, 1.f, 0.55f, 0.9f}, 0.55f);
+            if (sb - st > 7.f) {
+                float const lw = tw("sweet spot", 0.75f), ly = st + (sb - st) * 0.5f - 5;
+                bf::hud::fillBox(f.ctx, sr + 3, ly, lw + 6, 11, {0.04f, 0.03f, 0.07f, 0.6f});
+                bf::hud::drawLabel(f.ctx, sr + 6, ly + 2, "sweet spot", {0.45f, 1.f, 0.55f, 1.f}, 0.75f);
+            }
         }
         return true;
     });
@@ -361,6 +368,74 @@ void tickClean() {
         want = want || (gS.lastMsg != 0 && nowMs() - gS.lastMsg < 8000);   // lab events in the last 8 s
     }
     setClean(want);
+}
+
+// ---- knockback reference (Fernando 2026-12-21: "knockback is still not like hive"). Hive publishes no numbers, so
+// measure them: his own position every tick around each hit he takes, on whatever server he is on. ----
+namespace {
+std::mutex gHurtMx;
+std::deque<uint64_t> gHurt;
+struct KbSample { float x, y, z, vx, vy, vz; bool w, s, jump; };
+}
+void noteHurt(uint64_t rid) {
+    std::lock_guard l(gHurtMx);
+    if (gHurt.size() >= 64) gHurt.pop_front();
+    gHurt.push_back(rid);
+}
+void sampleKnockback(LocalPlayer& me) {
+    static int64_t lastTick = 0;
+    int64_t const tick = matchfx::lastTickMs();
+    if (tick == lastTick) return;   // once per game tick
+    lastTick = tick;
+    constexpr size_t kPre = 3, kPost = 30;
+    static std::deque<KbSample> pre;
+    static std::vector<KbSample> rec;
+    static size_t preN = 0;
+    static bool active = false, again = false;
+    static float ax = 0, ay = 0, az = 0;
+    Actor& a = me;
+    Vec3 const p = a.getPosition(), v = a.getPosDelta();
+    bool const focus = gameFocused();
+    KbSample const now{p.x, p.y, p.z, v.x, v.y, v.z, focus && keyDown(kW), focus && keyDown(kS), focus && keyDown(kSpace)};
+    bool hurt = false;
+    {
+        uint64_t const mine = uint64_t(a.getRuntimeID().rawID);
+        std::lock_guard l(gHurtMx);
+        for (uint64_t r : gHurt) hurt = hurt || r == mine;
+        gHurt.clear();
+    }
+    auto flush = [&] {
+        if (auto* m = Registry::get().find("pvp_coach"); m && !m->flag("kbref", true)) { rec.clear(); active = false; return; }
+        try {
+            static std::filesystem::path file;
+            if (file.empty()) { file = ll::mod::NativeMod::current()->getModDir() / "logs" / "pvplab"; std::filesystem::create_directories(file); file /= "kb_ref.jsonl"; }
+            std::error_code ec;
+            if (auto const sz = std::filesystem::file_size(file, ec); !ec && sz > 8u << 20) { rec.clear(); active = false; return; }   // plenty
+            KbSample const& o = rec.front();
+            std::string t;
+            for (auto const& q : rec)
+                t += std::format("{}[{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{}]", t.empty() ? "" : ",", q.x - o.x, q.y - o.y, q.z - o.z, q.vx, q.vy, q.vz, (q.w ? 1 : 0) | (q.s ? 2 : 0) | (q.jump ? 4 : 0));
+            std::ofstream(file, std::ios::app) << std::format("{{\"ts\":{},\"lab\":{},\"pre\":{},\"again\":{},\"from\":[{:.2f},{:.2f},{:.2f}],\"s\":[{}]}}\n",
+                int64_t(std::time(nullptr)), gInLab.load() ? "true" : "false", preN, again ? "true" : "false", ax - o.x, ay - o.y, az - o.z, t);
+        } catch (...) {}
+        rec.clear(); active = false;
+    };
+    if (active && hurt && rec.size() > preN + 1) { again = true; flush(); }   // hit again: close this one, start the next
+    if (!active && hurt) {
+        // who hit you: the nearest other player (only the offset is kept, for the push direction)
+        float best = 6.f; ax = p.x; ay = p.y; az = p.z;
+        me.getLevel().forEachPlayer([&](Player& pl) {
+            Actor& o = pl;
+            if (&o == &a) return true;
+            Vec3 const q = o.getPosition();
+            float const d = std::sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) + (q.z - p.z) * (q.z - p.z));
+            if (d < best) { best = d; ax = q.x; ay = q.y; az = q.z; }
+            return true;
+        });
+        rec.assign(pre.begin(), pre.end()); preN = rec.size(); active = true; again = false;
+    }
+    if (active) { rec.push_back(now); if (rec.size() >= preN + kPost) flush(); }
+    pre.push_back(now); if (pre.size() > kPre) pre.pop_front();
 }
 
 bool onChat(std::string const& message) {
@@ -485,8 +560,13 @@ void draw(Frame& f) {
             }
         }
         if (int const r = wtapRate(); r >= 0 && !key) line += std::format("W-tap {}%", r);
-        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) line += (line.empty() ? "" : "   ") + std::format("on target {}%  sweet {}%", gS.aimPct, std::max(0, gS.sweetPct));
-        if (!line.empty()) { for (auto const& l : wrap(line, 0.65f, W)) { bf::hud::drawLabel(ctx, x, y, l, kDim, 0.65f); y += 9; } y += 2; }
+        if (gS.aimPct >= 0 && now - gS.aimAt < 6000) line += (line.empty() ? "" : "\n") + std::format("Aim: on target {}%, sweet spot {}%", gS.aimPct, std::max(0, gS.sweetPct));
+        if (!line.empty()) { for (size_t b = 0; b < line.size();) {   // one stat per line
+                size_t const e = std::min(line.find('\n', b), line.size());
+                for (auto const& l : wrap(line.substr(b, e - b), 0.7f, W)) { bf::hud::drawLabel(ctx, x, y, l, kDim, 0.7f); y += 9; }
+                b = e + 1;
+            }
+            y += 2; }
     }
 
     // tips: the newest 3, whole sentences (wrapped, never cut off)

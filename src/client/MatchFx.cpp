@@ -1,4 +1,5 @@
 #include "core/ImpactFrames.h"
+#include "client/PvpCoach.h"
 #include "ll/api/event/world/ClientLevelTickEvent.h"
 #include <cstdio>
 #include <cctype>
@@ -836,6 +837,7 @@ uint32_t         gBlurActorsFrame = 0;
 extern "C" __declspec(dllexport) BfBlurActorsV1 const* BF_GetBlurActors() { return &gBlurActors[gBlurActorsCur.load(std::memory_order_acquire)]; }
 namespace bedrock_forge::client::matchfx {
 std::atomic<int64_t> gTickMs{0};   // the last client level tick (for the frame's interpolation alpha)
+int64_t lastTickMs() { return gTickMs.load(std::memory_order_relaxed); }
 float frameAlpha() { return std::clamp(float(nowMs() - gTickMs.load(std::memory_order_relaxed)) / 50.0f, 0.0f, 1.0f); }
 void blurActorsFrame(LocalPlayer& lp, bool cuteOn, bool keepStill) {
     int const w = gBlurActorsCur.load(std::memory_order_relaxed) ^ 1;
@@ -1490,6 +1492,7 @@ void onRealCrit() {
 }
 void onActorEvent(uint64_t rid, int event) {
     if (event != 2 || !rid) return;   // 2 = hurt
+    pvpcoach::noteHurt(rid);
     std::lock_guard l(gMutex);
     if (gHits.size() < 32) gHits.push_back({rid, nowMs()});
 }
