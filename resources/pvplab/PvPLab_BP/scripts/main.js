@@ -6,7 +6,7 @@ import { GameMode } from "@minecraft/server";
 import { cfg, saveCfg } from "./config.js";
 import { ARENAS, LOBBY, Y, buildAll } from "./arena.js";
 import { giveKit, menuItem } from "./kits.js";
-import { installRules, voidCheck, KB_PRESETS, noteJump } from "./rules.js";
+import { installRules, voidCheck, KB_PRESETS } from "./rules.js";
 import { Bot, BOT_TYPES } from "./bots.js";
 import { Coach } from "./coach.js";
 import { openMenu } from "./menu.js";
@@ -406,7 +406,7 @@ function kbTest(p) {
                 const z0 = B.location.z, y0 = B.location.y;
                 let peak = y0, air = 0, left = false, landed = -1, k = 0;
                 A.attackEntity(B);
-                if (jump) { try { noteJump(B); B.jump(); } catch { } }
+                if (jump) { try { B.jump(); } catch { } }
                 const h = system.runInterval(() => {
                     k++;
                     const l = B.location;

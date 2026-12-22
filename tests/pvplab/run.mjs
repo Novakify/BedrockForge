@@ -399,7 +399,6 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
     });
     ok("server knockback (Hive-like): vanilla hit lands on its own tick, then one push replaces vanilla's", () => {
         assert.equal(cfg().kbPreset, 1);
-        const { noteJump } = globalThis.__rules;
         const att = fakePlayer("att", { x: 0, y: 121, z: 0 }), vic = fakePlayer("vic", { x: 0, y: 121, z: 2 });
         vic.addTag("pvplab"); att.isSprinting = true; att.getComponent("minecraft:inventory").container.setItem(0, { typeId: "minecraft:iron_sword" });
         const kb = [];
@@ -413,18 +412,18 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         };
         hit();
         assert.equal(kb.length, 1);
-        assert.ok(Math.abs(kb[0][0].z - 1.02) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker + sprint bonus: " + JSON.stringify(kb));
-        assert.ok(Math.abs(kb[0][1] - 0.42) < 1e-6);
+        assert.ok(Math.abs(kb[0][0].z - 1.0) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker, no sprint bonus: " + JSON.stringify(kb));
+        assert.ok(Math.abs(kb[0][1] - 0.40) < 1e-6);
         // a hit exactly 10 ticks later lands (the old 1-tick-late damage made it miss)
         system.step(9); hit();
         assert.equal(kb.length, 2, "hit at +10 ticks counts");
-        // jump reset: jumped on the hit tick -> far less push, a jump's lift
-        system.step(10); noteJump(vic); hit();
-        assert.ok(Math.abs(kb[2][0].z - 0.51) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
-        assert.ok(Math.abs(kb[2][1] - 0.42) < 1e-6);
+        // jump reset: jumped on the hit tick -> same push (the jump does the rest)
+        system.step(10); vic.jump?.(); hit();
+        assert.ok(Math.abs(kb[2][0].z - 1.0) < 1e-6, "Hive has no jump-reset discount: " + JSON.stringify(kb[2]));
+        assert.ok(Math.abs(kb[2][1] - 0.40) < 1e-6);
         // air hit: re-lift
         system.step(10); vic.isOnGround = false; hit();
-        assert.ok(Math.abs(kb[3][1] - 0.36) < 1e-6, "air hit re-lifts: " + kb[3][1]);
+        assert.ok(Math.abs(kb[3][1] - 0.40) < 1e-6, "air hit re-lifts: " + kb[3][1]);
         // a bot can't hit from past its difficulty's reach
         globalThis.__rules.setBotReach(att.id, 2.5);
         const far = (z) => { system.step(20); vic.location = { x: 0, y: 121, z }; const e = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } }; world.beforeEvents.entityHurt.fire(e); return e.cancel; };

@@ -9,11 +9,11 @@ export const DEFAULTS = {
     noCrits: true,        // Hive has no critical hits (docs 02)
     switchDelay: 1,       // ticks after changing hotbar slot before an attack counts. Hive has one ("just like players"), length TEST-ME
     kbPreset: 1,          // rules.js KB_PRESETS: 0 vanilla, 1 Hive-like, 2 combo-friendly, 3 custom (below)
-    kbH: 0.90,            // custom: horizontal push (replaces vanilla's)
-    kbV: 0.42,            // custom: vertical lift
-    kbSprint: 0.12,       // custom: extra horizontal on a sprint hit
-    kbAir: 0.36,          // custom: lift when they're already in the air
-    cfgVer: 6,
+    kbH: 1.00,            // custom: horizontal push (replaces vanilla's)
+    kbV: 0.40,            // custom: vertical lift
+    kbSprint: 0,       // custom: extra horizontal on a sprint hit
+    kbAir: 0.40,          // custom: lift when they're already in the air
+    cfgVer: 7,
     voidDepth: 14,        // falling this far below the arena floor = void death
     // --- coach ---
     actionbar: false,     // the Bedrock Forge PvP Coach panel shows all of it (both at once repeated everything - 2026-12-21)
@@ -36,7 +36,7 @@ export function cfg() {
             const saved = JSON.parse(raw);
             // v1 saved "vanilla knockback" by default; Fernando 2026-12-21: "its nothing like hive kb" -> Hive-like
             if (!saved.cfgVer) delete saved.kbPreset;
-            if ((saved.cfgVer ?? 0) < 6) { delete saved.kbH; delete saved.kbV; delete saved.kbSprint; delete saved.kbAir; }   // older numbers meant something else (0.45 was half of vanilla on a real player)
+            if ((saved.cfgVer ?? 0) < 7) { delete saved.kbH; delete saved.kbV; delete saved.kbSprint; delete saved.kbAir; }   // older numbers meant something else (0.45 was half of vanilla on a real player)
             if ((saved.cfgVer ?? 0) < 5) delete saved.actionbar;
             Object.assign(cache, saved, { cfgVer: DEFAULTS.cfgVer });
         }
