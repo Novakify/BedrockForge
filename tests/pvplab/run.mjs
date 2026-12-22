@@ -278,6 +278,22 @@ ok("a bot comboing you chases straight and swings when your hurt time ends", () 
     assert.ok(swings.length >= 1 && swings[0] >= 210, "first swing at/after the hurt time: " + swings);
     assert.ok(b.sim.moves.every((m) => m[0] === 0), "no strafing while it chases: " + JSON.stringify(b.sim.moves));
 });
+ok("every bot can still get in range and swing with its difficulty's reach, and never from past it", () => {
+    for (const id of BOT_TYPES.map((b) => b.id)) for (let d = 0; d < 4; d++) {
+        const you = fakePlayer("you", { x: 0, y: 121, z: 34 });
+        const b = new Bot(you, BOT_TYPES.findIndex((x) => x.id === id), d, [0, 121, 40]);
+        b.sim.location = { x: 0, y: 121, z: 40 };
+        const at = []; const sw = b.sim.attack?.bind(b.sim);
+        b.sim.attack = () => { at.push(Math.hypot(b.sim.location.x, b.sim.location.z - 34) - 0.3); return sw ? sw() : true; };
+        for (let t = 1; t <= 600; t++) {
+            system.currentTick = t; b.sim.moves = []; b.tick(t);
+            const m = b.sim.moves.at(-1);
+            if (m) b.sim.location = { x: 0, y: 121, z: b.sim.location.z - 0.2 * m[1] };
+        }
+        if (id !== "runner") assert.ok(at.length > 0, `${id}/${d} never swung, stopped at ${(b.sim.location.z - 34).toFixed(2)}`);
+        assert.ok(at.every((x) => x <= [2.5, 2.7, 2.85, 3.0][d] + 1e-6), `${id}/${d} swung from ${Math.max(...at).toFixed(2)}`);
+    }
+});
 ok("bots lock on: they face where you are now and close the gap", () => {
     for (const id of ["balanced", "strafer", "defensive", "bag", "aimbag", "firsthit", "metronome"]) {
         const you = fakePlayer("you", { x: 0, y: 121, z: 30 });
@@ -383,18 +399,23 @@ ok("benchmark: no cues, no level change, score + compare + focus tip", () => {
         };
         hit();
         assert.equal(kb.length, 1);
-        assert.ok(Math.abs(kb[0][0].z - 0.57) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker + sprint bonus: " + JSON.stringify(kb));
+        assert.ok(Math.abs(kb[0][0].z - 1.02) < 1e-6 && Math.abs(kb[0][0].x) < 1e-6, "away from the attacker + sprint bonus: " + JSON.stringify(kb));
         assert.ok(Math.abs(kb[0][1] - 0.42) < 1e-6);
         // a hit exactly 10 ticks later lands (the old 1-tick-late damage made it miss)
         system.step(9); hit();
         assert.equal(kb.length, 2, "hit at +10 ticks counts");
         // jump reset: jumped on the hit tick -> far less push, a jump's lift
         system.step(10); noteJump(vic); hit();
-        assert.ok(Math.abs(kb[2][0].z - 0) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
+        assert.ok(Math.abs(kb[2][0].z - 0.51) < 1e-6, "jump reset cuts the push: " + JSON.stringify(kb[2]));
         assert.ok(Math.abs(kb[2][1] - 0.42) < 1e-6);
         // air hit: re-lift
         system.step(10); vic.isOnGround = false; hit();
         assert.ok(Math.abs(kb[3][1] - 0.36) < 1e-6, "air hit re-lifts: " + kb[3][1]);
+        // a bot can't hit from past its difficulty's reach
+        globalThis.__rules.setBotReach(att.id, 2.5);
+        const far = (z) => { system.step(20); vic.location = { x: 0, y: 121, z }; const e = { cancel: false, damage: 7, hurtEntity: vic, damageSource: { cause: "entityAttack", damagingEntity: att } }; world.beforeEvents.entityHurt.fire(e); return e.cancel; };
+        assert.equal(far(3.2), true, "2.9 out with 2.5 reach: rejected");
+        assert.equal(far(2.7), false, "2.4 out: lands");
     });
 }
 console.log(`\n${pass} checks passed`);

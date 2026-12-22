@@ -24,20 +24,24 @@ export function heldBase(attacker) {
 // slamming them down or launching them).
 export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
-    // measured in game 2026-12-21 (kbtest, no input): vanilla 2.07 blocks / peak +1.15 / 10 ticks airborne;
-    // h 0.9 v 0.42 -> 1.92 / +1.25 / 11: a bit less sideways and a bit more lift than vanilla, the Hive description
-    { name: "Hive-like (server KB)", h: 0.45, v: 0.42, sprint: 0.12, air: 0.36, airH: 0.35, cap: 1.2, jr: 0 },
-    { name: "Combo-friendly (easier to keep them up)", h: 0.36, v: 0.42, sprint: 0.08, air: 0.38, airH: 0.25, cap: 1.2, jr: 0 },
+    // Bot-on-bot (kbtest): vanilla 2.07 blocks / +1.15 / 10 ticks; h 0.9 v 0.42 with velocity cleared first 1.92 / +1.25 / 11.
+    // On the REAL player (Fernando's session log 2026-12-21 18:39) h 0.45 only pushed ~0.9 blocks and jr 0 let him walk
+    // forward (-0.54): on a client the push replaces vanilla's, on a bot it added to it. So: clear first, one h for both.
+    // jr / airH / sprint here are NOT measured yet with the cleared push - run kbtest.
+    { name: "Hive-like (server KB)", h: 0.90, v: 0.42, sprint: 0.12, air: 0.36, airH: 0.8, cap: 1.2, jr: 0.5 },
+    { name: "Combo-friendly (easier to keep them up)", h: 0.72, v: 0.42, sprint: 0.08, air: 0.38, airH: 0.7, cap: 1.2, jr: 0.5 },
     { name: "Custom (sliders)" },
 ];
 export function kbValues(c) {
     if (!c.kbPreset) return null;
-    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, airH: 0.35, cap: 1.2, jr: 0 };
+    if (c.kbPreset === 3) return { h: c.kbH, v: c.kbV, sprint: c.kbSprint, air: c.kbAir, airH: 0.8, cap: 1.2, jr: 0.5 };
     return KB_PRESETS[c.kbPreset] ?? KB_PRESETS[1];
 }
 // last tick each entity pressed jump (players: the jump button; bots and tests call noteJump themselves)
 const lastJump = new Map();
 export function noteJump(en) { try { lastJump.set(en.id, system.currentTick); } catch { } }
+const botReach = new Map();   // simulated player id -> farthest edge distance it may hit from (its difficulty)
+export function setBotReach(id, r) { botReach.set(id, r); }
 const pendingHit = new Map();   // victim id -> { air, sprint } as the hit saw it
 
 // blocks between an entity's feet and the ground under it (0 on the ground, 5 = nothing found)
@@ -62,12 +66,13 @@ function serverPush(victim, att, kb, at, t) {
     // JUMP RESET: on the ground when hit and jumped within a tick or two of it -> much less push, the jump is the lift
     const j = lastJump.get(victim.id);
     const jumped = !at.air && j !== undefined && j >= t - 2 && j <= t + 1;
-    // (the sideways part ADDS to vanilla's - measured: h 0.9 gave 2.99 blocks once vanilla's push stayed in)
-    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0 : 1) * (at.air ? kb.airH ?? 1 : 1);
+    const h = (kb.h + (at.sprint ? kb.sprint : 0)) * (jumped ? kb.jr ?? 0.5 : 1) * (at.air ? kb.airH ?? 1 : 1);
     // Bedrock: a hit on someone in the air sends them further up. Practice servers re-set that lift every hit (the
     // combo keeps them up) and stop adding height past a cap, so a long combo hovers instead of launching them away.
     let lift = jumped ? 0.42 : at.air ? kb.air : kb.v;
     if (at.air && kb.cap && heightAboveGround(victim) > kb.cap) lift = 0.12;
+    // bots keep vanilla's sideways speed under ours unless it's cleared; players refuse this call and replace it anyway
+    try { victim.clearVelocity(); } catch { }
     try { victim.applyKnockback({ x: (dx / len) * h, z: (dz / len) * h }, lift); } catch { }
 }
 
@@ -80,6 +85,12 @@ export function installRules(onHit) {
         const victim = e.hurtEntity, att = e.damageSource.damagingEntity;
         if (!victim.hasTag("pvplab") || !att) return;
         const c = cfg(), t = system.currentTick;
+        // a bot can't land a hit from beyond its difficulty's reach (0.1 slack: both moved since it decided to swing)
+        const br = botReach.get(att.id);
+        if (br !== undefined) {
+            const d = Math.hypot(victim.location.x - att.location.x, victim.location.z - att.location.z) - 0.3;
+            if (d > br + 0.1) { e.cancel = true; return; }
+        }
         // hotbar switch delay: an attack right after changing slot doesn't count
         const sw = lastSwitch.get(att.id);
         if (sw !== undefined && t - sw < c.switchDelay) { e.cancel = true; return; }

@@ -20,3 +20,15 @@ What we learned about the Script API on 1.26.51:
 
 Hive's own numbers are not published; this preset is tuned to the description (a bit less sideways, more lift than
 vanilla, combos keep them up) and is adjustable in Rules -> Knockback -> Custom or `/scriptevent pvplab:kb <h> <v> [air] [sprint]`.
+
+## Correction (same day, from Fernando's 18:39 session log)
+
+Every number above is bot-on-bot and did NOT match a real player. On his client the "final" preset (h 0.45) pushed him
+about 0.9 blocks on a plain hit (bots: 2.03) and a clean jump reset moved him forward (-0.54). On a client the scripted push replaces
+vanilla's sideways speed; on a simulated player it added to it. With half of vanilla's knockback he never left the
+bot's range, which also read as "the bot has way too much reach".
+
+Changed: velocity is cleared before the push (bots now behave like the client), Hive-like is h 0.90 / jump reset x0.5 /
+air hits x0.8, and bots have a hard reach limit (Easy 2.5, Normal 2.7, Hard 2.85, Elite 3.0).
+**Not yet measured in game.** `pvplab:kbtest` now ends with a bot hitting YOU three times: that line is the one to tune by.
+Still no measured Hive reference: Hive publishes no numbers.
