@@ -5,7 +5,7 @@ import { system, GameMode } from "@minecraft/server";
 import { spawnSimulatedPlayer } from "@minecraft/server-gametest";
 import { giveKit } from "./kits.js";
 import { cfg } from "./config.js";
-import { noteJump } from "./rules.js";
+import { noteJump, setBotReach } from "./rules.js";
 
 export const BOT_TYPES = [
     // fighters (07_OPPONENT_COUNTERPLAY.md)
@@ -24,11 +24,14 @@ export const BOT_TYPES = [
     { id: "turret",    name: "DRILL Strafe: tracking swinger",      drill: "strafe" },
 ];
 
+// reach = farthest it hits, eye to your hitbox (the coach's "reach" number). Fernando 2026-12-21: "the bot has way too
+// much reach" - it swung from up to 3.3 and landed hits at 3.05 (past vanilla's 3.0). Now it only swings inside its
+// reach, and rules.js rejects any bot hit landed farther out.
 export const DIFFS = [
-    { name: "Easy",   aimLag: 6, aimErr: 0.35, cpsAdd: -3, jrMul: 0.4, react: 6, reactJR: 0.0, noStrafe: true },   // like Zeqa's easy bot: low CPS, no strafing
-    { name: "Normal", aimLag: 4, aimErr: 0.22, cpsAdd: -1, jrMul: 0.8, react: 4, reactJR: 0.0 },
-    { name: "Hard",   aimLag: 3, aimErr: 0.14, cpsAdd: 0,  jrMul: 1.0, react: 3, reactJR: 0.15 },
-    { name: "Elite",  aimLag: 2, aimErr: 0.08, cpsAdd: 1,  jrMul: 1.1, react: 2, reactJR: 0.45 },
+    { name: "Easy",   aimLag: 6, aimErr: 0.35, cpsAdd: -3, jrMul: 0.4, react: 6, reactJR: 0.0, reach: 2.5, noStrafe: true },   // like Zeqa's easy bot: low CPS, no strafing
+    { name: "Normal", aimLag: 4, aimErr: 0.22, cpsAdd: -1, jrMul: 0.8, react: 4, reactJR: 0.0, reach: 2.7 },
+    { name: "Hard",   aimLag: 3, aimErr: 0.14, cpsAdd: 0,  jrMul: 1.0, react: 3, reactJR: 0.15, reach: 2.85 },
+    { name: "Elite",  aimLag: 2, aimErr: 0.08, cpsAdd: 1,  jrMul: 1.1, react: 2, reactJR: 0.45, reach: 3.0 },
 ];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -49,6 +52,7 @@ export class Bot {
         const name = "Bot " + (this.type.drill ? ({ jr: "Metronome", hs: "Opener", combo: "Bag", aim: "Jumper", strafe: "Turret", chase: "Runner" }[this.type.drill] ?? "Drill")
                                                 : this.type.name.split(" ")[0].replace(/[^A-Za-z]/g, ""));
         this.sim = spawnSimulatedPlayer({ dimension: player.dimension, x: at[0] + 0.5, y: at[1], z: at[2] + 0.5 }, name, GameMode.Survival);
+        setBotReach(this.sim.id, this.diff.reach);
         this.sim.addTag("pvplab"); this.sim.addTag("pvplab_bot");
         giveKit(this.sim, cfg().kit, false);
         this.hist = [];            // target position history (for aim lag)
@@ -102,6 +106,8 @@ export class Bot {
         this.hist.push(tg.location); if (this.hist.length > 12) this.hist.shift();
         const me = sim.location, you = tg.location;
         const dx = you.x - me.x, dz = you.z - me.z, dist = Math.hypot(dx, dz);
+        const inReach = dist - 0.3 <= this.diff.reach;   // same measure as the coach's reach
+        const near = this.diff.reach + 0.05;             // centre distance it closes to: just inside its reach
         // LOCKED ON (Fernando 2026-12-21: "it needs to be locked into my character and actively trying to hit me"):
         // it always faces where you are NOW, so its movement goes straight at you. The human aim lag / error is only
         // used on the tick it swings (below), so hits can still miss like a real player's.
@@ -126,8 +132,8 @@ export class Bot {
 
         switch (ty.drill) {
             case "jr": {          // stands its ground, swings on a beat when you're in reach
-                fwd = dist > 2.7 ? 1 : dist < 2.2 ? -0.6 : 0; sprint = false;
-                if (t >= this.nextClick && dist < 3.3) { click = true; this.nextClick = t + this.metroPeriod + (this.metroJitter ? irnd(-this.metroJitter, this.metroJitter) : 0); }
+                fwd = dist > near ? 1 : dist < near - 0.7 ? -0.6 : 0; sprint = false;
+                if (t >= this.nextClick && inReach) { click = true; this.nextClick = t + this.metroPeriod + (this.metroJitter ? irnd(-this.metroJitter, this.metroJitter) : 0); }
                 break;
             }
             case "hs": {          // walks in strafing, ALWAYS takes the first hit, fights ~1.5 s, backs off, repeats
@@ -137,10 +143,10 @@ export class Bot {
                     if (t > this.modeUntil || dist > 4.5) { this.mode = "approach"; }
                 } else if (this.mode === "approach") {   // straight back in to open
                     side = 0;
-                    if (dist < 3.0) { click = true; this.mode = "fight"; this.modeUntil = t + 30; this.cycle++; this.nextClick = t + irnd(9, 12); }
+                    if (inReach) { click = true; this.mode = "fight"; this.modeUntil = t + 30; this.cycle++; this.nextClick = t + irnd(9, 12); }
                 } else {          // the short fight after the opener (holds spacing: it pressed into you in game)
-                    side = this.strafeStep(t, "short"); fwd = dist > 2.9 ? 1 : dist < 2.2 ? -0.8 : 0;
-                    if (t >= this.nextClick && dist < 3.4) { click = true; this.nextClick = t + irnd(9, 12); }
+                    side = this.strafeStep(t, "short"); fwd = dist > near ? 1 : dist < near - 0.7 ? -0.8 : 0;
+                    if (t >= this.nextClick && inReach) { click = true; this.nextClick = t + irnd(9, 12); }
                 }
                 break;
             }
@@ -148,27 +154,27 @@ export class Bot {
                 // (in game 2026-12-21 it hugged you at 1.5 blocks and swung every ~1.5 s even mid-combo: 13 hits on you
                 // in one short set.) Now it only swings once you've left it alone for 2 s - it punishes a dropped
                 // combo, never a good one.
-                fwd = dist > 2.8 ? 1 : dist < 2.2 ? -0.5 : 0; side = this.strafeStep(t, "short") * 0.35;
+                fwd = dist > near ? 1 : dist < near - 0.7 ? -0.5 : 0; side = this.strafeStep(t, "short") * 0.35;
                 const comboing = this.lastTaken > 0 && t - this.lastTaken < 40;
-                if (!comboing && t >= this.nextClick && dist < 3.2) { click = true; this.nextClick = t + irnd(40, 60); }
+                if (!comboing && t >= this.nextClick && inReach) { click = true; this.nextClick = t + irnd(40, 60); }
                 break;
             }
             case "chase": {       // runs from you, turns to fight now and then
                 if (this.mode !== "turn" && Math.random() < 0.01) { this.mode = "turn"; this.modeUntil = t + 25; }
                 if (this.mode === "turn" && t > this.modeUntil) this.mode = "run";
-                if (this.mode === "turn") { fwd = 1; if (t >= this.nextClick && dist < 3.3) { click = true; this.nextClick = t + irnd(8, 12); } }
+                if (this.mode === "turn") { fwd = 1; if (t >= this.nextClick && inReach) { click = true; this.nextClick = t + irnd(8, 12); } }
                 else { fwd = dist < 9 ? -1 : 0; side = this.strafeStep(t, "wide") * 0.7; sprint = true; }
                 break;
             }
             case "strafe": {     // holds range and swings on a steady rhythm with human aim lag: strafe so it misses
-                fwd = dist > 2.9 ? 1 : dist < 2.3 ? -0.6 : 0; sprint = false;
-                if (t >= this.nextClick && dist < 3.4) { click = true; this.nextClick = t + (this.fast ? irnd(7, 9) : irnd(9, 12)); }
+                fwd = dist > near ? 1 : dist < near - 0.7 ? -0.6 : 0; sprint = false;
+                if (t >= this.nextClick && inReach) { click = true; this.nextClick = t + (this.fast ? irnd(7, 9) : irnd(9, 12)); }
                 break;
             }
             case "aim": {         // comes at you jumping a lot (track it up and down), swings now and then
-                fwd = dist > 2.8 ? 1 : dist < 2.0 ? -0.5 : 0.3; side = this.strafeStep(t, "short") * 0.6;
+                fwd = dist > near ? 1 : dist < near - 0.9 ? -0.5 : 0.3; side = this.strafeStep(t, "short") * 0.6;
                 if (sim.isOnGround && Math.random() < 0.12) jump = true;
-                if (t >= this.nextClick && dist < 3.2) { click = true; this.nextClick = t + irnd(18, 26); }
+                if (t >= this.nextClick && inReach) { click = true; this.nextClick = t + irnd(18, 26); }
                 break;
             }
             default: {            // fighters
@@ -181,13 +187,13 @@ export class Bot {
                 }
                 // small sidesteps only (a heavy strafer a bit more): it stays on you instead of running around
                 side = this.diff.noStrafe ? 0 : this.strafeStep(t, ty.strafe === "wide" ? "short" : ty.strafe) * (ty.strafe === "wide" ? 0.8 : 0.45);
-                fwd = dist > 2.4 ? 1 : 0.35;   // always pressing; in range it keeps leaning in instead of stopping
+                fwd = dist > near - 0.3 ? 1 : dist < 1.8 ? -0.4 : 0.2;   // always pressing; in range it keeps leaning in instead of stopping
                 // spacing (docs 05 §4): sprint in, W-tap right after landing a hit, S-tap when too close
                 if (ty.wtap && t - this.lastDealt <= 1) { fwd = 0; sprint = false; }
                 if (ty.stap && dist < 1.7) fwd = -0.6;
                 // hit select: decide at the start of an exchange whether to let you hit first
                 if (dist > 4.5) { this.hsWait = Math.random() < ty.hs; this.hsInRange = 0; }
-                if (this.hsWait && dist < 3.2 && ++this.hsInRange > 12) this.hsWait = false;   // waits 0.6 s at most, then attacks
+                if (this.hsWait && inReach && ++this.hsInRange > 12) this.hsWait = false;   // waits 0.6 s at most, then attacks
                 // ITS COMBO: it just hit you and you're in the air. A good player runs straight under you and swings the tick
                 // your 10-tick hurt time ends (earlier clicks do nothing on Bedrock), not at a random click rate.
                 let youAir = false;
@@ -195,11 +201,11 @@ export class Bot {
                 if (this.lastDealt > 0 && t - this.lastDealt < 16 && youAir) {
                     side = 0; fwd = dist > 1.6 ? 1 : 0;
                     const due = this.lastDealt + 10 + Math.max(0, this.diff.react - 2);
-                    if (t >= due && t >= this.nextClick && dist < 3.6) { click = true; this.nextClick = t + 2; }
+                    if (t >= due && t >= this.nextClick && inReach) { click = true; this.nextClick = t + 2; }
                     break;
                 }
                 const reacting = this.hsHurtAt > 0 && t - this.hsHurtAt < this.diff.react;
-                if (!this.hsWait && !reacting && t >= this.nextClick && dist < 3.6) {
+                if (!this.hsWait && !reacting && t >= this.nextClick && inReach) {
                     click = true;
                     const cps = rnd(ty.cps[0], ty.cps[1]) + this.diff.cpsAdd;
                     this.nextClick = t + Math.max(1, Math.round(rnd(0.7, 1.3) * 20 / Math.max(3, cps)));   // uneven human rhythm

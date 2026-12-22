@@ -348,6 +348,42 @@ function comboTest(p, done) {
     }, 20);
 }
 
+// ---------- the one that counts: a bot hits YOU ----------
+// Bot-on-bot numbers were not what a real client felt (2.03 vs ~0.9 blocks, 2026-12-21), so kbtest ends with a real hit.
+function youTest(p, done) {
+    p.addTag("pvplab"); heal(p);
+    tp(p, [0, Y + 1, 40], [0, Y + 1, 37]);
+    p.sendMessage("§e[PvP Lab] Last part: a bot hits YOU 3 times. Hands off the keys.");
+    const A = spawnSimulatedPlayer({ dimension: p.dimension, x: 0.5, y: Y + 1, z: 37.9 }, "TestA", GameMode.Survival);
+    A.addTag("pvplab"); A.addTag("pvplab_bot");
+    const res = [];
+    const finish = () => {
+        try { A.disconnect(); } catch { }
+        if (!p.isValid) return;
+        p.removeTag("pvplab");
+        p.sendMessage(`§fa bot hits you: §epushed ${res.join(" / ")} blocks`);
+        done();
+    };
+    const one = () => {
+        if (!p.isValid || res.length >= 3) return finish();
+        tp(p, [0, Y + 1, 40], [0, Y + 1, 37]);
+        system.runTimeout(() => {
+            if (!p.isValid) return finish();
+            const z0 = p.location.z, y0 = p.location.y; let peak = y0, k = 0;
+            try { A.lookAtEntity(p); A.attackEntity(p); } catch { }
+            const h = system.runInterval(() => {
+                if (!p.isValid) { system.clearRun(h); return finish(); }
+                peak = Math.max(peak, p.location.y);
+                if (++k < 30) return;
+                system.clearRun(h);
+                res.push(`${(p.location.z - z0).toFixed(2)} (+${(peak - y0).toFixed(2)})`);
+                one();
+            }, 1);
+        }, 30);
+    };
+    system.runTimeout(one, 30);
+}
+
 // ---------- test T1: measure what one hit does (docs/pvp/10) ----------
 // Two simulated players: A hits B. Three runs: B does nothing / B jumps on the hit tick / B sprint-jumps at A on the hit tick.
 function kbTest(p) {
@@ -357,7 +393,7 @@ function kbTest(p) {
     tp(p, [6, Y + 1, 40], [0, Y + 1, 40]);
     let i = 0;
     const next = () => {
-        if (i >= runs.length) { comboTest(p, () => p.sendMessage("§b[PvP Lab] Test done. Copy these numbers into docs/pvp/results (T1/T5).")); return; }
+        if (i >= runs.length) { comboTest(p, () => youTest(p, () => p.sendMessage("§b[PvP Lab] Test done. Copy these numbers into docs/pvp/results (T1/T5)."))); return; }
         const [label, jump, sprint] = runs[i++];
         const A = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: 37.5 }, "TestA", GameMode.Survival);
         const B = spawnSimulatedPlayer({ dimension: dim, x: 0.5, y: Y + 1, z: sprint ? 42.0 : 40.0 }, "TestB", GameMode.Survival);
