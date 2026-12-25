@@ -1854,7 +1854,11 @@ static MatchFrame matchFrame(WorldFxLook const& look) {
     bool const v7 = ok && b->version >= 7 && b->size >= kMatchV7Size;
     bool const v8 = ok && b->version >= 8 && b->size >= sizeof(BfMatchFxV1);
     gSkinSrc = v6 ? b : nullptr;
-    if (use) use((look.living && ok && gWorldSky.load() != 0 ? 1 : 0) | (look.beds && ok && gWorldSky.load() != 0 ? 2 : 0)); // 2: we draw the beds (only with a World FX sky: the match-only pass draws none)
+    // 2: we draw the beds. With a World FX sky always; with any other sky (Living Skies, vanilla) the match-only pass
+    //    draws the "Your Figura" bed (Fernando 2026-12-25: the stick figure bed was gone on Hive once the sky was not
+    //    Cloud Sea). The Novak bed is lit by the World FX look, so it stays with those skies.
+    bool const bedsAnySky = look.bedStyle == 1 && !rf::lab::clean() && gWsTexUp.load() && gWsHeap;
+    if (use) use((look.living && ok && gWorldSky.load() != 0 ? 1 : 0) | (look.beds && ok && (gWorldSky.load() != 0 || bedsAnySky) ? 2 : 0));
     if (gMatchPreview) gMatchPreview(look.phase); // the game's time of day follows the preview too
     if (ok) {
         f.phase = look.living ? std::clamp(b->phase, 0.0f, 2.0f) : 0.0f;
@@ -2510,8 +2514,9 @@ WorldFxLook           gLook;
 bool matchFxLive() {
     if (rf::lab::clean()) return false;   // PvP Lab clean view: no kill / impact animations, fireworks or shards
     WorldFxLook const look = gLook;
-    if (!look.kills) return false;
     MatchFrame const m = matchFrame(look);
+    if (look.beds && look.bedStyle == 1 && m.cb.m0[0] > 0.5f) return true;   // "Your Figura" beds stand on this map (or the test bed): drawn on any sky
+    if (!look.kills) return false;
     return m.cb.m1[2] > 0.5f || (m.cb.m0[1] > 0.5f && m.cb.m0[3] > 0.0f);
 }
 std::filesystem::path gWfxConfig;
@@ -3056,7 +3061,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     if (atmosNeed && !capeDepth) (void)derived(dev.Get(), g, 20);
     if (!ap) atmosNeed = false;
     // [Match FX on any sky] no World FX sky, but a kill / impact frame / fireworks / shards are playing: the pass draws them alone
-    bool const matchOnly = blurOnly && look.kills && gWsTexUp.load() && gWsHeap && matchFxLive();
+    bool const matchOnly = blurOnly && gWsTexUp.load() && gWsHeap && matchFxLive();
     bool const blendNeed = blendA > 0.0f;
     if (blendNeed) rf::postfx::noteWorldBlur();                                // the Present-time blur stays off
     if (blurOnly && !blurNeed && !blendNeed && !atmosNeed && !matchOnly && gFadeStage.load() == 0) {   // nothing to draw: the frame counts as done (and the pass's anchors learn from it)
