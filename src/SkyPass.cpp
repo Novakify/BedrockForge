@@ -3100,6 +3100,22 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     ID3D12Resource* db = gWfxBufs.depth.Get();
     auto const rtState = D3D12_RESOURCE_STATES(rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET));
     auto const dsState = D3D12_RESOURCE_STATES(rf::glassarmor::stateOf(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE));
+    // (2026-12-25: the game closed while joining The Hive - device removed at Present, 0x887A0001, after a command list
+    //  failed to Close. In 6 of the 7 such reports in logs/rf_gpu_crash.txt the last thing on the trail is this copy with
+    //  the colour target's tracked state 0 (COMMON) instead of RENDER_TARGET: the game had let go of that target - a
+    //  server join / pack reload remakes them - and what is at the pointer now is not the bound render target. The
+    //  barriers below would be recorded against it (COPY_SOURCE -> RENDER_TARGET on something that may not be a render
+    //  target at all is an invalid call: the list cannot Close and the device goes). Never record anything in that
+    //  case: the pass sits this frame out.)
+    if (rtState != D3D12_RESOURCE_STATE_RENDER_TARGET || (dsState != D3D12_RESOURCE_STATE_DEPTH_WRITE && dsState != D3D12_RESOURCE_STATE_DEPTH_READ)) {
+        static std::atomic<long> skipped{0};
+        long const n = ++skipped;
+        if (n <= 5 || n % 500 == 0)
+            ll_shim::warn("[RF] World FX pass skipped: the world's targets are not in their drawing state (colour " + std::to_string(unsigned(rtState)) + ", depth " +
+                          std::to_string(unsigned(dsState)) + "), " + std::to_string(n) + " so far");
+        wfxStatus("skipped a frame: the game is remaking its targets");
+        return false;
+    }
     wfxperf::pollBench();
     uint64_t const tsFrame = uint64_t(gWfxFrames.load());
     bool const timed = wfxperf::begin(dev.Get(), list, tsFrame);
