@@ -33,11 +33,11 @@ def convert(pack: Path, backup: Path) -> list:
         desc = ent["minecraft:client_entity"]["description"]
         if desc.get("identifier") != "minecraft:player":
             continue
-        # with subpacks the root copy is only a fallback the selected subpack overrides: it is not carried over
-        if root is not pack or not subs:
-            desc["identifier"] = ENTITY_ID
-            (root / "entity" / ENTITY_FILE).write_text(json.dumps(ent, indent=1), encoding="utf-8")
-            done.append(str((root / "entity" / ENTITY_FILE).relative_to(pack)))
+        # the root copy is carried over too: it is what draws when the subpack choice is not applied (seen on The Hive,
+        # 2026-12-25: without it bf:figura_player did not exist there and the avatar's player drew nothing at all)
+        desc["identifier"] = ENTITY_ID
+        (root / "entity" / ENTITY_FILE).write_text(json.dumps(ent, indent=1), encoding="utf-8")
+        done.append(str((root / "entity" / ENTITY_FILE).relative_to(pack)))
         dst = backup / src.relative_to(pack)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(src), str(dst))
@@ -70,6 +70,16 @@ def convert(pack: Path, backup: Path) -> list:
             json.loads(u)
             f.write_text(u, encoding="utf-8")
             done.append(str(f.relative_to(pack)))
+    # a pack migrated before the root copy was kept: the first subpack in the manifest (the default avatar) fills it
+    if subs and not (pack / "entity" / ENTITY_FILE).is_file():
+        order = [sp.get("folder_name") for sp in json.loads((pack / "manifest.json").read_text(encoding="utf-8")).get("subpacks", [])]
+        for name in order:
+            src = pack / "subpacks" / str(name) / "entity" / ENTITY_FILE
+            if src.is_file():
+                (pack / "entity").mkdir(exist_ok=True)
+                shutil.copy2(str(src), str(pack / "entity" / ENTITY_FILE))
+                done.append("entity/" + ENTITY_FILE + " (from subpack " + str(name) + ")")
+                break
     mf = pack / "manifest.json"
     m = json.loads(mf.read_text(encoding="utf-8"))
     if m["header"].get("version", [0, 0, 0]) < VERSION:
