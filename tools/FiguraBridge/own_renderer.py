@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Move an avatar pack from "replaces minecraft:player" to "its own client entity" (pack 0.3, idempotent).
+
+A FiguraBridge pack used to ship entity/player.entity.json with the identifier minecraft:player: ONE definition for
+every player in the world. In The Hive's hub (~48 players) that halved the frame rate (150-160 FPS -> 70-76, hitches
+of 0.2-1.3 s each time a player came into view): every player carried the avatar's ~160 render controllers and ~90
+geometries. From 0.3 the avatar is the client entity bf:figura_player, minecraft:player is not touched, and the
+runtime (FiguraBridge_win.cpp, applyRenderer) switches the renderer id of the avatar's own player only.
+
+compile.py writes the 0.3 layout itself; this brings an installed pack (with or without subpacks) over.
+
+usage: own_renderer.py PACK_DIR [BACKUP_DIR]
+  the old player.entity.json files are MOVED to BACKUP_DIR (default: PACK_DIR/../_fb_backup/own-renderer), never deleted
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+ENTITY_ID = "bf:figura_player"
+ENTITY_FILE = "figura_player.entity.json"
+VERSION = [0, 3, 0]
+
+
+def convert(pack: Path, backup: Path) -> list:
+    done = []
+    subs = [d for d in (pack / "subpacks").iterdir() if d.is_dir()] if (pack / "subpacks").is_dir() else []
+    for root in [pack] + subs:
+        src = root / "entity" / "player.entity.json"
+        if not src.is_file():
+            continue
+        ent = json.loads(src.read_text(encoding="utf-8"))
+        desc = ent["minecraft:client_entity"]["description"]
+        if desc.get("identifier") != "minecraft:player":
+            continue
+        # with subpacks the root copy is only a fallback the selected subpack overrides: it is not carried over
+        if root is not pack or not subs:
+            desc["identifier"] = ENTITY_ID
+            (root / "entity" / ENTITY_FILE).write_text(json.dumps(ent, indent=1), encoding="utf-8")
+            done.append(str((root / "entity" / ENTITY_FILE).relative_to(pack)))
+        dst = backup / src.relative_to(pack)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dst))
+    mf = pack / "manifest.json"
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    if m["header"].get("version", [0, 0, 0]) < VERSION:
+        m["header"]["version"] = VERSION
+        for mod in m.get("modules", []):
+            mod["version"] = VERSION
+        mf.write_text(json.dumps(m, indent=1), encoding="utf-8")
+    return done
+
+
+if __name__ == "__main__":
+    pack = Path(sys.argv[1])
+    backup = Path(sys.argv[2]) if len(sys.argv) > 2 else pack.parent / "_fb_backup" / "own-renderer"
+    out = convert(pack, backup)
+    left = [str(p.relative_to(pack)) for p in pack.rglob("player.entity.json")]
+    print("wrote", out or "nothing (already 0.3)", "| minecraft:player overrides left:", left or "none", "| old files in", backup)

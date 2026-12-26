@@ -36,6 +36,8 @@ from avatar_pack import SKELETON  # noqa: E402
 GEO_FORMAT = "1.21.0"
 FACE_NAMES = {"n": "north", "s": "south", "w": "west", "e": "east", "u": "up", "d": "down"}
 TEX_TYPES = ("d", "e", "n", "s")
+ENTITY_ID = "bf:figura_player"            # the avatar's own client entity (pack 0.3+)
+ENTITY_FILE = "figura_player.entity.json"
 PACK_NS = uuid.UUID("6f1b0e1e-4c1a-4f0b-9d1e-f16a00b1d6e0")  # same namespace as avatar_pack.py
 
 VARS_DOC = {
@@ -1122,6 +1124,10 @@ def build(avatar_dir: Path, out: Path, vanilla_rp: Path, owner_uuid: str, armor:
 
     ent = json.loads((vanilla_rp / "entity/player.entity.json").read_text(encoding="utf-8"))
     desc = ent["minecraft:client_entity"]["description"]
+    # the avatar is its OWN client entity: minecraft:player is not replaced (one definition serves every player in the
+    # world - a full Hive hub ran at half the frame rate with the avatar's controllers on all of them). The runtime
+    # switches the renderer id of the avatar's player only (FiguraBridge_win.cpp applyRenderer; own_renderer.py)
+    desc["identifier"] = ENTITY_ID
     for k, gid in enumerate(geo_ids):
         desc["geometry"][f"figura{k or ''}"] = gid
     for k, (gid, _) in enumerate(ent_geos):
@@ -1194,7 +1200,7 @@ def build(avatar_dir: Path, out: Path, vanilla_rp: Path, owner_uuid: str, armor:
             cond += f" && (v.fbuse{rc_file[k]} ?? 0)"
         gated.append({k: cond})
     desc["render_controllers"] = gated
-    (rp / "entity/player.entity.json").write_text(json.dumps(ent, indent=1))
+    (rp / "entity" / ENTITY_FILE).write_text(json.dumps(ent, indent=1))
     write_armor_overrides(vanilla_rp, rp)
     if armor == "stick":   # the stick figure's own fitted armor (stick_armor.py), drawn by this entity's controllers
         import importlib.util
@@ -1203,15 +1209,15 @@ def build(avatar_dir: Path, out: Path, vanilla_rp: Path, owner_uuid: str, armor:
         spec.loader.exec_module(sa)
         geo_file = rp / f"models/entity/figura_{slug}.geo.json"
         rcf = rp / "render_controllers/figura_player.render_controllers.json"
-        sa.build(geo_file, rp / "entity/player.entity.json", rcf if rcf.is_file() else None, rp)
+        sa.build(geo_file, rp / "entity" / ENTITY_FILE, rcf if rcf.is_file() else None, rp)
 
     manifest = {"format_version": 2,
                 "header": {"name": f"FiguraBridge: {meta_name}",
                            "description": "Figura avatar as the player model (FiguraBridge, private use)",
-                           "uuid": str(uuid.uuid5(PACK_NS, slug + ":header")), "version": [0, 2, 0],
+                           "uuid": str(uuid.uuid5(PACK_NS, slug + ":header")), "version": [0, 3, 0],
                            "min_engine_version": [1, 21, 0]},
                 "modules": [{"type": "resources", "uuid": str(uuid.uuid5(PACK_NS, slug + ":module")),
-                             "version": [0, 2, 0]}]}
+                             "version": [0, 3, 0]}]}
     (rp / "manifest.json").write_text(json.dumps(manifest, indent=1))
     lic = avatar_dir / "LICENSE"
     if lic.is_file():
