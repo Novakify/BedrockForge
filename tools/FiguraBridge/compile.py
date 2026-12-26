@@ -1164,7 +1164,13 @@ def build(avatar_dir: Path, out: Path, vanilla_rp: Path, owner_uuid: str, armor:
         f = vanilla_rp / af
         if f.is_file():
             read_vars |= set(_r2.findall(r"variable\.([a-z0-9_]+)", f.read_text(encoding="utf-8", errors="replace"), _r2.I))
+    # (pack 0.3: bf:figura_player draws our player in third person ONLY, and the game's own player renderer - the one
+    #  that keeps variable.is_first_person / map_face_icon up to date - no longer runs for it. The variable map is the
+    #  actor's: whatever the first-person arm pass wrote last stays. Fernando 2026-12-25: "joined server and my avatar is
+    #  invisible" - empty hand in first person (the arm pass runs, writes 1), then third person: every avatar controller
+    #  is gated on !variable.is_first_person. Both are constants here.)
     GAME_ONLY = {"melee_spear_equipped": None,
+                 "is_first_person": "0.0", "map_face_icon": "0.0",
                  "first_person_item_rotation_factor": "math.sin((1 - variable.attack_time) * 180.0)"}
     read_vars |= set(GAME_ONLY)
     pre = desc["scripts"].setdefault("pre_animation", [])

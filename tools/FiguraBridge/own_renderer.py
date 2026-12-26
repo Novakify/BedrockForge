@@ -54,6 +54,22 @@ def convert(pack: Path, backup: Path) -> list:
             json.loads(u)
             f.write_text(u, encoding="utf-8")
             done.append(str(f.relative_to(pack)))
+    # the avatar's entity is drawn in third person only, and nothing keeps variable.is_first_person / map_face_icon
+    # current on it any more (the game's player renderer did): a stale 1 from the first-person arm pass hid the whole
+    # avatar. Constants (idempotent).
+    for f in sorted(pack.rglob("entity/" + ENTITY_FILE)):
+        t = f.read_text(encoding="utf-8")
+        u = t
+        for v in ("is_first_person", "map_face_icon"):
+            u = u.replace(f"variable.{v} = variable.{v} ?? 0;", f"variable.{v} = 0.0;")
+        if u != t:
+            dst = backup / f.relative_to(pack)
+            if not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(f), str(dst))
+            json.loads(u)
+            f.write_text(u, encoding="utf-8")
+            done.append(str(f.relative_to(pack)))
     mf = pack / "manifest.json"
     m = json.loads(mf.read_text(encoding="utf-8"))
     if m["header"].get("version", [0, 0, 0]) < VERSION:
