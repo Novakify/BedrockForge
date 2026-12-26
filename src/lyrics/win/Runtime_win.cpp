@@ -2220,7 +2220,8 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                                "Mirror", "Rain", "Snow", "Fire", "Shuffle"}, 14)
         .slider("every", "Shuffle every (minutes)", 4.f, 1.f, 15.f, 1.f)
         .toggleSetting("pool_lyricsforge", "Shuffle includes every LyricsForge sky", true)
-        .toggleSetting("pool_worldfx", "Shuffle includes Cloud Sea + Novak Glass", true)
+        .toggleSetting("pool_worldfx", "Shuffle includes Cloud Sea", true)
+        .toggleSetting("pool_novak", "Shuffle includes Novak Glass", false)
         .choice("quality", "Living Sky quality", {"Fast", "Balanced", "Sharp"}, 0)
         .toggleSetting("moments", "Big match moments", true)
         .toggleSetting("moment_sky", "The biggest moment changes the sky", true)
@@ -2266,9 +2267,13 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                         if (std::string_view id = p.id; id != "custom" && std::find(kSkyIds.begin(), kSkyIds.end(), id) == kSkyIds.end()) v.push_back(std::string(id));
                     return v;
                 }();
-                bool const    worldFx = me->flag("pool_worldfx", true);
+                // (Fernando 2026-12-25: "make cloud sea show up as a living sky when i have random living skies enabled?
+                //  i dont want novak glass just cloud sea" - the two used to be one switch)
+                int           wf[2]; int wfN = 0;   // Renderer Foundation's skies in the pool: 1 Cloud Sea, 2 Novak Glass
+                if (me->flag("pool_worldfx", true)) wf[wfN++] = 1;
+                if (me->flag("pool_novak", false)) wf[wfN++] = 2;
                 int const     lfN  = me->flag("pool_lyricsforge", true) ? int(lfIds.size()) : 0;
-                int const     pool = n + lfN + (worldFx ? 2 : 0);
+                int const     pool = n + lfN + wfN;
                 static int     cur = -1;
                 static int64_t next = 0;
                 if (cur < 0 || now >= next || bigNow || cur >= pool) {
@@ -2278,7 +2283,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                     cur = pick;
                     next = now + int64_t(std::max(1.f, me->num("every", 4.f)) * 60000.f);
                 }
-                if (cur >= n + lfN) worldPick = cur - n - lfN + 1;   // 1 Cloud Sea, 2 Novak Glass
+                if (cur >= n + lfN) worldPick = wf[cur - n - lfN];
                 else if (cur >= n) lfPick = lfIds[size_t(cur - n)];
                 idx = cur < n ? cur : 0;
             } else if (bigNow) {   // one fixed sky: the biggest moment shows another one for a minute, then yours comes back
