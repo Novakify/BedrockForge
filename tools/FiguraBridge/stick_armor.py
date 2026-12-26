@@ -1410,7 +1410,7 @@ def build_tiers(stick_geo: Path, player_entity, figura_rc, out: Path):
             if has[s, "glass"]:
                 rc.append({f"controller.render.player.fb_armor_{s}": on})
         (out / "entity").mkdir(parents=True, exist_ok=True)
-        (out / "entity/player.entity.json").write_text(json.dumps(ent, indent=1))
+        (out / "entity" / Path(player_entity).name).write_text(json.dumps(ent, indent=1))
     if figura_rc is not None:   # hide the outline disc p6 while a helmet is worn
         R = json.loads(Path(figura_rc).read_text())
         tag = "!((v.fbstickarmor ?? 0) && (v.fbah ?? 0) > 0)"
@@ -1587,7 +1587,7 @@ def build(stick_geo: Path, player_entity, figura_rc, out: Path, fx_alpha=0):
             if has[s, "glass"]:
                 rc.append({f"controller.render.player.fb_armor_{s}": on})
         (out / "entity").mkdir(parents=True, exist_ok=True)
-        (out / "entity/player.entity.json").write_text(json.dumps(ent, indent=1))
+        (out / "entity" / Path(player_entity).name).write_text(json.dumps(ent, indent=1))
 
     if figura_rc is not None:   # hide the outline disc p6 while a helmet is worn, composed with its own visibility
         R = json.loads(Path(figura_rc).read_text())

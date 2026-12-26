@@ -73,7 +73,16 @@ entity controller can't see the item's enchantment); turtle helmet: RF has no tu
 
 ## Servers (many players)
 
-One `player.entity.json` draws every player in the world, but only the avatar's own player gets the runtime's
+From pack 0.3 the avatar is its own client entity, `bf:figura_player` (`entity/figura_player.entity.json`), and
+`minecraft:player` is not replaced: the runtime switches the renderer id of the avatar's own player
+(`Actor::setActorRendererId`, FiguraBridge_win.cpp `applyRenderer`), so other players are drawn by the game's own
+definition and cost nothing. Third person only: with our renderer id the first-person view draws no arm and no held
+item (the game draws those through `minecraft:player`), so in first person the player keeps the game's renderer. `own_renderer.py PACK` brings an installed 0.2 pack over. Why: one `player.entity.json`
+drew every player in the world; in The Hive's hub (~48 players, 2026-12-25) that was 70-76 FPS with hitches of
+0.2-1.3 s against 150-160 FPS without the pack - each player carried the avatar's ~160 render controllers and ~90
+geometries, however cheaply each one was gated.
+
+(0.2 packs) One `player.entity.json` draws every player in the world, but only the avatar's own player gets the runtime's
 variables. Everything avatar-specific is gated on `(v.fbvan ?? 2) < 2` (true only there): the drive / item animations
 and, as the first term, every avatar render controller condition, so other players cost one variable lookup each.
 The runtime logs `[figurabridge] perf 10s: ...` to `config/figurabridge.log` (FiguraBridge's own time per frame vs

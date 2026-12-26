@@ -30,6 +30,7 @@
 
 #include "mc/client/game/ClientInstance.h"
 #include "mc/client/game/IClientInstance.h"
+#include "mc/client/options/IOptionRegistry.h"
 #include "mc/client/renderer/game/LevelRenderer.h"
 #include "mc/client/renderer/game/LevelRendererPlayer.h"
 #include "mc/client/player/LocalPlayer.h"
@@ -241,6 +242,7 @@ struct State {
     int64_t                       lastSubpackCheckMs = 0;
     int64_t                       lastRendererCheckMs = 0;
     void*                         rendererPlayer = nullptr;   // the player the renderer id was last checked on
+    bool                          rendererPack = false;       // the avatar pack in the stack is 0.3+ (its own client entity)
     long long                     reloadStamp = 0;
     bool                          wheelHeld = false, bWasDown = false, wheelExecDone = false;
     std::set<int>                 digitsDown;
@@ -548,6 +550,7 @@ void samplePlayer(State& s, LocalPlayer& lp, bool tick) {
 // From pack 0.3 the avatar is its own client entity, bf:figura_player, and minecraft:player is left alone. The
 // avatar's player - ours, nobody else - is switched to that renderer here; the game re-initialises the animation
 // component for the new id by itself (Actor::mActorRendererIdThatAnimationComponentWasInitializedWith).
+// Verified in game 2026-12-25 (test world, third person): "renderer -> bf:figura_player" and the stick figure draws.
 char const* const kOwnRenderer     = "bf:figura_player";
 char const* const kVanillaRenderer = "minecraft:player";
 bool ownRendererPack() {   // the pack in the stack is 0.3 or newer (an older one still overrides minecraft:player)
@@ -802,13 +805,19 @@ void hudFrame(bedrock_forge::client::Frame& f) {
     }
     if (!f.player) return;
     LocalPlayer& lp = *f.player;
-    {   // the avatar's player draws through the avatar's own client entity (pack 0.3+); checked on a new player and once a second
+    {   // the avatar's player draws through the avatar's own client entity (pack 0.3+) - in third person only.
+        // (Seen in game 2026-12-25: with our renderer id the first-person view drew no arm and no held item - the game
+        //  draws those through minecraft:player. So in first person our player keeps the game's own renderer: its own
+        //  arm and item, exactly as without an avatar; any other view shows the avatar.)
         int64_t const t = nowMs();
-        if (s.rendererPlayer != f.player || t - s.lastRendererCheckMs > 1000) {
+        if (s.rendererPlayer != f.player || t - s.lastRendererCheckMs > 1000) {   // the pack: on a new player and once a second
             s.rendererPlayer      = f.player;
             s.lastRendererCheckMs = t;
-            if (applyRenderer(s, lp, ownRendererPack())) s.lastFullWriteMs = 0;   // a fresh animation component: write every variable again
+            s.rendererPack        = ownRendererPack();
         }
+        bool third = true;
+        try { third = f.client.getOptions().getPlayerViewPerspective() != 0; } catch (...) {}
+        if (applyRenderer(s, lp, s.rendererPack && third)) s.lastFullWriteMs = 0;   // a fresh animation component: write every variable again
     }
     if (s.nameMode < 0) calibrate(s, lp);
     {   // the avatar picked in the pack's settings (subpack) wins over active.json

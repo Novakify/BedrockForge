@@ -69,7 +69,7 @@ def check(name: str, src: Path, out: Path, vanilla: Path) -> tuple[dict, list]:
     geo_file = next((out / "rp/models/entity").glob("*.geo.json"))
     geos = json.loads(geo_file.read_text())["minecraft:geometry"]
     rcs = json.loads((out / "rp/render_controllers/figura_player.render_controllers.json").read_text())["render_controllers"]
-    ent = json.loads((out / "rp/entity/player.entity.json").read_text())["minecraft:client_entity"]["description"]
+    ent = json.loads((out / "rp/entity/figura_player.entity.json").read_text())["minecraft:client_entity"]["description"]
 
     # side files referenced by the NBT exist
     def files(v):
