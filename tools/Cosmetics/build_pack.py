@@ -54,6 +54,18 @@ def tex_name(knife, finish):
     return knife if finish == "factory" else f"{knife}_{finish}"
 
 
+# [No Hands] the game's own first-person arm controller (1.26.51: data/resource_packs/vanilla_1.21.30, read from its
+# render_controllers.brarchive) with one more term per arm part: Bedrock Forge's "No Hands" module writes v.bf_nohands on
+# our player. Unset (module off, or no Bedrock Forge) = the game's arm exactly as it was.
+_ARM = "query.get_equipped_item_name(0, 1) == '' || query.get_equipped_item_name(0, 1) == 'filled_map'"
+_LEFT = ("(query.get_equipped_item_name(0, 1) == 'filled_map' && query.get_equipped_item_name('off_hand') != 'shield') || "
+         "(query.get_equipped_item_name('off_hand') == 'filled_map' && !query.item_is_charged) || "
+         "(!query.item_is_charged && (variable.item_use_normalized > 0 && variable.item_use_normalized < 1.0))")
+_SHOW = "!(v.bf_nohands ?? 0)"
+FIRST_PERSON_RC = {"format_version": "1.8.0", "render_controllers": {"controller.render.player.first_person": {
+    "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Texture.default"],
+    "part_visibility": [{"*": False}, {"rightArm": f"({_ARM}) && {_SHOW}"}, {"rightSleeve": f"({_ARM}) && {_SHOW}"},
+                        {"leftArm": f"({_LEFT}) && {_SHOW}"}, {"leftSleeve": f"({_LEFT}) && {_SHOW}"}]}}}
 RC = {"format_version": "1.8.0", "render_controllers": {"controller.render.bfk_knife": {
     "arrays": {"geometries": {"Array.kgeo": [f"Geometry.{n}" for n, _ in KNIVES]},
                # knife-major: (knife - 1) * 4 + finish (finishes.NAMES; Cosmetics.cpp picks / randomises v.bfkfin)
@@ -185,6 +197,7 @@ def write_shared(pack: Path):
     if stale.exists():
         stale.unlink()
     (pack / "render_controllers" / "bfk.render_controllers.json").write_text(json.dumps(RC, indent=1))
+    (pack / "render_controllers" / "bf_first_person.render_controllers.json").write_text(json.dumps(FIRST_PERSON_RC, indent=1))
     (pack / "particles").mkdir(parents=True, exist_ok=True)
     for fn, js in kn_anims.particle_files().items():
         (pack / "particles" / fn).write_text(json.dumps(js, indent=1))

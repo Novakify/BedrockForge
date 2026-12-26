@@ -46,6 +46,7 @@ Map const kAbout = {
     {"fov_changer", "Scales your field of view beyond what the video settings allow, wider or narrower."},
     {"sensitivity", "Multiplies your mouse sensitivity on top of the game's own setting, for finer or faster aim."},
     {"view_bobbing", "Turns off the camera bobbing up and down while you walk."},
+    {"no_hands", "Hides your arm in first person, so only the weapon, block or item you hold is on screen. Needs the BF Cosmetics pack on."},
     {"hand_movement", "Moves and resizes the item in your hand in first person, for a cleaner view."},
     {"no_hurt_cam", "Stops the camera from tilting when you take damage."},
     {"motion_blur", "A smooth blur when you turn and move, like a real camera. With a World FX sky on, your hand and the HUD stay sharp. Costs a little GPU."},

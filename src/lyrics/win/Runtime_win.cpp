@@ -1038,10 +1038,32 @@ void pollKeys(bedrock_forge::client::Frame& f) {
             std::lock_guard l(gS->mutex);
             togglePanel();
         } else if (i == 1) {
-            std::lock_guard l(gS->mutex);
-            gS->engine.config().enabled = !gS->engine.config().enabled;
-            if (!gS->engine.config().enabled) gS->engine.reset();
-            saveConfig();
+            // O = lyrics in the sky on / off, from whatever state LyricsForge was left in (Fernando 2026-12-25: "make
+            // sure its very easy for me to turn on and off the lyrics in sky"; that day they were gone because the module
+            // was off and Player only was on - O only flipped a flag nothing was reading). On: the module on, Player
+            // only off, lyrics shown. Off: lyrics hidden, the sky and the player stay. A Notifications card says which.
+            auto& reg = bedrock_forge::client::Registry::get();
+            auto* lf  = reg.find("lyricsflow");
+            bool shown = lf && lf->enabled && !lf->flag("player_only", false);
+            if (shown) {
+                std::lock_guard l(gS->mutex);
+                shown = gS->engine.config().enabled && gS->engine.config().showLyrics;
+            }
+            bool const want = !shown;
+            if (want && lf) {
+                if (auto* st = lf->setting("player_only")) st->on = false;
+                if (!lf->enabled) reg.setEnabled(*lf, true);
+                reg.save();
+                setPlayerOnly(false);
+            }
+            {
+                std::lock_guard l(gS->mutex);
+                gS->engine.config().enabled = want;
+                if (want) gS->engine.config().showLyrics = true;
+                else gS->engine.reset();
+                saveConfig();
+            }
+            bedrock_forge::client::notify("Lyrics in the sky", want);
         } else {
             nudgeSongOffset(i == 2 ? +100 : -100);
         }
