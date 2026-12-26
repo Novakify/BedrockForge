@@ -41,6 +41,19 @@ def convert(pack: Path, backup: Path) -> list:
         dst = backup / src.relative_to(pack)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(src), str(dst))
+    # the armor attachables read v.fbnoarmor on their wearer. Other players are plain minecraft:player now and have no
+    # such variable: guard the read (idempotent), or every armored player logs a Molang error each frame
+    for f in sorted(pack.rglob("attachables/fb_armor/*.json")):
+        t = f.read_text(encoding="utf-8")
+        u = t.replace("(c.owning_entity->v.fbnoarmor ?? 0.0)", "\0").replace("c.owning_entity->v.fbnoarmor", "(c.owning_entity->v.fbnoarmor ?? 0.0)").replace("\0", "(c.owning_entity->v.fbnoarmor ?? 0.0)")
+        if u != t:
+            dst = backup / f.relative_to(pack)
+            if not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(f), str(dst))
+            json.loads(u)
+            f.write_text(u, encoding="utf-8")
+            done.append(str(f.relative_to(pack)))
     mf = pack / "manifest.json"
     m = json.loads(mf.read_text(encoding="utf-8"))
     if m["header"].get("version", [0, 0, 0]) < VERSION:
