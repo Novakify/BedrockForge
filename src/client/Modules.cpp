@@ -42,7 +42,10 @@
 #include "mc/options/option_types/OptionID.h"
 #include "mc/client/player/LocalPlayer.h"
 #include "mc/client/renderer/game/LevelRendererPlayer.h"
+#include "mc/deps/core/string/HashedString.h"
 #include "mc/deps/input/MouseAction.h"
+#include "mc/util/MolangScriptArg.h"
+#include "mc/util/MolangVariableMap.h"
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/ActorDamageSource.h"
@@ -807,6 +810,15 @@ void onModuleKey(int vk, bool down) {
 }
 } // namespace
 
+void notify(std::string const& name, bool on) {
+    if (!Registry::get().on("notifications")) return;
+    std::lock_guard lock(gMutex);
+    for (auto it = gNotes.begin(); it != gNotes.end(); ++it)
+        if (it->name == name) { gNotes.erase(it); break; }
+    gNotes.push_back({name, on, nowMs()});
+    while (gNotes.size() > 5) gNotes.pop_front();
+}
+
 // ============================================================================ hooks
 LL_TYPE_INSTANCE_HOOK(BfFovHook, ll::memory::HookPriority::Normal, LevelRendererPlayer, &LevelRendererPlayer::getFov, float,
                       float alpha, bool variable) {
@@ -1445,6 +1457,12 @@ void registerBuiltins() {
         .slider("multiplier", "Multiplier", 1.0f, 0.1f, 4.0f, 0.05f);
     r.plan("snap_look", "Snap Look", Category::Camera, "Hold a key for third-person front view");
     r.add("view_bobbing", "No View Bobbing", Category::Camera, "Turn off the walking camera bob");
+    // [No Hands] (Fernando 2026-12-25: "make my hands appear invisible and only my weapons and blocks etc visible")
+    // The first-person arm is the game's own render controller (controller.render.player.first_person: the arms show
+    // with an empty hand or a map). The BF Cosmetics pack carries that controller with one more term,
+    // !(v.bf_nohands ?? 0); this module writes the variable on our player. Held items are drawn by the item renderer and
+    // are not touched. Without the pack, or with the module off, the game's arm shows as always.
+    r.add("no_hands", "No Hands", Category::Camera, "Hide your arm in first person: only what you hold is drawn (needs the BF Cosmetics pack)", false);
     {   // [Purxiy "hand_movement"] where your held item sits and how big it is
         auto& hm = r.add("hand_movement", "Hand Movement", Category::Camera, "Move and scale the item in your hand", false);
         hm.slider("x", "Left / right", 0.f, -1.f, 1.f, 0.02f).slider("y", "Down / up", 0.f, -1.f, 1.f, 0.02f)
@@ -1820,6 +1838,13 @@ void installRuntime() {
         if (player) gLocalId = player->getOrCreateUniqueID().rawID;
         if (player) { try { std::string const n = player->getRealName(); std::lock_guard l(gNickMutex); if (n != gNickReal) gNickReal = n; } catch (...) {} }
         if (player) postfx::hudFrame(player->getRotation().x, player->getRotation().z);
+        if (player) {   // [No Hands] the switch the BF Cosmetics first-person controller reads (written every frame: the
+                        // game drops a player's variables when its renderer is re-initialised)
+            try {
+                static HashedString const kNoHands("variable.bf_nohands");
+                player->mMolangVariables->setMolangVariable(kNoHands, MolangScriptArg(Registry::get().on("no_hands") ? 1.0f : 0.0f));
+            } catch (...) {}
+        }
         if (player) {   // Jump Circles / Shockwave: leaving the ground upward, landing from a fall
             static bool wasGround = true;
             static float fallV = 0.f;

@@ -22,6 +22,8 @@ enum class Category { Hud, Combat, Camera, Visual, Movement, World, Misc };
 inline constexpr Category kCategories[] = {Category::Hud, Category::Combat, Category::Camera, Category::Visual,
                                            Category::Movement, Category::World, Category::Misc};
 char const* categoryName(Category c);
+/// A Notifications card ("<name> on / off") for a switch that is not a module keybind (needs the Notifications module on).
+void notify(std::string const& name, bool on);
 
 struct Setting {
     enum class Kind { Toggle, Slider } kind = Kind::Toggle;
