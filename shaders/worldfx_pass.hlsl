@@ -1506,7 +1506,7 @@ float3 matchOver(float3 o, float3 rd, float sceneT) {
     return r;
 }
 float3 matchOverRaw(float3 o, float3 rd, float sceneT) {
-    [branch] if (m1.w > 0.5 && m0.x > 0.5 && c10.z < 0.5) {
+    [branch] if (m1.w > 0.5 && m0.x > 0.5 && (c10.z < 0.5 || m2.z > 0.5)) {   // (no World FX sky: only the Figura bed, which carries its own light)
         if (m2.z > 0.5) {
             float3 halo = 0.0;
             float4 bd = figuraBeds(rd, sceneT, halo);

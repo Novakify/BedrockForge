@@ -1854,7 +1854,11 @@ static MatchFrame matchFrame(WorldFxLook const& look) {
     bool const v7 = ok && b->version >= 7 && b->size >= kMatchV7Size;
     bool const v8 = ok && b->version >= 8 && b->size >= sizeof(BfMatchFxV1);
     gSkinSrc = v6 ? b : nullptr;
-    if (use) use((look.living && ok && gWorldSky.load() != 0 ? 1 : 0) | (look.beds && ok && gWorldSky.load() != 0 ? 2 : 0)); // 2: we draw the beds (only with a World FX sky: the match-only pass draws none)
+    // 2: we draw the beds. With a World FX sky always; with any other sky (Living Skies, vanilla) the match-only pass
+    //    draws the "Your Figura" bed (Fernando 2026-12-25: the stick figure bed was gone on Hive once the sky was not
+    //    Cloud Sea). The Novak bed is lit by the World FX look, so it stays with those skies.
+    bool const bedsAnySky = look.bedStyle == 1 && !rf::lab::clean() && gWsTexUp.load() && gWsHeap;
+    if (use) use((look.living && ok && gWorldSky.load() != 0 ? 1 : 0) | (look.beds && ok && (gWorldSky.load() != 0 || bedsAnySky) ? 2 : 0));
     if (gMatchPreview) gMatchPreview(look.phase); // the game's time of day follows the preview too
     if (ok) {
         f.phase = look.living ? std::clamp(b->phase, 0.0f, 2.0f) : 0.0f;
@@ -2510,8 +2514,9 @@ WorldFxLook           gLook;
 bool matchFxLive() {
     if (rf::lab::clean()) return false;   // PvP Lab clean view: no kill / impact animations, fireworks or shards
     WorldFxLook const look = gLook;
-    if (!look.kills) return false;
     MatchFrame const m = matchFrame(look);
+    if (look.beds && look.bedStyle == 1 && m.cb.m0[0] > 0.5f) return true;   // "Your Figura" beds stand on this map (or the test bed): drawn on any sky
+    if (!look.kills) return false;
     return m.cb.m1[2] > 0.5f || (m.cb.m0[1] > 0.5f && m.cb.m0[3] > 0.0f);
 }
 std::filesystem::path gWfxConfig;
@@ -3056,7 +3061,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     if (atmosNeed && !capeDepth) (void)derived(dev.Get(), g, 20);
     if (!ap) atmosNeed = false;
     // [Match FX on any sky] no World FX sky, but a kill / impact frame / fireworks / shards are playing: the pass draws them alone
-    bool const matchOnly = blurOnly && look.kills && gWsTexUp.load() && gWsHeap && matchFxLive();
+    bool const matchOnly = blurOnly && gWsTexUp.load() && gWsHeap && matchFxLive();
     bool const blendNeed = blendA > 0.0f;
     if (blendNeed) rf::postfx::noteWorldBlur();                                // the Present-time blur stays off
     if (blurOnly && !blurNeed && !blendNeed && !atmosNeed && !matchOnly && gFadeStage.load() == 0) {   // nothing to draw: the frame counts as done (and the pass's anchors learn from it)
@@ -3095,6 +3100,22 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     ID3D12Resource* db = gWfxBufs.depth.Get();
     auto const rtState = D3D12_RESOURCE_STATES(rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET));
     auto const dsState = D3D12_RESOURCE_STATES(rf::glassarmor::stateOf(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE));
+    // (2026-12-25: the game closed while joining The Hive - device removed at Present, 0x887A0001, after a command list
+    //  failed to Close. In 6 of the 7 such reports in logs/rf_gpu_crash.txt the last thing on the trail is this copy with
+    //  the colour target's tracked state 0 (COMMON) instead of RENDER_TARGET: the game had let go of that target - a
+    //  server join / pack reload remakes them - and what is at the pointer now is not the bound render target. The
+    //  barriers below would be recorded against it (COPY_SOURCE -> RENDER_TARGET on something that may not be a render
+    //  target at all is an invalid call: the list cannot Close and the device goes). Never record anything in that
+    //  case: the pass sits this frame out.)
+    if (rtState != D3D12_RESOURCE_STATE_RENDER_TARGET || (dsState != D3D12_RESOURCE_STATE_DEPTH_WRITE && dsState != D3D12_RESOURCE_STATE_DEPTH_READ)) {
+        static std::atomic<long> skipped{0};
+        long const n = ++skipped;
+        if (n <= 5 || n % 500 == 0)
+            ll_shim::warn("[RF] World FX pass skipped: the world's targets are not in their drawing state (colour " + std::to_string(unsigned(rtState)) + ", depth " +
+                          std::to_string(unsigned(dsState)) + "), " + std::to_string(n) + " so far");
+        wfxStatus("skipped a frame: the game is remaking its targets");
+        return false;
+    }
     wfxperf::pollBench();
     uint64_t const tsFrame = uint64_t(gWfxFrames.load());
     bool const timed = wfxperf::begin(dev.Get(), list, tsFrame);
