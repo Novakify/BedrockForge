@@ -3060,6 +3060,17 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     // there the moment it's switched on instead of popping in a couple of seconds late
     if (atmosNeed && !capeDepth) (void)derived(dev.Get(), g, 20);
     if (!ap) atmosNeed = false;
+    // F6 "Test bed" / config/Test.txt "bed": taken here, before the match-only decision (it used to be taken inside the
+    // look's own block, which a sky without World FX only enters once a bed is already standing: the test never began)
+    if (gTestBedReq.exchange(0)) {
+        float fx = snap.forward[0], fz = snap.forward[2], fl = std::sqrt(fx * fx + fz * fz);
+        if (fl < 1e-3f) fx = 0, fz = 1, fl = 1;
+        fx /= fl, fz /= fl;
+        gTestBed.p[0] = float(snap.pos[0]) + fx * 3.5f; gTestBed.p[2] = float(snap.pos[2]) + fz * 3.5f;
+        gTestBed.p[1] = float(snap.pos[1]) - 1.62f;
+        gTestBed.yaw = std::atan2(fx, -fz);   // its foot towards you: (-sin yaw, cos yaw) = -forward
+        gTestBed.at = steadyMs();
+    }
     // [Match FX on any sky] no World FX sky, but a kill / impact frame / fireworks / shards are playing: the pass draws them alone
     bool const matchOnly = blurOnly && gWsTexUp.load() && gWsHeap && matchFxLive();
     bool const blendNeed = blendA > 0.0f;
@@ -3144,15 +3155,6 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     gViewYaw.store(std::atan2(snap.forward[2], snap.forward[0]), std::memory_order_relaxed);
     { float const lp[3] = {float(snap.pos[0]), float(snap.pos[1]), float(snap.pos[2])}; rf::deathsfx::setListener(lp, snap.forward); }
     if (!blurOnly || matchDraw) {   // ---- the World FX look itself (everything down to the motion blur); or, with no World FX sky, the match's moments alone
-    if (gTestBedReq.exchange(0)) {
-        float fx = snap.forward[0], fz = snap.forward[2], fl = std::sqrt(fx * fx + fz * fz);
-        if (fl < 1e-3f) fx = 0, fz = 1, fl = 1;
-        fx /= fl, fz /= fl;
-        gTestBed.p[0] = float(snap.pos[0]) + fx * 3.5f; gTestBed.p[2] = float(snap.pos[2]) + fz * 3.5f;
-        gTestBed.p[1] = float(snap.pos[1]) - 1.62f;
-        gTestBed.yaw = std::atan2(fx, -fz);   // its foot towards you: (-sin yaw, cos yaw) = -forward
-        gTestBed.at = steadyMs();
-    }
     if (gTestImpactReq.exchange(0)) {   // the victim stands 3 blocks ahead (put a mob there to see its silhouette)
         for (int a = 0; a < 3; ++a) gTestImpact.p[a] = float(snap.pos[a]) + snap.forward[a] * 3.0f;
         gTestImpact.p[1] = float(snap.pos[1]) - 1.62f;
