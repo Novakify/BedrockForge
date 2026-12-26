@@ -57,6 +57,8 @@ std::mutex               gStatusMutex;
 std::string              gStatusText = "ready";
 void        setStatus(std::string s) { std::lock_guard l(gStatusMutex); gStatusText = std::move(s); }
 std::string status() { std::lock_guard l(gStatusMutex); return gStatusText; }
+std::mutex               gStackMutex;
+std::vector<std::string> gStack;          // the active non-vanilla packs, name_version, bottom to top
 
 // State last applied, so the HUD tick only acts on changes.
 int  gAppliedPack  = -2;
@@ -175,6 +177,15 @@ LL_TYPE_INSTANCE_HOOK(BfPacksChangedHook, ll::memory::HookPriority::Normal, Mine
                       &MinecraftGame::$onActiveResourcePacksChanged, void, ResourcePackManager& mgr) {
     origin(mgr);
     ++gPackChanges;
+    try {   // who is in the stack (FiguraBridge asks: its avatar pack decides how the avatar's player is drawn)
+        std::vector<std::string> names;
+        mgr.iteratePacks([&](PackInstance const& pi) {
+            ResourcePack const& rp = *pi.mPack;
+            if (!rp.mImpl->mIsBaseGamePack) names.push_back(rp.mImpl->mNameWithVersionForTelemetry.get());
+        });
+        std::lock_guard l(gStackMutex);
+        gStack = std::move(names);
+    } catch (...) {}
     auto* m = mod();
     if (!m || !m->flag("pack_shaders", true)) return;
     try {
@@ -191,6 +202,13 @@ LL_TYPE_INSTANCE_HOOK(BfPacksChangedHook, ll::memory::HookPriority::Normal, Mine
 LL_TYPE_INSTANCE_HOOK(BfCleanReloadHook, ll::memory::HookPriority::Normal, MinecraftGame, &MinecraftGame::cleanReloadMaterials, void) {
     ++gReloadHook;
     origin();
+}
+
+std::string packInStack(std::string_view prefix) {
+    std::lock_guard l(gStackMutex);
+    for (auto const& n : gStack)
+        if (n.rfind(prefix, 0) == 0) return n;
+    return {};
 }
 
 void install(fs::path const& modDir) {

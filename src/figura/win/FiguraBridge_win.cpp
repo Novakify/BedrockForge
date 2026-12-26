@@ -26,6 +26,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include "ll/api/service/Bedrock.h"
+
+#include "mc/client/game/ClientInstance.h"
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/renderer/game/LevelRenderer.h"
 #include "mc/client/renderer/game/LevelRendererPlayer.h"
@@ -43,6 +46,7 @@
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/item/ItemStack.h"
 
+#include "client/ForgeRender.h"
 #include "client/MatchFx.h"
 #include "client/Module.h"
 #include "figura/core/Avatar.h"
@@ -235,6 +239,8 @@ struct State {
     int64_t                       lastScanMs = 0;
     int64_t                       lastReloadCheckMs = 0;
     int64_t                       lastSubpackCheckMs = 0;
+    int64_t                       lastRendererCheckMs = 0;
+    void*                         rendererPlayer = nullptr;   // the player the renderer id was last checked on
     long long                     reloadStamp = 0;
     bool                          wheelHeld = false, bWasDown = false, wheelExecDone = false;
     std::set<int>                 digitsDown;
@@ -533,6 +539,39 @@ void samplePlayer(State& s, LocalPlayer& lp, bool tick) {
     s.avatar->cameraSet   = s.avatar->tune("useCamera", 1) > 0;
 }
 
+// ---------------------------------------------------------------- the avatar's own renderer
+// (Fernando 2026-12-25: "when im the stick figure avatar my game lags like crazy and stutters/freezes". Measured in The
+//  Hive's hub, ~48 players: 150-160 FPS and no hitch without the avatar pack; 70-76 FPS with hitches of 0.2-1.3 s with
+//  it; 98-113 FPS with the stick's armor geometries taken out. The pack used to replace minecraft:player - one
+//  definition for EVERY player in the world - so each of them carried the avatar's ~160 render controllers and ~90
+//  geometries: evaluated every frame, built again each time a player came into view.)
+// From pack 0.3 the avatar is its own client entity, bf:figura_player, and minecraft:player is left alone. The
+// avatar's player - ours, nobody else - is switched to that renderer here; the game re-initialises the animation
+// component for the new id by itself (Actor::mActorRendererIdThatAnimationComponentWasInitializedWith).
+char const* const kOwnRenderer     = "bf:figura_player";
+char const* const kVanillaRenderer = "minecraft:player";
+bool ownRendererPack() {   // the pack in the stack is 0.3 or newer (an older one still overrides minecraft:player)
+    std::string const n = bedrock_forge::client::forgerender::packInStack("FiguraBridge");
+    auto const u = n.rfind('_');
+    if (n.empty() || u == std::string::npos) return false;
+    int maj = 0, min = 0;
+    if (std::sscanf(n.c_str() + u + 1, "%d.%d", &maj, &min) != 2) return false;
+    return maj > 0 || min >= 3;
+}
+bool onOwnRenderer(Actor& a) { return a.getActorRendererId().getHash() == HashedString(kOwnRenderer).getHash(); }
+// returns true when the id was changed
+bool applyRenderer(State& s, Actor& a, bool own) {
+    bool const is = onOwnRenderer(a);
+    if (own == is) return false;
+    try {
+        a.setActorRendererId(HashedString(own ? kOwnRenderer : kVanillaRenderer));
+    } catch (...) {}
+    bool const now = onOwnRenderer(a);
+    static int notes = 0;
+    if (now == own || notes++ < 3) s.host->write(std::string("[figurabridge] renderer -> ") + (own ? kOwnRenderer : kVanillaRenderer) + (now == own ? "" : " (the game kept its own id)"));
+    return now == own;
+}
+
 // ---------------------------------------------------------------- avatar loading
 // Avatar switch in the game's own pack settings (Fernando 2026-11-26: "make a setting in global resource packs settings
 // to switch from stick figure and cat maid"): the FiguraBridge pack has one subpack per avatar (gear button on the
@@ -763,6 +802,14 @@ void hudFrame(bedrock_forge::client::Frame& f) {
     }
     if (!f.player) return;
     LocalPlayer& lp = *f.player;
+    {   // the avatar's player draws through the avatar's own client entity (pack 0.3+); checked on a new player and once a second
+        int64_t const t = nowMs();
+        if (s.rendererPlayer != f.player || t - s.lastRendererCheckMs > 1000) {
+            s.rendererPlayer      = f.player;
+            s.lastRendererCheckMs = t;
+            if (applyRenderer(s, lp, ownRendererPack())) s.lastFullWriteMs = 0;   // a fresh animation component: write every variable again
+        }
+    }
     if (s.nameMode < 0) calibrate(s, lp);
     {   // the avatar picked in the pack's settings (subpack) wins over active.json
         int64_t const t = nowMs();
@@ -926,6 +973,10 @@ void install(fs::path const& modDir, fs::path const& configDir) {
         if (!on) {
             gS->avatar.reset();
             gS->nameMode = -1;
+            // switched off: our player goes back to the game's own renderer (nothing drives the avatar's bones now)
+            if (auto ci = ll::service::getClientInstance())
+                if (auto* p = ci->getLocalPlayer()) applyRenderer(*gS, *p, false);
+            gS->rendererPlayer = nullptr;
         }
     };
 }
