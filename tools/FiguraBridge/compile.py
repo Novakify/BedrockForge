@@ -585,8 +585,10 @@ def write_armor_overrides(vanilla_rp: Path, rp: Path) -> int:
         pre = sc.get("pre_animation", [])
         pre = pre if isinstance(pre, list) else [pre]
         # only a player has the (public) variable; reading it through another owner logs an error every frame
-        hide = ("c.owning_entity->v.fbnoarmor" if name.endswith(".player") else
-                "q.owner_identifier == 'minecraft:player' ? c.owning_entity->v.fbnoarmor : 0.0")
+        # (pack 0.3: minecraft:player is no longer ours, so every OTHER player has no v.fbnoarmor at all - the read is
+        #  guarded with ??, the same way the pack already reads v.fbvan, or each armored player logs an error a frame)
+        hide = ("(c.owning_entity->v.fbnoarmor ?? 0.0)" if name.endswith(".player") else
+                "q.owner_identifier == 'minecraft:player' ? (c.owning_entity->v.fbnoarmor ?? 0.0) : 0.0")
         sc["pre_animation"] = [f"variable.fbhide = {hide};"] + [l for l in pre if "fbhide" not in l]
         rcs = []
         for r in desc.get("render_controllers", []):
