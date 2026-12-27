@@ -3870,6 +3870,10 @@ void applySkyMode(int mode) {
         int const want = mode == 2 ? 1 : 0;
         int const cur  = gAtmosWanted.load() >= 0 ? gAtmosWanted.load() : (gLook.glass > 0.0f ? 1 : 0);
         if (cur != want) toggleAtmosphere();   // the same switch as Ctrl+F6 (block pack + look; shows its note)
+        // the look already matches: its block / item shader pack still has to be the one named in shaderpack.txt. Living
+        // Skies / Vanilla put that file back to your own pack (restoreBlockPack) and nothing named the atmosphere's again
+        // (Fernando 2026-12-26: Cloud Sea on, sky and textures there, "no weapons or armor" - the pack was 'off').
+        else setAtmosphere(want);
         setWorldSky(1);
     } else {
         setWorldSky(0);

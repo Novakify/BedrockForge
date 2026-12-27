@@ -1111,7 +1111,11 @@ void drawUi() {
     }
     ImGui::SeparatorText("Cloud Sea");
     bool cs = rf::sky::worldSky() == 1;
-    if (ImGui::Checkbox("Cloud Sea sky", &cs)) { rf::sky::setWorldSky(cs ? 1 : 0); rf::sky::saveWorldFxSettings(); }
+    if (ImGui::Checkbox("Cloud Sea sky", &cs)) {
+        if (cs) rf::sky::setAtmosphere(rf::sky::worldFxLook().glass > 0.0f ? 1 : 0);   // its block / item shader pack with it
+        rf::sky::setWorldSky(cs ? 1 : 0);
+        rf::sky::saveWorldFxSettings();
+    }
     ImGui::SameLine();
     ImGui::TextDisabled("(sunset sky + sea of clouds under the map; works without LyricsForge)");
     bool saveFx = false;
