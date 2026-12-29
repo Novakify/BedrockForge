@@ -1,13 +1,22 @@
-// Bedrock Forge client - Weather sounds (for the Renderer Foundation Weather module). Original code: synthesised at
-// first use (no sound files), played through XAudio2.
-//   rain: a 6 s loop of soft filtered noise with scattered drip ticks, faded in / out with the module
-//   thunder: crack, boom, a rolling rumble and its echoes, played a moment after each lightning strike (sound travels slower than light)
+// Bedrock Forge client - Weather sounds (for the Renderer Foundation Weather module), played through XAudio2.
+// (Fernando 2026-12-29: the synthesised rain and thunder "sound nowhere near a realistic thunderstorm" - use real
+//  recordings-quality sounds.) The sounds are files now, in resources/client/sounds/weather (generated with ElevenLabs
+//  Sound Effects from Fernando's account, see CREDITS.md):
+//   rain_loop.wav    steady rain, a seamless loop                    -> Weather: Rain
+//   storm_loop.wav   a downpour in gusting wind, a seamless loop    -> Weather: Thunderstorm
+//   thunder_close_N  a strike right by you: the crack is at the file's first sample, the thunder rolls on after it
+//   thunder_far_N    distant thunder
+// The thunder is started at the strike's own time (the flash and the sound share one clock), not a moment later.
+// If a file is missing the old synthesised thunder stands in; a missing loop is simply silent.
 #include <windows.h>
 #include <xaudio2.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <random>
 #include <thread>
@@ -18,40 +27,47 @@
 namespace bedrock_forge::client::weathersounds {
 namespace {
 constexpr int kRate = 44100;
+struct Snd { std::vector<short> pcm; int ch = 1; int rate = kRate; };
 std::mutex              gMu;
 IXAudio2*               gXa     = nullptr;
 IXAudio2MasteringVoice* gMaster = nullptr;
 bool                    gTried  = false;
-std::vector<short>      gRain, gThunder[3];
-IXAudio2SourceVoice*    gRainV  = nullptr;
-float                   gRainVol = 0.f;
+std::filesystem::path   gDir;
+Snd                     gLoop[2];             // 0 rain, 1 storm
+std::vector<Snd>        gClose, gFar;
+IXAudio2SourceVoice*    gLoopV[2]  = {nullptr, nullptr};
+float                   gLoopVol[2] = {0.f, 0.f};
+float                   gLoopWant[2] = {0.f, 0.f};
 std::vector<IXAudio2SourceVoice*> gOneShots;
 std::atomic<int64_t>    gLastCall{0};
 int64_t nowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-std::vector<short> synthRain() {
-    std::mt19937 rng(4242);
-    std::uniform_real_distribution<float> un(-1.f, 1.f), u01(0.f, 1.f);
-    int const n = kRate * 6;
-    std::vector<float> f(size_t(n), 0.f);
-    float b0 = 0, b1 = 0, b2 = 0, hp = 0, prev = 0;
-    for (int i = 0; i < n; ++i) {                      // pinkish noise, the low end taken off: a steady hiss of rain
-        float const w = un(rng);
-        b0 = 0.99765f * b0 + w * 0.0990460f; b1 = 0.96300f * b1 + w * 0.2965164f; b2 = 0.57000f * b2 + w * 1.0526913f;
-        float const p = (b0 + b1 + b2 + w * 0.1848f) * 0.18f;
-        hp = 0.985f * (hp + p - prev); prev = p;
-        f[size_t(i)] = hp * 0.55f;
+/// 16-bit PCM .wav (mono or stereo); empty on anything else
+Snd loadWav(std::filesystem::path const& p) {
+    Snd s;
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return s;
+    std::vector<char> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (d.size() < 44 || std::memcmp(d.data(), "RIFF", 4) != 0 || std::memcmp(d.data() + 8, "WAVE", 4) != 0) return s;
+    size_t at = 12; int bits = 0, fmtTag = 0;
+    while (at + 8 <= d.size()) {
+        uint32_t len = 0; std::memcpy(&len, d.data() + at + 4, 4);
+        size_t const body = at + 8;
+        if (body + len > d.size()) len = uint32_t(d.size() - body);
+        if (std::memcmp(d.data() + at, "fmt ", 4) == 0 && len >= 16) {
+            uint16_t tag = 0, ch = 0, bps = 0; uint32_t rate = 0;
+            std::memcpy(&tag, d.data() + body, 2); std::memcpy(&ch, d.data() + body + 2, 2);
+            std::memcpy(&rate, d.data() + body + 4, 4); std::memcpy(&bps, d.data() + body + 14, 2);
+            fmtTag = tag; s.ch = ch; s.rate = int(rate); bits = bps;
+        } else if (std::memcmp(d.data() + at, "data", 4) == 0) {
+            if (fmtTag != 1 || bits != 16 || (s.ch != 1 && s.ch != 2) || s.rate < 8000) return Snd{};
+            s.pcm.resize(len / 2);
+            std::memcpy(s.pcm.data(), d.data() + body, s.pcm.size() * 2);
+            return s;
+        }
+        at = body + len + (len & 1u);
     }
-    for (int d = 0; d < 220; ++d) {                    // drips: tiny pitched ticks here and there
-        int const at = int(u01(rng) * float(n - 4000));
-        float const fr = 1800.f + 2600.f * u01(rng), a = 0.10f + 0.22f * u01(rng);
-        for (int i = 0; i < 3000; ++i) { float const t = float(i) / kRate; f[size_t(at + i)] += a * std::sin(6.2831853f * fr * t) * std::exp(-t * 160.f); }
-    }
-    int const fade = kRate / 4;                        // a seamless loop: cross-fade the end into the start
-    for (int i = 0; i < fade; ++i) { float const k = float(i) / fade; f[size_t(i)] = f[size_t(i)] * k + f[size_t(n - fade + i)] * (1.f - k); }
-    std::vector<short> out(size_t(n - fade));
-    for (size_t i = 0; i < out.size(); ++i) out[i] = short(std::clamp(f[i], -1.f, 1.f) * 30000.f);
-    return out;
+    return Snd{};
 }
 // Thunder, rebuilt (Fernando 2026-12-29: "realistic lightning / thunder noises"). The old clap was one click and one
 // even hiss of low noise. Real thunder is four things on top of each other, and each is built here:
@@ -133,69 +149,80 @@ bool init() {
     auto create = reinterpret_cast<Create>(GetProcAddress(m, "XAudio2Create"));
     if (!create || FAILED(create(&gXa, 0, XAUDIO2_DEFAULT_PROCESSOR))) { gXa = nullptr; return false; }
     if (FAILED(gXa->CreateMasteringVoice(&gMaster))) { gXa->Release(); gXa = nullptr; return false; }
-    gRain = synthRain();
-    for (int k = 0; k < 3; ++k) gThunder[k] = synthThunder(77u + uint32_t(k) * 31u);
+    if (gClose.empty() && gFar.empty()) {   // (the files are read once; the engine may come and go)
+        gLoop[0] = loadWav(gDir / "rain_loop.wav");
+        gLoop[1] = loadWav(gDir / "storm_loop.wav");
+        for (int k = 1; k <= 6; ++k) { Snd s = loadWav(gDir / ("thunder_close_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) gClose.push_back(std::move(s)); }
+        for (int k = 1; k <= 6; ++k) { Snd s = loadWav(gDir / ("thunder_far_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) gFar.push_back(std::move(s)); }
+        if (gClose.empty()) for (int k = 0; k < 3; ++k) gClose.push_back(Snd{synthThunder(77u + uint32_t(k) * 31u), 1, kRate});
+        if (gFar.empty()) gFar = gClose;
+    }
     return true;
 }
-WAVEFORMATEX fmt() {
+WAVEFORMATEX fmt(Snd const& s) {
     WAVEFORMATEX wf{};
-    wf.wFormatTag = WAVE_FORMAT_PCM; wf.nChannels = 1; wf.nSamplesPerSec = kRate; wf.wBitsPerSample = 16;
-    wf.nBlockAlign = 2; wf.nAvgBytesPerSec = kRate * 2;
+    wf.wFormatTag = WAVE_FORMAT_PCM; wf.nChannels = WORD(s.ch); wf.nSamplesPerSec = DWORD(s.rate); wf.wBitsPerSample = 16;
+    wf.nBlockAlign = WORD(2 * s.ch); wf.nAvgBytesPerSec = DWORD(s.rate * 2 * s.ch);
     return wf;
 }
-} // namespace
-
-void rainLocked(float level);
-/// Every atmos tick (in-world HUD frames): the rain loop's target level (0 = off), 0..1. Fades toward it. Leaving the
-/// world stops the ticks; a watchdog then fades the loop out so it never keeps playing on the menus.
-void releaseIdleLocked();
-std::atomic<bool> gWatching{false};
-void rain(float level) {
-    gLastCall = nowMs();
-    // the watchdog: fades the loop out once you leave the world, then lets XAudio2 go entirely (nothing of ours is
-    // alive in the audio engine when the game closes - a live engine at exit is a classic shutdown hang)
-    if (level > 0.f && !gWatching.exchange(true)) {
-        std::thread([] {
-            for (;;) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                if (nowMs() - gLastCall.load() <= 600) continue;
-                std::lock_guard l(gMu);
-                if (gRainV) { rainLocked(0.f); continue; }
-                if (nowMs() - gLastCall.load() > 3000) { releaseIdleLocked(); if (!gXa) { gWatching = false; return; } }
-            }
-        }).detach();
-    }
-    std::lock_guard l(gMu);
-    rainLocked(level);
-}
-void rainLocked(float level) {
-    if (level <= 0.f && !gRainV) return;
+void loopLocked(int i, float level) {
+    if (level <= 0.f && !gLoopV[i]) return;
     if (!init()) return;
-    if (!gRainV && level > 0.f) {
-        WAVEFORMATEX wf = fmt();
-        if (FAILED(gXa->CreateSourceVoice(&gRainV, &wf))) { gRainV = nullptr; return; }
+    Snd const& s = gLoop[i];
+    if (!gLoopV[i] && level > 0.f) {
+        if (s.pcm.empty()) return;
+        WAVEFORMATEX wf = fmt(s);
+        if (FAILED(gXa->CreateSourceVoice(&gLoopV[i], &wf))) { gLoopV[i] = nullptr; return; }
         XAUDIO2_BUFFER b{};
-        b.AudioBytes = UINT32(gRain.size() * sizeof(short)); b.pAudioData = reinterpret_cast<BYTE const*>(gRain.data());
+        b.AudioBytes = UINT32(s.pcm.size() * sizeof(short)); b.pAudioData = reinterpret_cast<BYTE const*>(s.pcm.data());
         b.LoopCount = XAUDIO2_LOOP_INFINITE; b.Flags = XAUDIO2_END_OF_STREAM;
-        if (FAILED(gRainV->SubmitSourceBuffer(&b))) { gRainV->DestroyVoice(); gRainV = nullptr; return; }
-        gRainVol = 0.f; gRainV->SetVolume(0.f); gRainV->Start();
+        if (FAILED(gLoopV[i]->SubmitSourceBuffer(&b))) { gLoopV[i]->DestroyVoice(); gLoopV[i] = nullptr; return; }
+        gLoopVol[i] = 0.f; gLoopV[i]->SetVolume(0.f); gLoopV[i]->Start();
     }
-    gRainVol += std::clamp(level - gRainVol, -0.04f, 0.04f);   // ~1 s fades at the tick rate
-    if (gRainV) {
-        gRainV->SetVolume(gRainVol);
-        if (gRainVol <= 0.001f && level <= 0.f) { gRainV->Stop(); gRainV->DestroyVoice(); gRainV = nullptr; }
+    gLoopVol[i] += std::clamp(level - gLoopVol[i], -0.03f, 0.03f);   // ~1.5 s fades at the tick rate
+    if (gLoopV[i]) {
+        gLoopV[i]->SetVolume(gLoopVol[i]);
+        if (gLoopVol[i] <= 0.001f && level <= 0.f) { gLoopV[i]->Stop(); gLoopV[i]->DestroyVoice(); gLoopV[i] = nullptr; }
     }
 }
 /// Lets XAudio2 go once nothing plays (the next sound brings it back).
 void releaseIdleLocked() {
-    if (!gXa || gRainV) return;
+    if (!gXa || gLoopV[0] || gLoopV[1]) return;
     for (auto* v : gOneShots) { XAUDIO2_VOICE_STATE st{}; v->GetState(&st, XAUDIO2_VOICE_NOSAMPLESPLAYED); if (st.BuffersQueued) return; }
     for (auto* v : gOneShots) v->DestroyVoice();
     gOneShots.clear();
     if (gMaster) { gMaster->DestroyVoice(); gMaster = nullptr; }
     gXa->Release(); gXa = nullptr; gTried = false;
 }
-/// A thunderclap (near = louder, brighter).
+std::atomic<bool> gWatching{false};
+} // namespace
+
+/// Where the sound files are (resources/client/sounds/weather). Call once before the first sound.
+void setDir(std::filesystem::path const& dir) { std::lock_guard l(gMu); if (gDir.empty()) gDir = dir; }
+
+/// Every atmos tick (in-world HUD frames): the two loops' target levels (0 = off), 0..1. They fade toward them.
+/// Leaving the world stops the ticks; a watchdog then fades the loops out so they never keep playing on the menus,
+/// and lets XAudio2 go entirely (a live audio engine at exit is a classic shutdown hang).
+void ambience(float rainLevel, float stormLevel) {
+    gLastCall = nowMs();
+    if ((rainLevel > 0.f || stormLevel > 0.f) && !gWatching.exchange(true)) {
+        std::thread([] {
+            for (;;) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                if (nowMs() - gLastCall.load() <= 600) continue;
+                std::lock_guard l(gMu);
+                if (gLoopV[0] || gLoopV[1]) { loopLocked(0, 0.f); loopLocked(1, 0.f); continue; }
+                if (nowMs() - gLastCall.load() > 3000) { releaseIdleLocked(); if (!gXa) { gWatching = false; return; } }
+            }
+        }).detach();
+    }
+    std::lock_guard l(gMu);
+    loopLocked(0, rainLevel);
+    loopLocked(1, stormLevel);
+}
+void rain(float level) { ambience(level, 0.f); }
+
+/// A thunderclap, now (near = the close strikes, louder).
 void thunder(float volume, float closeK) {
     std::lock_guard l(gMu);
     if (volume <= 0.f || !init()) return;
@@ -204,17 +231,22 @@ void thunder(float volume, float closeK) {
         if (st.BuffersQueued == 0) { v->DestroyVoice(); return true; }
         return false;
     }), gOneShots.end());
-    if (gOneShots.size() >= 3) return;
-    static uint32_t r = 9;
-    r = r * 1103515245u + 12345u;
-    auto const& pcm = gThunder[(r >> 16) % 3];
-    WAVEFORMATEX wf = fmt();
+    if (gOneShots.size() >= 4) return;
+    auto const& set = closeK >= 0.6f ? gClose : gFar;
+    if (set.empty()) return;
+    static uint32_t r = 9; static int last = -1;
+    int pick = 0;
+    for (int tries = 0; tries < 4; ++tries) { r = r * 1103515245u + 12345u; pick = int((r >> 16) % uint32_t(set.size())); if (pick != last || set.size() == 1) break; }
+    last = pick;
+    Snd const& s = set[size_t(pick)];
+    WAVEFORMATEX wf = fmt(s);
     IXAudio2SourceVoice* v = nullptr;
     if (FAILED(gXa->CreateSourceVoice(&v, &wf, 0, 2.0f))) return;
-    v->SetFrequencyRatio(0.8f + 0.35f * closeK);
-    v->SetVolume(std::clamp(volume * (0.45f + 0.55f * closeK), 0.f, 1.f));
+    r = r * 1103515245u + 12345u;
+    v->SetFrequencyRatio(0.96f + 0.08f * float((r >> 16) & 0xffu) / 255.f);   // never quite the same clap twice
+    v->SetVolume(std::clamp(volume * (0.55f + 0.45f * closeK), 0.f, 1.f));
     XAUDIO2_BUFFER b{};
-    b.AudioBytes = UINT32(pcm.size() * sizeof(short)); b.pAudioData = reinterpret_cast<BYTE const*>(pcm.data()); b.Flags = XAUDIO2_END_OF_STREAM;
+    b.AudioBytes = UINT32(s.pcm.size() * sizeof(short)); b.pAudioData = reinterpret_cast<BYTE const*>(s.pcm.data()); b.Flags = XAUDIO2_END_OF_STREAM;
     if (FAILED(v->SubmitSourceBuffer(&b))) { v->DestroyVoice(); return; }
     v->Start();
     gOneShots.push_back(v);

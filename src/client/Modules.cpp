@@ -120,7 +120,7 @@ void installVisualHooks();
 void setHandHook(bool on); // VisualModules.cpp (Hand Movement)
 extern std::atomic<int> gSkyWorldPick;   // Runtime_win.cpp (Sky module Shuffle: Cloud Sea / Novak Glass turn)
 namespace keysounds { void press(int vk); } // KeySounds_win.cpp (Creamy Keys)
-namespace weathersounds { void rain(float level); void thunder(float volume, float closeK); } // WeatherSounds_win.cpp
+namespace weathersounds { void ambience(float rainLevel, float stormLevel); void thunder(float volume, float closeK); void setDir(std::filesystem::path const& dir); } // WeatherSounds_win.cpp
 extern std::atomic<float> gTimeOfDay; // VisualModules.cpp
 extern std::mutex  gNickMutex;          // ChatCompact.cpp (Nick Hider)
 extern std::string gNickReal;
@@ -489,8 +489,14 @@ void atmosTick() {
             bool const stormOn = wx && wx->enabled && int(wx->num("mode", 0)) == 3;   // Thunderstorm: strikes every few seconds, close, loud
             bool const rainOn = (wx && wx->enabled && int(wx->num("mode", 0)) == 0) || stormOn;
             float const vol = rainOn ? wx->num("sounds", 0.5f) : 0.f;
-            // (rain loop removed - Fernando 2026-11-20: "a weird noise that sounds nothing like rain"; thunder stays)
-            try { weathersounds::rain(0.f); } catch (...) {}
+            // (2026-11-20 the synthesised rain loop was taken out - "a weird noise that sounds nothing like rain". 2026-12-29:
+            //  real rain and storm ambience from files, at his ask, and the thunder starts with the flash, not after it.)
+            {
+                static bool dirSet = false;
+                if (!dirSet) { dirSet = true; try { weathersounds::setDir(ll::mod::NativeMod::current()->getModDir() / "resources" / "client" / "sounds" / "weather"); } catch (...) {} }
+                float const k = std::clamp(0.45f + 0.35f * (wx ? wx->num("intensity", 1.f) : 1.f), 0.f, 1.f);
+                try { weathersounds::ambience(rainOn && !stormOn ? vol * k * 0.8f : 0.f, stormOn ? vol * k : 0.f); } catch (...) {}
+            }
             static int64_t nextStrike = 0, lastStrike = 0, thunderAt = 0;
             static float az = 0.f, nearK = 0.5f;
             static uint32_t rs = 0x9e3779b9u;
@@ -499,8 +505,11 @@ void atmosTick() {
             if (rainOn && wx->flag("lightning", true)) {
                 if (nextStrike == 0) nextStrike = wall + (stormOn ? 2500 : 6000) + int64_t(rnd() * (stormOn ? 3000.f : 10000.f));
                 if (wall >= nextStrike) {
-                    lastStrike = wall; az = rnd() * 6.2831853f; nearK = stormOn ? 0.45f + 0.55f * rnd() : rnd();
-                    thunderAt = wall + int64_t(stormOn ? 180.f + (1.f - nearK) * 1700.f : 400.f + (1.f - nearK) * 2600.f);
+                    // The strike is set 1.5 s AHEAD: Renderer Foundation reads this file about once a second, so a strike
+                    // dated "now" could reach it late (the flash then started part-way in, and its sound never lined up).
+                    // Both sides now wait for the same wall-clock moment: RF flashes at it, the thunder starts at it.
+                    lastStrike = wall + 1500; az = rnd() * 6.2831853f; nearK = stormOn ? 0.45f + 0.55f * rnd() : rnd();
+                    thunderAt = lastStrike - 25;   // (the audio engine needs a few ms to start a voice)
                     nextStrike = wall + int64_t((stormOn ? 5000.f + rnd() * 9000.f : 14000.f + rnd() * 26000.f) / std::max(wx->num("intensity", 1.f), 0.3f));
                 }
                 out += std::format("wx_light 1\nwx_strike {} {:.3f} {:.2f}\n", lastStrike, az, nearK);
