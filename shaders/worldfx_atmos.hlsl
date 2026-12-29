@@ -19,7 +19,7 @@ cbuffer C : register(b0) {
     float4 c0;  // xyz = camera forward, w = tan(fovx/2)
     float4 c1;  // xyz = camera right,   w = tan(fovy/2)
     float4 c2;  // xyz = camera up,      w = time (s)
-    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures), y = ground (world y), z = quality 0..1, w = frame seed
+    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft), y = ground (world y), z = quality 0..1, w = frame seed
     float4 c4;  // xy = target size, z = scene row pitch (bytes), w = depth row pitch (bytes)
     float4 c5;  // xyz = camera position (world, wrapped for noise), w = time of day (0 noon .. 1)
     float4 c6;  // haze colour A (linear), w = strength
@@ -2519,7 +2519,8 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         }
     }
     float3 ambL = 0;
-    [branch] if (amb0.w > 0.0) ambL = ambience(rd, sky ? 1e4 : dist, night, t, px);
+    bool const softSplit = (fl & 32u) != 0u;   // the drifting lights and the falling weather have their own draw (PSWorldFxAtmosSoft)
+    [branch] if (amb0.w > 0.0 && !softSplit) ambL = ambience(rd, sky ? 1e4 : dist, night, t, px);
     float3 nq  = cross(ddx(q), ddy(q));                       // the surface's facing, from the depth around this pixel
     float  upN = abs(nq.y) / max(length(nq), 1e-9);
     gPx = int2(px);
@@ -2554,7 +2555,9 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         drew = true;
     }
     // audit: Radiance alone only writes its outlines (it cost 0.85 ms at 4K writing every pixel with nobody near)
-    bool const post = ch0.w > -0.5 || wx1.w > 0.5 || bk0.w > 0.0 || cy0.w > 0.0 || cu1.w > 0.5;
+    // (with the particles in their own draw, weather only touches every pixel for its wet / lava ground and a lightning flash)
+    bool const wxPost = wx1.w > 0.5 && (!softSplit || wx1.y > 0.0 || wxL.x > 0.0 || (wxL.w >= 0.0 && wxL.w <= 0.35));
+    bool const post = ch0.w > -0.5 || wxPost || bk0.w > 0.0 || cy0.w > 0.0 || cu1.w > 0.5;
     float3 radL = 0;
     [branch] if (rad1.w > 0.5 && aInfo.x > 0.5) radL = radiance(int2(px), q, zc);   // (the sky too: the aura spills over it)   // outlines on players / mobs / items
     if (!drew && trans > 0.998 && dot(ambL, 1.0) < 0.002 && !post && dot(radL, 1.0) < 0.002 && overC.a < 0.002) discard;
@@ -2577,7 +2580,7 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         if (!sky) outL = lavaGround(outL, int2(px), q, rd, dist, t);
         else outL = outL * float3(0.92, 0.88, 0.9) + float3(0.12, 0.025, 0.005) * exp(-max(rd.y, 0.0) * 12.0) * wx1.y;   // the sky glows red low down
     }
-    [branch] if (wx1.w > 0.5) outL += weather(rd, sky ? 1e4 : dist, t, night);
+    [branch] if (wx1.w > 0.5 && !softSplit) outL += weather(rd, sky ? 1e4 : dist, t, night);
     float3 o = sqrt(max(outL + ambL, 0.0)) + (ign(px.yx + 13.7) - 0.5) / 255.0;
 #if ATMOS_DEPTH
     AtmosOut r;
@@ -2588,4 +2591,34 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 #else
     return float4(o, 1.0);
 #endif
+}
+
+// ---- the soft overlay: Ambience's drifting lights and Weather's falling rain / snow / embers, on their own.
+// (Release audit 2026-12-29: at 4K the one full-rate pass cost 2.4 ms with Ambience and 3 ms with Weather - 165 FPS
+//  down to 118 / 110 - because every pixel walked the particle grid AND rewrote the whole frame.) These are light
+// added in the air: nothing here reshapes the picture under it. So they are drawn as a blended overlay that only
+// touches pixels a particle reaches, and the draw may shade one sample per 2x2 pixels (variable rate shading): soft
+// glows lose nothing to it and the world under them stays pin sharp, because the world is not redrawn - only the
+// light is laid over it.
+// The frame is stored in gamma 2 (c), the light adds in linear (c*c + A): the overlay writes the exact difference
+// sqrt(c*c + A) - c for the pixel it reads, and the blend adds it.
+float4 PSWorldFxAtmosSoft(VSOut i) : SV_Target {
+    float2 px   = i.pos.xy;
+    float  d    = rawDepth(int2(px));
+    bool   sky  = isSky(d);
+    float2 ndc  = float2(px.x / c4.x * 2.0 - 1.0, 1.0 - px.y / c4.y * 2.0);
+    float3 ray  = c0.xyz + c1.xyz * (ndc.x * c0.w) + c2.xyz * (ndc.y * c1.w);
+    float  dist = sky ? 1e4 : length(ray) * viewZ(d);
+    float3 rd   = ray / length(ray);
+    float  t    = c2.w;
+    float3 SUN  = normalize(float3(-sin(c5.w * 6.2831853), cos(c5.w * 6.2831853), 0.12));
+    float  night = smoothstep(-0.05, -0.25, SUN.y);
+    float3 A = 0;
+    [branch] if (amb0.w > 0.0) A += ambience(rd, dist, night, t, px);
+    [branch] if (wx1.w > 0.5)  A += weather(rd, dist, t, night);
+    if (dot(A, 1.0) <= 0.0) discard;
+    float3 c  = sceneAt(int2(px));
+    float3 dl = sqrt(c * c + A) - c;
+    if (max(dl.r, max(dl.g, dl.b)) < 0.4 / 255.0) discard;   // under half a step of the 8-bit frame: nothing to add (no hard rim on dark ground)
+    return float4(dl + (ign(px.yx + 13.7) - 0.5) / 255.0, 1.0);
 }
