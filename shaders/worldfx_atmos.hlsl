@@ -1288,8 +1288,12 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
     // and thin it in waves. A lightning flash lights the rain itself.
     bool  storm = mode == 3;
     if (storm) mode = 0;
-    float windA = t * 0.045 + 1.4 * sin(t * 0.027) + 0.6 * sin(t * 0.11);            // where the wind comes from (radians)
-    float gust  = 0.65 + 0.35 * sin(t * 0.35 + 2.0 * sin(t * 0.13));                 // 0.3 .. 1
+    // (Fernando on the first capture: "too heavy, moving really unnatural - like a loop someone is winding forward
+    //  and backward". The lean followed the gusts, so every streak swung about eye level like a wiper, and the gusts
+    //  switched whole columns on and off. Now the wind only turns slowly (a full swing takes minutes), the lean does
+    //  not follow the gusts at all, and a gust only makes the rain a little denser and brighter, smoothly.)
+    float windA = t * 0.010 + 0.8 * sin(t * 0.0071);                                  // where the wind comes from (radians)
+    float gust  = 0.80 + 0.20 * sin(t * 0.21 + 1.5 * sin(t * 0.083));                 // 0.6 .. 1
     float lh   = length(rd.xz);
     if (lh < 1e-3) return 0;
     float3 L = 0;
@@ -1301,8 +1305,8 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
         // (rain: a touch of Minecraft's own rain blue, and a little chunkier, so it reads as the game's rain made better)
         float3 tone = mode == 0 ? lerp(float3(0.66, 0.76, 0.97), float3(0.24, 0.30, 0.46), night)
                                 : lerp(float3(0.97, 0.98, 1.00), float3(0.50, 0.56, 0.70), night);
-        if (storm) { inten *= 1.25; tone = lerp(tone, float3(0.50, 0.60, 0.86), 0.55) * 0.85 + float3(0.75, 0.82, 1.0) * wxL.x * 0.7; }
-        float  dens = clamp(sqrt(max(inten, 0.05)), 0.6, 1.7) * (storm ? 1.25 : 1.0);   // more of it: closer columns, not only fuller ones
+        if (storm) { inten *= 0.62; tone = lerp(tone, float3(0.50, 0.60, 0.86), 0.55) * 0.85 + float3(0.75, 0.82, 1.0) * wxL.x * 0.7; }
+        float  dens = clamp(sqrt(max(inten, 0.05)), 0.6, 1.7);   // more of it: closer columns, not only fuller ones
         float  R = (mode == 0 ? 1.6 : 1.5) * reach;
         [loop] for (int k = 0; k < 6; ++k, R *= 1.75) {
             if (R / lh > dist) break;                            // the world is nearer: this shell (and the farther ones) is hidden
@@ -1312,7 +1316,7 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             float cols = floor(6.2831853 * R / gap);
             float colW = 6.2831853 * R / cols;
             float lean = wx0.z * (mode == 0 ? 0.16 : 0.30);       // the wind leans the fall
-            if (storm) lean = wx0.z * 0.60 * gust * sin(windA - ang);   // along the wind: one way ahead of you, the other behind
+            if (storm) lean = min(wx0.z, 1.0) * 0.42 * sin(windA - ang);   // along the wind: one way ahead of you, the other behind
             float u    = (ang + lean * y / R + fk * 1.618) / 6.2831853 * cols;
             float c    = floor(u), fu = frac(u) - 0.5;
             float h    = frac(sin(c * 12.9898 + fk * 78.233) * 43758.5453);
@@ -1320,15 +1324,15 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             float a    = 0.0;
             [branch] if (mode == 0) {
                 float per = (2.6 + 3.2 * h) * (storm ? 0.7 : 1.0);                        // blocks between one drop and the next in this column
-                float sp  = (storm ? 27.0 : 15.0) * (0.8 + 0.45 * h2);
+                float sp  = (storm ? 22.0 : 15.0) * (0.8 + 0.45 * h2);
                 float ph  = frac((y + t * sp) / per + h3) * per;   // 0 at the drop's head, growing up its tail
-                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.7 : 1.0);
+                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.35 : 1.0);
                 float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
                 float dx  = fu * colW / R;
                 float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.38, abs(fu));
                 float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
-                float carry  = step(h3, saturate(0.36 * inten * (storm ? 0.9 + 0.9 * gust : 1.0) + 0.08 * fk));       // how many columns carry a drop (a storm: more in a gust)
-                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h);
+                float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
+                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h) * (storm ? gust : 1.0);
             } else {
                 float per = (1.1 + 0.9 * h) / dens;
                 float sp  = 1.05 * (0.7 + 0.6 * h2);
@@ -1348,7 +1352,7 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             veil.a   += (1.0 - veil.a) * a;
         }
         // the air itself: rain greys the distance into a curtain, snow whitens it a little
-        float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? (storm ? 0.34 : 0.20) : 0.12);
+        float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? (storm ? 0.26 : 0.20) : 0.12);
         float3 mt  = mode == 0 ? lerp(float3(0.66, 0.71, 0.78), float3(0.07, 0.085, 0.12), night)
                                : lerp(float3(0.90, 0.92, 0.96), float3(0.12, 0.14, 0.19), night);
         if (storm) mt = float3(0.060, 0.072, 0.095) * lerp(1.0, 0.5, night) + float3(0.55, 0.62, 0.85) * wxL.x * 0.5;   // a dark curtain, lit by the flash
@@ -1914,22 +1918,30 @@ float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
     float3 steel = float3(0.52, 0.60, 0.74);
     float F = wxL.x * (0.55 + 0.45 * wxL.z);
     if (sky) {
-        float3 deck = steel * (0.030 + 0.15 * lc) + steel * 0.05 * exp(-max(rd.y, 0.0) * 6.0);
-        deck *= 1.0 + 9.0 * F * saturate(rd.y + 0.5);                                   // the whole deck lights up
-        L = lerp(L, deck, 0.93 * k);
+        // (Fernando: "I want the sky to barely be visible, really cloudy" - with the Storm living sky under it, its
+        //  moving cloud is all that is left: grey shapes in the dark, no colour of the sky's own)
+        float3 grey = float3(0.62, 0.66, 0.72);
+        float3 deck = grey * (0.012 + 0.20 * lc * lc + 0.05 * lc) + grey * 0.03 * exp(-max(rd.y, 0.0) * 6.0);
+        deck *= 1.0 + 16.0 * F * saturate(rd.y + 0.5);                                  // the whole deck lights up, white
+        L = lerp(L, deck, min(0.985 * k / 0.85, 0.985));
         return L + float3(0.86, 0.90, 1.0) * boltShape(rd) * boltLife() * 1.5;
     }
     float3 g = lerp(L, lc * steel, 0.45 * k) * lerp(1.0, 0.40, k);                     // dim, cool
-    g = g * (1.0 + 7.0 * F) + steel * 0.10 * F;                                         // the flash relights it
-    return lerp(g, steel * (0.055 + 0.5 * F), (1.0 - exp(-dist * 0.018 * k)) * 0.8);
+    // ("make the flashes a little more intense, monochrome-wise") the flash takes the colour out as it lights:
+    // a hard white light on a grey world, with more contrast
+    float gl = lum3(g);
+    g = lerp(g, gl.xxx * float3(0.96, 0.98, 1.0), saturate(F * 2.2));
+    g = g * (1.0 + 12.0 * F) * lerp(1.0, smoothstep(0.0, 0.5, gl * (1.0 + 12.0 * F)) * 1.25 + 0.15, saturate(F * 1.5));
+    return lerp(g, float3(0.60, 0.64, 0.70) * (0.045 + 0.9 * F), (1.0 - exp(-dist * 0.018 * k)) * 0.8);
 }
 float3 stormImpact(float3 L, bool sky, float dist, float3 rd) {
     float a = wxL.w;
-    if (a < 0.0 || a >= 0.115) return L;
+    if (a < 0.0 || a >= 0.15) return L;
     float b = saturate(boltShape(rd));
-    if (a < 0.05) return sky ? float3(0.96, 0.98, 1.0) * (1.0 - b) : float3(0.0, 0.0, 0.004) + float3(0.10, 0.11, 0.14) * saturate((dist - 40.0) / 60.0);
-    float3 w = float3(0.92, 0.95, 1.0) * (0.72 + 0.28 * smoothstep(0.02, 0.25, lum3(L)));
-    return sky ? float3(0.012, 0.014, 0.03) + b : w;
+    // pure black and white, both beats (no tint at all), each held a touch longer so it lands
+    if (a < 0.065) return sky ? (1.0 - b).xxx : (0.10 * saturate((dist - 40.0) / 60.0)).xxx;
+    float w = 0.62 + 0.38 * smoothstep(0.02, 0.22, lum3(L));
+    return sky ? (0.0 + b).xxx : w.xxx;
 }
 
 
