@@ -397,22 +397,29 @@ float4 main(PSIn i) : SV_Target {
         float2 lP = 16.0 * lsc;                                               // the lattice's period: one chunk
         float  lD = floor(dot(cl, abs(n)) + 0.5) * 7.31;                     // each face plane its own heaps   // (Fernando, Nov 15: running around the blocks looked trippy - nothing on a block moves now)
         float2 li = floor(lp), lf = frac(lp);
-        float  H = 0.0; float2 gH = float2(0.0, 0.0);
-        [unroll] for (int ly = -1; ly <= 1; ly++) [unroll] for (int lx = -1; lx <= 1; lx++) {
-            float2 o = float2(lx, ly);
-            float2 lw = li + o; lw -= lP * floor(lw / lP);
-            float3 h3 = csHash3(lw + lD);
-            float2 r = lf - (o + 0.15 + 0.70 * h3.xy);                        // from the heap's middle to here
-            float  ir = 1.0 / (0.16 + 0.20 * h3.z);                           // 1 / radius^2
-            float  w = (0.55 + 0.45 * h3.z) * exp(-dot(r, r) * ir);
-            H += w; gH += w * (-2.0 * ir) * r;
-        }
-        float  eH = exp(-1.9 * H);
-        float  hL = 1.0 - eH;                                                 // heaps run together into plateaus, soft valleys between
-        float2 gL = 1.9 * eH * gH * lsc;
         float  dCam = length(cam - wp);
         float  nearK = 1.0 - smoothstep(4.0, 11.0, dCam);                     // (the crawl was here: lobes and arcs a few pixels wide, mid-distance)
         float  lobeK = (mid == MAT_CONCRETE ? 0.35 : (main ? 0.80 : 1.0)) * fade * nearK;
+        // (release audit 2026-12-29: the nine-heap sum ran on EVERY opaque pixel of the frame - nine hashes and nine
+        //  exp - though everything it feeds is multiplied by lobeK or cbNear, which are zero past 11 blocks or once a
+        //  texel is under a pixel: most of the screen. The Cloud Sea blocks took the frame from 4.6 to 8.3 ms. The sum
+        //  now runs only where a heap can be seen; the picture is the same.)
+        float  hL = 0.67; float2 gL = float2(0.0, 0.0);   // 0.67: the heap field's own mean (what the far glow term would average to)
+        [branch] if (lobeK > 0.0) {
+            float  H = 0.0; float2 gH = float2(0.0, 0.0);
+            [unroll] for (int ly = -1; ly <= 1; ly++) [unroll] for (int lx = -1; lx <= 1; lx++) {
+                float2 o = float2(lx, ly);
+                float2 lw = li + o; lw -= lP * floor(lw / lP);
+                float3 h3 = csHash3(lw + lD);
+                float2 r = lf - (o + 0.15 + 0.70 * h3.xy);                    // from the heap's middle to here
+                float  ir = 1.0 / (0.16 + 0.20 * h3.z);                       // 1 / radius^2
+                float  w = (0.55 + 0.45 * h3.z) * exp(-dot(r, r) * ir);
+                H += w; gH += w * (-2.0 * ir) * r;
+            }
+            float  eH = exp(-1.9 * H);
+            hL = 1.0 - eH;                                                    // heaps run together into plateaus, soft valleys between
+            gL = 1.9 * eH * gH * lsc;
+        }
         cbBil = lerp(hP, hL, 0.5);
         // the puff's own surface, and how the light of the hour falls over it: from above and from the sun's side
         float2 slope = gP * 0.30 * lerp(0.35, 1.0, nearK) + gL * 0.22 * lobeK;   // far off: a calm face, no grid of cushions

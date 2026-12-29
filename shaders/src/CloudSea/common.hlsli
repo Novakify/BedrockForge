@@ -261,7 +261,7 @@ float3 csSkyMoving(float3 r) {
     c = lerp(c, lerp(shd, lit, toSun), cl * 0.85);
 #endif
     // stars between the clouds at night (one direction cell each, they don't crawl)
-    if (CS_NIGHT > 0.01) {
+    [branch] if (CS_NIGHT > 0.01) {
         float3 a = abs(r);
         float2 g = (a.x > a.z ? r.zy / a.x : r.xy / max(a.z, 1e-3)) * 90.0;
         float  h = csHash(floor(g));
@@ -273,7 +273,7 @@ float3 csSkyMoving(float3 r) {
 
 // what a reflective surface sees: the Cloud Sea sky above, the lit cloud tops below
 float3 csReflect(float3 r) {
-    if (r.y >= 0.0) return csSkyMoving(r);
+    [branch] if (r.y >= 0.0) return csSkyMoving(r);
     float3 sea = lerp(float3(0.62, 0.34, 0.36), float3(0.95, 0.42, 0.18), pow(saturate(dot(normalize(float3(r.x, 0.0, r.z)), CS_SUN) * 0.5 + 0.5), 3.0));
     sea = lerp(lerp(sea, float3(0.55, 0.30, 0.46), CS_DUSK), float3(0.10, 0.14, 0.30), CS_NIGHT);
 #if defined(CS_NOVAK)
@@ -317,7 +317,7 @@ float3 csLight(float3 alb, float3 n, float3 ng, float sunVis, float sky, float l
     amb *= lerp(0.08, 1.0, sky * sky);                             // caves and covered spots lose the sky
     amb *= lerp(1.0, cav, m.bump * 0.55 * fade);                   // texture cavities hold a little shade
     float3 dir = sunC * (ndl + 0.035 * max(n.y, 0.0)) * sunVis;
-    if (leaf > 0.5) {
+    [branch] if (leaf > 0.5) {
         float mu    = max(dot(-V, CS_SUN), 0.0);
         float trans = pow(mu, 4.0) * 0.9 + 0.12;
         float wrap  = max(dot(n, CS_SUN) * 0.5 + 0.5, 0.0);
@@ -339,7 +339,9 @@ float3 csLight(float3 alb, float3 n, float3 ng, float sunVis, float sky, float l
     float  spec = pow(saturate(dot(n, H)), m.rough) * (m.rough + 8.0) / 25.0;
     c += sunC * tintS * spec * m.spec * (0.04 + 0.96 * pow(1.0 - saturate(dot(H, V)), 5.0) + m.metal * 0.5) * sunVis * step(0.0, ndlRaw);
     // sky reflection: the Cloud Sea on polished surfaces
-    if (m.refl > 0.0) {
+    // (release audit 2026-12-29, measured in game: without [branch] the driver worked these blocks out for every pixel
+    //  and threw the result away - the whole moving sky behind every matte block. The light cost 5 ms a frame.)
+    [branch] if (m.refl > 0.0) {
         float3 R = reflect(-V, n);
         float  f0 = lerp(0.04, 0.6, m.metal);
         float  F  = f0 + (1.0 - f0) * fres;
@@ -353,7 +355,7 @@ float3 csLight(float3 alb, float3 n, float3 ng, float sunVis, float sky, float l
         c = lerp(c, rc * lerp(0.35, 1.0, sky), saturate(F * m.refl * 1.6)) + rc * m.metal * m.refl * 0.55 * sky;
     }
     // sparkle: single texels catch the sun as you move (texel-locked, so it never crawls or flickers on its own)
-    if (m.sparkle > 0.0) {
+    [branch] if (m.sparkle > 0.0) {
         float3 Rg = reflect(-V, glintN);
         float g = pow(saturate(dot(Rg, CS_SUN)), 260.0);
         // a crystal splits the light: each glint has its own hue (a texel-locked rainbow 'fire', strongest on gems)
@@ -373,7 +375,14 @@ float3 csLight(float3 alb, float3 n, float3 ng, float sunVis, float sky, float l
         float3 skyFill = lerp(lerp(float3(0.30, 0.17, 0.11), float3(0.30, 0.15, 0.20), CS_DUSK), float3(0.025, 0.035, 0.070), CS_NIGHT);
         c += alb * skyFill * upK * 0.55;
         float  Fg = fres * 0.20 * upK * (m.refl > 0.0 ? 0.0 : 1.0);
-        [branch] if (Fg > 0.003) c = lerp(c, csReflect(reflect(-V, n)) * 0.85, Fg);
+        // (release audit 2026-12-29: this ran the whole moving sky - three noise lookups for the drifting clouds, the
+        //  stars - behind nearly every floor pixel on screen, for a share of at most 15% and of the clouds in it under
+        //  2%: a quarter of the light's cost for nothing the eye can find. A matte floor holds the sky's colour, not
+        //  its picture: the smooth sky alone. Polished blocks (m.refl) keep the full moving sky above.)
+        [branch] if (Fg > 0.003) {
+            float3 Rf = reflect(-V, n);
+            c = lerp(c, csSky(normalize(float3(Rf.x, max(Rf.y, 0.02), Rf.z))) * 0.85, Fg);
+        }
     }
 #endif
     // keep strongly lit warm colours from going neon: past ~70% saturation, ease back toward the luma
