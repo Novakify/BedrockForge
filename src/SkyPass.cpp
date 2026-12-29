@@ -2941,6 +2941,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     WorldFxLook const look = gLook;
     bool const blurOnly = gWorldSky.load(std::memory_order_relaxed) == 0;   // no World FX sky: only the motion blur draw
     // the pass also carries the cloud sea (sky pixels + terrain under the deck), so it runs with the block look off too
+    if (rf::dred::safeMode()) { wfxStatus("safe mode: off for this run (the last two runs lost the GPU device)"); return false; }
     if (!st.rootKnown) { wfxStatus("waiting for the game's root state"); return false; }
     if (!blurOnly && (!gWsTexUp.load() || !gWsHeap)) { wfxStatus("waiting for the cloud textures"); return false; }
     GamePso g;
