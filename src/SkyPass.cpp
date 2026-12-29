@@ -82,7 +82,12 @@ struct Ui {
     bool  vv         = true;  // Vibrant Visuals: replace the deferred sky too
     float vvGain     = 1.0f;  // Vibrant Visuals: brightness of our (sRGB -> linear) sky in the game's HDR target
     int   liveRate   = 2;     // Living Skies dome shading rate: 0 full, 1 = 2x1, 2 = 2x2 (Atmos.txt "livesky_rate")
-    bool  skyFade    = true;  // [Sky] crossfade when the Sky module switches skies (Atmos.txt "sky_fade")
+    // [Sky] crossfade when the Sky module switches skies (Atmos.txt "sky_fade 1" turns it on).
+    // OFF by default since the release audit (2026-12-29): the GPU was lost one second into a fade (Living Skies ->
+    // Vanilla, device removed 0x887A0001, "sky fade: draw" the last thing in the crash report), and six earlier crash
+    // reports end in the fade as well. A switch without the fade is one hard cut and has never been in a crash report.
+    // The fade comes back on by default once it is rebuilt to draw from states it has seen in its own list.
+    bool  skyFade    = false;
 } gUi;
 // [Sky] crossfade: 1 = keep the next frame (the old sky), 2 = kept -> switch now, 3 = the old sky fading out
 std::atomic<int>     gFadeStage{0}, gFadePending{-1};
