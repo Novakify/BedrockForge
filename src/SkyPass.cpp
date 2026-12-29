@@ -2544,9 +2544,16 @@ void wfxBarrier(ID3D12GraphicsCommandList* l, ID3D12Resource* r, D3D12_RESOURCE_
 }
 } // namespace
 
-// The pass gives back quality to hold ~150+ FPS: frame time measured between our own draws (one per frame); above
-// 1/150 s the quality falls quickly, under 1/175 s it creeps back. 0 = cheapest look, 1 = full.
-namespace wfxperf { extern std::atomic<float> qualityPin; }
+// The pass gives back quality only when the pass ITSELF is what the frame is spending its time on.
+// (Before, 2026-11: it fell whenever the frame rate was under 150, whatever the reason - and quality 0 saves ~7% of a
+//  pass that costs about 1 ms. So on any PC that does not reach 150 FPS on its own (a 144 Hz v-sync, a mid-range GPU,
+//  a busy server hub) the look sat at its cheapest for good: no board script, no far rings, coarser clouds, for a
+//  twentieth of a millisecond. Release audit 2026-12-28: logs/worldfx/pass_ms.txt shows "quality 0" on most lines of
+//  a Cloud Sea session at 105-134 FPS with the pass at 0.6-2.3 ms.)
+// Now: the pass's own GPU time (the timestamp queries around it) against the frame. Over a third of the frame AND over
+// 3 ms: the quality gives ground, to 0.5 - and to 0 only when the pass alone is past half the frame. Otherwise it
+// climbs back to full. Without a pass timing (no timestamp queries) it only gives ground under 60 FPS.
+namespace wfxperf { extern std::atomic<float> qualityPin; extern std::atomic<float> ms; }
 float adaptQuality() {
     if (float const pin = wfxperf::qualityPin.load(); pin >= 0.0f) { gQuality = pin; return pin; }
     static int64_t lastUs = 0;
@@ -2557,12 +2564,12 @@ float adaptQuality() {
         float dt = float(now - lastUs) * 1e-6f;
         if (dt > 0.0f && dt < 0.25f) {
             ema = ema * 0.95f + dt * 0.05f;
-            // (audit: measured at night in a match, quality 0 saves ~7% of the pass (3.8 vs 4.1 ms) and costs the
-            //  boards their script and the far rings - and when the game itself is the limit (~140 FPS here) the
-            //  quality sat at 0 for nothing. It gives back down to 0.5; below that only under 110 FPS.)
-            float const floorQ = ema > 1.0f / 110.0f ? 0.0f : 0.5f;
-            if (ema > 1.0f / 150.0f) q = std::max(std::min(q, floorQ), q - 0.01f);
-            else if (ema < 1.0f / 160.0f) q = std::min(1.0f, q + 0.002f);   // (was 175: at 160-170 FPS the quality sat at its floor for good)
+            float const frameMs = ema * 1000.0f, passMs = wfxperf::ms.load();
+            bool  heavy, veryHeavy;
+            if (passMs > 0.0f) { heavy = passMs > 3.0f && passMs > frameMs * 0.34f; veryHeavy = passMs > 5.0f && passMs > frameMs * 0.5f; }
+            else               { heavy = frameMs > 1000.0f / 60.0f;                 veryHeavy = frameMs > 1000.0f / 40.0f; }
+            if (heavy) q = std::max(std::min(q, veryHeavy ? 0.0f : 0.5f), q - 0.01f);
+            else       q = std::min(1.0f, q + 0.004f);
         }
     }
     lastUs = now;
