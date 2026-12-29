@@ -481,12 +481,13 @@ void atmosTick() {
         else out += "rad 0\n";
         if (wx && wx->enabled) {
             out += std::format("wx 1\nwx_mode {}\nwx_intensity {:.2f}\nwx_wind {:.2f}\nwx_size {:.2f}\nwx_range {:.0f}\n", int(wx->num("mode", 0)), wx->num("intensity", 1.f), wx->num("wind", 0.45f), wx->num("size", 1.f), wx->num("range", 24.f));
-            out += std::format("wx_wet {:.2f}\n", int(wx->num("mode", 0)) == 0 ? wx->num("wet", 0.6f) : 0.f);
+            out += std::format("wx_wet {:.2f}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f);
         } else out += "wx 0\n";
         // lightning + sounds (rain only): the strike times are ours, so the flash (RF, from the wall clock) and the
         // thunder (here, a moment later: sound is slower than light) agree
         {
-            bool const rainOn = wx && wx->enabled && int(wx->num("mode", 0)) == 0;
+            bool const stormOn = wx && wx->enabled && int(wx->num("mode", 0)) == 3;   // Thunderstorm: strikes every few seconds, close, loud
+            bool const rainOn = (wx && wx->enabled && int(wx->num("mode", 0)) == 0) || stormOn;
             float const vol = rainOn ? wx->num("sounds", 0.5f) : 0.f;
             // (rain loop removed - Fernando 2026-11-20: "a weird noise that sounds nothing like rain"; thunder stays)
             try { weathersounds::rain(0.f); } catch (...) {}
@@ -496,14 +497,14 @@ void atmosTick() {
             auto rnd = [] { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return float(rs & 0xffffu) / 65535.f; };
             int64_t const wall = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
             if (rainOn && wx->flag("lightning", true)) {
-                if (nextStrike == 0) nextStrike = wall + 6000 + int64_t(rnd() * 10000.f);
+                if (nextStrike == 0) nextStrike = wall + (stormOn ? 2500 : 6000) + int64_t(rnd() * (stormOn ? 3000.f : 10000.f));
                 if (wall >= nextStrike) {
-                    lastStrike = wall; az = rnd() * 6.2831853f; nearK = rnd();
-                    thunderAt = wall + int64_t(400.f + (1.f - nearK) * 2600.f);
-                    nextStrike = wall + int64_t((14000.f + rnd() * 26000.f) / std::max(wx->num("intensity", 1.f), 0.3f));
+                    lastStrike = wall; az = rnd() * 6.2831853f; nearK = stormOn ? 0.45f + 0.55f * rnd() : rnd();
+                    thunderAt = wall + int64_t(stormOn ? 180.f + (1.f - nearK) * 1700.f : 400.f + (1.f - nearK) * 2600.f);
+                    nextStrike = wall + int64_t((stormOn ? 5000.f + rnd() * 9000.f : 14000.f + rnd() * 26000.f) / std::max(wx->num("intensity", 1.f), 0.3f));
                 }
                 out += std::format("wx_light 1\nwx_strike {} {:.3f} {:.2f}\n", lastStrike, az, nearK);
-                if (thunderAt && wall >= thunderAt) { thunderAt = 0; try { weathersounds::thunder(vol, nearK); } catch (...) {} }
+                if (thunderAt && wall >= thunderAt) { thunderAt = 0; try { weathersounds::thunder(stormOn ? std::min(vol * 1.4f, 1.f) : vol, nearK); } catch (...) {} }
             } else { nextStrike = 0; out += "wx_light 0\n"; }
         }
         if (auto* bk = r.find("bokeh"); bk && bk->enabled)
@@ -1564,8 +1565,8 @@ void registerBuiltins() {
         auto& rad = r.add("radiance", "Radiance", Category::Visual, "Glowing outlines on players, mobs and items (Renderer Foundation)", false);
         rad.choice("palette", "Palette", {"Accent", "Orchid", "Dream", "Custom"}, 0).slider("custom_hue", "Custom colour", 280.f, 0.f, 360.f, 5.f).slider("custom_sat", "Custom: how strong", 0.8f, 0.f, 1.f, 0.05f).slider("custom_bright", "Custom: brightness", 1.f, 0.2f, 1.f, 0.05f).slider("width", "Width", 2.f, 1.f, 5.f, 0.5f)
             .slider("glow", "Glow", 0.6f, 0.f, 1.f, 0.05f).slider("fill", "Fill", 0.2f, 0.f, 1.f, 0.05f).slider("speed", "Flow speed", 1.f, 0.f, 3.f, 0.05f);
-        auto& wxm = r.add("weather", "Weather", Category::Visual, "Sculpt the weather: glassy rain, soft snowfall and ember showers (Renderer Foundation)", false);
-        wxm.choice("mode", "Mode", {"Rain", "Snow", "Fire"}, 0).slider("intensity", "Intensity", 1.f, 0.1f, 2.f, 0.05f)
+        auto& wxm = r.add("weather", "Weather", Category::Visual, "Sculpt the weather: glassy rain, soft snowfall, ember showers or a full thunderstorm (Renderer Foundation)", false);
+        wxm.choice("mode", "Mode", {"Rain", "Snow", "Fire", "Thunderstorm"}, 0).slider("intensity", "Intensity", 1.f, 0.1f, 2.f, 0.05f)
             .slider("wind", "Wind", 0.45f, 0.f, 1.5f, 0.05f).slider("size", "Size", 1.f, 0.5f, 2.f, 0.05f).slider("range", "Range (blocks)", 24.f, 8.f, 40.f, 1.f)
             .slider("wet", "Wet ground (rain)", 0.6f, 0.f, 1.f, 0.05f).toggleSetting("lightning", "Lightning (rain)", true)
             .slider("sounds", "Sounds (rain, thunder)", 0.5f, 0.f, 1.f, 0.05f);
