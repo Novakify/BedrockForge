@@ -3070,7 +3070,8 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     bool wxFull = false;
     if (atm.wx) {
         if ((atm.wxMode < 0.5f || atm.wxMode > 1.5f) && atm.wxWet > 0.f) wxFull = true;   // rain: wet ground; fire: lava ground
-        if (atm.wxLight && atm.wxStrike > 0 && atm.wxMode < 0.5f) {                           // a lightning strike is playing
+        if (atm.wxMode > 2.5f) wxFull = true;                                               // thunderstorm: the storm's own light, always
+        if (atm.wxLight && atm.wxStrike > 0 && (atm.wxMode < 0.5f || atm.wxMode > 2.5f)) {   // a lightning strike is playing
             int64_t const wall = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
             if (wall - atm.wxStrike >= 0 && wall - atm.wxStrike < 1600) wxFull = true;
         }
@@ -3369,7 +3370,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
                 n = 1;
                 for (auto const& p : walked) {
                     acb.chP[n][0] = float(p.x - snap.pos[0]); acb.chP[n][1] = float(p.y - snap.pos[1]); acb.chP[n][2] = float(p.z - snap.pos[2]);
-                    float const grow = std::clamp(float(nowMs - p.born) / 3000.f, 0.f, 1.f);
+                    float const grow = std::clamp(float(nowMs - p.born) / 1500.f, 0.f, 1.f);
                     float fade = 1.f;
                     if (p.kill) { float const u = std::clamp(float(nowMs - p.kill) / 2500.f, 0.f, 1.f); fade = 1.f - u * u * (3.f - 2.f * u); }
                     acb.chP[n][3] = std::floor(grow * 1000.f) + fade * 0.999f;
@@ -3389,10 +3390,10 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             }
             if (atm.wx) {
                 acb.wx[0][0] = atm.wxMode; acb.wx[0][1] = atm.wxIntensity; acb.wx[0][2] = atm.wxWind; acb.wx[0][3] = atm.wxSize;
-                acb.wx[1][0] = atm.wxRange; acb.wx[1][1] = (atm.wxMode < 0.5f || atm.wxMode > 1.5f) ? atm.wxWet : 0.f;   // rain: wet ground; fire: lava ground
+                acb.wx[1][0] = atm.wxRange; acb.wx[1][1] = (atm.wxMode < 0.5f || atm.wxMode > 1.5f) ? atm.wxWet : 0.f;   // rain / thunderstorm: wet ground; fire: lava ground
                 acb.wx[1][3] = 1.f;   // (was stuck inside the comment above: the weather never drew in game - Fernando 2026-11-20 "only the sounds")
                 acb.wxL[3] = -1.f;
-                if (atm.wxLight && atm.wxStrike > 0 && atm.wxMode < 0.5f) {   // the strike time is Bedrock Forge's (wall clock): it plays the thunder
+                if (atm.wxLight && atm.wxStrike > 0 && (atm.wxMode < 0.5f || atm.wxMode > 2.5f)) {   // the strike time is Bedrock Forge's (wall clock): it plays the thunder
                     int64_t const wall = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                     float const age = float(wall - atm.wxStrike) / 1000.f;
                     if (age >= 0.f && age < 1.5f) {
