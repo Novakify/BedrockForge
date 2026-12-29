@@ -98,6 +98,7 @@ ByteAddressBuffer gDepth : register(t1);
 int2   clampPx(int2 p) { return clamp(p, int2(0, 0), int2(c4.xy) - 1); }
 float  rawDepth(int2 p) { p = clampPx(p); return float(gDepth.Load(uint(p.y) * uint(c4.w) + uint(p.x) * 4u) & 0xFFFFFFu) / 16777215.0; }
 static int2 gPx;   // the pixel being shaded (for effects that read the scene under them)
+static float2 gPxF;  // the same as floats (its ddx tells a coarse shading rate)
 float3 sceneAt(int2 p) {
     p = clampPx(p);
     uint  v = gScene.Load(uint(p.y) * uint(c4.z) + uint(p.x) * 4u);
@@ -223,7 +224,9 @@ float3 ambience(float3 rd, float dist, float night, float t, float2 px) {
                     float g = pow(saturate(sin(t * 4.0 + ph * 7.0)), 12.0);
                     shape += g * (exp(-abs(x) * 0.8 - y * y * 12.0) + exp(-abs(y) * 0.8 - x * x * 12.0)) * 0.8;
                 }
-                acc += (cc * (shape * 2.2 + halo * 1.6) + float3(1.0, 0.98, 0.95) * hotC * 1.6) * tw * fade * win * lerp(0.75, 1.0, night);
+                // (release audit: by day every light burned to a white blob over the sky - heavy-handed. In daylight the white heart and
+                //  the halo step back so the light keeps its colour; at night it is as it was.)
+                acc += (cc * (shape * 2.2 + halo * lerp(0.8, 1.6, night)) + float3(1.0, 0.98, 0.95) * hotC * lerp(0.55, 1.6, night)) * tw * fade * win * lerp(0.62, 1.0, night);
             }
         }
         // the next cell along the ray
@@ -1255,18 +1258,87 @@ float3 lavaDrops(float3 rd, float dist, float t) {
     }
     return L;
 }
-float3 weather(float3 rd, float dist, float t, float night) {
+// Weather, rebuilt for the release audit (2026-12-29: "almost nothing visible on a clear sky" - the rain was a few hair
+// lines of added light that a bright sky swallowed, the snow drew as upright capsules).
+//   * rain and snow are things in the air that COVER what is behind them, so they come back as a veil (rgb premultiplied
+//     tone, a = cover) that is laid over the frame, not as light added to it: pale streaks read against a noon sky, a
+//     dark hill and a night sky alike. Embers stay light (the returned colour).
+//   * six shells round you (1.6 .. 26 blocks), each cut into columns of equal WORLD width, so a flake is as wide as it
+//     is tall and streaks keep one thickness; nothing is thinner than ~1.3 shaded pixels (no crawling dashes at the
+//     coarse shading rate).
+//   * rain: long fast streaks with a bright head, each its own speed / length / lean, the far shells closing into a
+//     grey curtain. snow: round soft flakes that sway as they sink, the nearest ones big and out of focus.
+float wxPxAng() { return 2.0 * c0.w / c4.x * max(abs(ddx(gPxF.x)), 1.0); }   // the angle one shaded pixel covers
+float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
+    veil = 0;
     int   mode = int(wx0.x + 0.5);
     float lh   = length(rd.xz);
     if (lh < 1e-3) return 0;
     float3 L = 0;
     float  ang = atan2(rd.z, rd.x);
     float  slope = rd.y / lh;                                    // height per block of horizontal distance
+    [branch] if (mode < 2) {
+        float  pxA  = wxPxAng();
+        float  inten = wx0.y, size = wx0.w, reach = wx1.x / 24.0;
+        float3 tone = mode == 0 ? lerp(float3(0.80, 0.86, 0.95), float3(0.26, 0.31, 0.44), night)
+                                : lerp(float3(0.97, 0.98, 1.00), float3(0.50, 0.56, 0.70), night);
+        float  dens = clamp(sqrt(max(inten, 0.05)), 0.6, 1.7);   // more of it: closer columns, not only fuller ones
+        float  R = (mode == 0 ? 1.6 : 1.5) * reach;
+        [loop] for (int k = 0; k < 6; ++k, R *= 1.75) {
+            if (R / lh > dist) break;                            // the world is nearer: this shell (and the farther ones) is hidden
+            float fk   = float(k);
+            float y    = slope * R;                              // the height of the ray where it meets this shell
+            float gap  = (mode == 0 ? 0.26 + 0.07 * fk : 0.22 + 0.08 * fk) / dens;   // blocks between columns
+            float cols = floor(6.2831853 * R / gap);
+            float colW = 6.2831853 * R / cols;
+            float lean = wx0.z * (mode == 0 ? 0.16 : 0.30);       // the wind leans the fall
+            float u    = (ang + lean * y / R + fk * 1.618) / 6.2831853 * cols;
+            float c    = floor(u), fu = frac(u) - 0.5;
+            float h    = frac(sin(c * 12.9898 + fk * 78.233) * 43758.5453);
+            float h2   = frac(h * 91.17 + 0.31), h3 = frac(h * 37.73 + 0.57);
+            float a    = 0.0;
+            [branch] if (mode == 0) {
+                float per = 2.6 + 3.2 * h;                        // blocks between one drop and the next in this column
+                float sp  = 15.0 * (0.8 + 0.45 * h2);
+                float ph  = frac((y + t * sp) / per + h3) * per;   // 0 at the drop's head, growing up its tail
+                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk);
+                float wA  = max(0.0015 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
+                float dx  = fu * colW / R;
+                float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.38, abs(fu));
+                float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
+                float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
+                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h);
+            } else {
+                float per = (1.1 + 0.9 * h) / dens;
+                float sp  = 1.05 * (0.7 + 0.6 * h2);
+                float yy  = (y + t * sp) / per + h3;
+                float ph  = (frac(yy) - 0.5) * per;                // blocks above / below the flake
+                float sw  = 0.20 * sin(t * (0.5 + 0.6 * h2) + h * 40.0 + floor(yy) * 2.4);   // it sways inside its column
+                float dx  = (fu - sw) * colW;
+                float rad = max(size * (0.010 + 0.019 * h2) * (k == 0 ? 1.7 : k == 1 ? 1.25 : 1.0), 1.3 * pxA * R);   // real flakes, about three times life size
+                float r2  = (dx * dx + ph * ph) / (rad * rad);
+                float flake = k == 0 ? smoothstep(1.3, 0.2, r2) * 0.42      // the nearest: a soft out-of-focus disc
+                                     : exp(-r2 * 1.3);
+                float carry = step(frac(h3 + floor(yy) * 0.618), saturate(0.40 * inten + 0.04 * fk));
+                a = flake * carry * smoothstep(0.5, 0.40, abs(fu - sw)) * (0.92 - 0.06 * fk) * (0.55 + 0.45 * h);
+            }
+            a *= smoothstep(0.0, 0.6, dist - R / lh);              // it sinks into a wall softly, not with a cut
+            veil.rgb += (1.0 - veil.a) * tone * a;
+            veil.a   += (1.0 - veil.a) * a;
+        }
+        // the air itself: rain greys the distance into a curtain, snow whitens it a little
+        float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? 0.20 : 0.12);
+        float3 mt  = mode == 0 ? lerp(float3(0.66, 0.71, 0.78), float3(0.07, 0.085, 0.12), night)
+                               : lerp(float3(0.90, 0.92, 0.96), float3(0.12, 0.14, 0.19), night);
+        veil.rgb += (1.0 - veil.a) * mt * murk;
+        veil.a   += (1.0 - veil.a) * murk;
+        return 0;
+    }
     [unroll] for (int k = 0; k < 4; ++k) {
         float R = float(k == 0 ? 2.5 : k == 1 ? 5.0 : k == 2 ? 10.0 : 20.0) * (wx1.x / 24.0);
         if (R / lh > dist) break;                                // the world is nearer: this layer (and the farther ones) is hidden
         float y = slope * R;                                     // the height of the ray where it meets this cylinder
-        float cols = (mode == 0 ? 520.0 : mode == 1 ? 300.0 : 120.0) * (0.45 + 0.55 * float(k)) * wx0.y;
+        float cols = 300.0 * (0.45 + 0.55 * float(k)) * wx0.y;   // (rain and snow have their own shells above: this loop is the embers)
         float wa = ang + wx0.z * (mode == 0 ? 0.12 : 0.05) * y / R; // wind leans them
         float u  = wa / 6.2831853 * cols;
         float c  = floor(u), fu = frac(u) - 0.5;
@@ -1274,12 +1346,14 @@ float3 weather(float3 rd, float dist, float t, float night) {
         float h2 = frac(h * 91.17 + 0.31);
         // (Purxiy reference, weather Fire: falling ember STREAKS - motion-blurred orange lines of mixed length with a hot
         //  head - plus faint sparks, not rising dots)
-        float sp = mode == 0 ? 13.0 : mode == 1 ? 1.1 : -0.5;
-        float per = mode == 0 ? 9.0 : mode == 1 ? 5.0 : 7.0;
+        // (release audit: they were 0.07-block specks drifting UP tail first, one column in fourteen - a clear day showed
+        //  nothing. Now they fall, head first, as streaks you can read.)
+        float sp = 3.0;
+        float per = 3.5;
         float yy = y + t * sp * (0.85 + 0.3 * h2) + h * per;
         float ph = frac(yy / per) * per;                          // where in its drop period this ray is
         float width = (mode == 0 ? 0.08 : mode == 1 ? 0.30 : 0.05) * wx0.w / (1.0 + float(k) * 0.4);
-        float len   = (mode == 0 ? 0.9 : mode == 1 ? 0.12 : 0.07) * wx0.w * (1.2 - 0.15 * float(k));
+        float len   = 0.30 * wx0.w * (1.2 - 0.15 * float(k));
         float across = exp(-pow(fu / width, 2.0)) * smoothstep(0.5, 0.36, abs(fu));   // zero at the column edge (no seams)
         float along  = mode == 0 ? smoothstep(0.0, 0.25, ph) * smoothstep(len, len * 0.6, ph)
                      : mode == 1 ? exp(-pow((ph - len) / max(len * 0.7, 0.02), 2.0))
@@ -1288,7 +1362,7 @@ float3 weather(float3 rd, float dist, float t, float night) {
         if (h2 > 0.55 * wx0.y + 0.15) { along = 0; head = 0; }       // not every column carries one
         float fade = 1.0 - float(k) * 0.18;
         [branch] if (mode == 2) {
-            if (k > 1) continue;                                       // (only a few fine sparks in the air now: the drops are the show)
+            if (k > 2) continue;                                       // (the far shell stays empty: the drops are the show)
             float fl = 0.75 + 0.25 * sin(t * 9.0 + h * 40.0);
             float3 ec = lerp(float3(0.85, 0.12, 0.02), float3(1.0, 0.55, 0.12), pow(saturate(1.0 - ph / len), 2.0));
             float  glow = exp(-pow(fu / (width * 3.5), 2.0)) * smoothstep(0.5, 0.3, abs(fu));
@@ -2580,7 +2654,12 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         if (!sky) outL = lavaGround(outL, int2(px), q, rd, dist, t);
         else outL = outL * float3(0.92, 0.88, 0.9) + float3(0.12, 0.025, 0.005) * exp(-max(rd.y, 0.0) * 12.0) * wx1.y;   // the sky glows red low down
     }
-    [branch] if (wx1.w > 0.5 && !softSplit) outL += weather(rd, sky ? 1e4 : dist, t, night);
+    [branch] if (wx1.w > 0.5 && !softSplit) {
+        gPxF = px;
+        float4 wv; float3 wl = weather(rd, sky ? 1e4 : dist, t, night, wv);
+        float3 g = sqrt(max(outL, 0.0)) * (1.0 - wv.a) + wv.rgb;   // the veil is laid over the picture as it is shown (gamma 2)
+        outL = g * g + wl;
+    }
     float3 o = sqrt(max(outL + ambL, 0.0)) + (ign(px.yx + 13.7) - 0.5) / 255.0;
 #if ATMOS_DEPTH
     AtmosOut r;
@@ -2601,7 +2680,8 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 // glows lose nothing to it and the world under them stays pin sharp, because the world is not redrawn - only the
 // light is laid over it.
 // The frame is stored in gamma 2 (c), the light adds in linear (c*c + A): the overlay writes the exact difference
-// sqrt(c*c + A) - c for the pixel it reads, and the blend adds it.
+// sqrt(c*c + A) - c for the pixel it reads, and the blend adds it. Rain and snow cover the frame instead: they come
+// as a veil (premultiplied), so the blend is frame * (1 - a) + what the shader returns.
 float4 PSWorldFxAtmosSoft(VSOut i) : SV_Target {
     float2 px   = i.pos.xy;
     float  d    = rawDepth(int2(px));
@@ -2613,12 +2693,14 @@ float4 PSWorldFxAtmosSoft(VSOut i) : SV_Target {
     float  t    = c2.w;
     float3 SUN  = normalize(float3(-sin(c5.w * 6.2831853), cos(c5.w * 6.2831853), 0.12));
     float  night = smoothstep(-0.05, -0.25, SUN.y);
-    float3 A = 0;
+    float3 A = 0; float4 veil = 0;
+    gPxF = px;
     [branch] if (amb0.w > 0.0) A += ambience(rd, dist, night, t, px);
-    [branch] if (wx1.w > 0.5)  A += weather(rd, dist, t, night);
-    if (dot(A, 1.0) <= 0.0) discard;
+    [branch] if (wx1.w > 0.5)  A += weather(rd, dist, t, night, veil);
+    if (dot(A, 1.0) <= 0.0 && veil.a < 0.002) discard;
     float3 c  = sceneAt(int2(px));
-    float3 dl = sqrt(c * c + A) - c;
-    if (max(dl.r, max(dl.g, dl.b)) < 0.4 / 255.0) discard;   // under half a step of the 8-bit frame: nothing to add (no hard rim on dark ground)
-    return float4(dl + (ign(px.yx + 13.7) - 0.5) / 255.0, 1.0);
+    float3 v  = c * (1.0 - veil.a) + veil.rgb;                 // the frame under the veil (rain / snow cover it)
+    float3 dl = sqrt(v * v + A) - c * (1.0 - veil.a);           // what the blend adds to frame * (1 - a)
+    if (veil.a < 0.002 && max(dl.r, max(dl.g, dl.b)) < 0.4 / 255.0) discard;   // under half a step of the 8-bit frame: nothing to add
+    return float4(dl + (ign(px.yx + 13.7) - 0.5) / 255.0, veil.a);
 }

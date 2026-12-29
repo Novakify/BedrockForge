@@ -1305,9 +1305,9 @@ ComPtr<ID3D12PipelineState> makeWfxPso(ID3D12Device* dev, GamePso const& g, bool
         auto& r0 = d.BlendState.RenderTarget[0];
         r0.BlendEnable = TRUE, r0.SrcBlend = D3D12_BLEND_SRC_ALPHA, r0.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
     }
-    if (atmosSoft) {   // light laid over the frame: the frame + what the shader returns
+    if (atmosSoft) {   // laid over the frame: frame * (1 - a) + what the shader returns (a = 0 for pure light)
         auto& r0 = d.BlendState.RenderTarget[0];
-        r0.BlendEnable = TRUE, r0.SrcBlend = D3D12_BLEND_ONE, r0.DestBlend = D3D12_BLEND_ONE;
+        r0.BlendEnable = TRUE, r0.SrcBlend = D3D12_BLEND_ONE, r0.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
     }
     d.BlendState.IndependentBlendEnable = g.numRt > 1;
     d.SampleMask                        = UINT_MAX;
