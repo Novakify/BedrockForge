@@ -19,7 +19,7 @@ cbuffer C : register(b0) {
     float4 c0;  // xyz = camera forward, w = tan(fovx/2)
     float4 c1;  // xyz = camera right,   w = tan(fovy/2)
     float4 c2;  // xyz = camera up,      w = time (s)
-    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures), y = ground (world y), z = quality 0..1, w = frame seed
+    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft), y = ground (world y), z = quality 0..1, w = frame seed
     float4 c4;  // xy = target size, z = scene row pitch (bytes), w = depth row pitch (bytes)
     float4 c5;  // xyz = camera position (world, wrapped for noise), w = time of day (0 noon .. 1)
     float4 c6;  // haze colour A (linear), w = strength
@@ -98,6 +98,7 @@ ByteAddressBuffer gDepth : register(t1);
 int2   clampPx(int2 p) { return clamp(p, int2(0, 0), int2(c4.xy) - 1); }
 float  rawDepth(int2 p) { p = clampPx(p); return float(gDepth.Load(uint(p.y) * uint(c4.w) + uint(p.x) * 4u) & 0xFFFFFFu) / 16777215.0; }
 static int2 gPx;   // the pixel being shaded (for effects that read the scene under them)
+static float2 gPxF;  // the same as floats (its ddx tells a coarse shading rate)
 float3 sceneAt(int2 p) {
     p = clampPx(p);
     uint  v = gScene.Load(uint(p.y) * uint(c4.z) + uint(p.x) * 4u);
@@ -223,7 +224,9 @@ float3 ambience(float3 rd, float dist, float night, float t, float2 px) {
                     float g = pow(saturate(sin(t * 4.0 + ph * 7.0)), 12.0);
                     shape += g * (exp(-abs(x) * 0.8 - y * y * 12.0) + exp(-abs(y) * 0.8 - x * x * 12.0)) * 0.8;
                 }
-                acc += (cc * (shape * 2.2 + halo * 1.6) + float3(1.0, 0.98, 0.95) * hotC * 1.6) * tw * fade * win * lerp(0.75, 1.0, night);
+                // (release audit: by day every light burned to a white blob over the sky - heavy-handed. In daylight the white heart and
+                //  the halo step back so the light keeps its colour; at night it is as it was.)
+                acc += (cc * (shape * 2.2 + halo * lerp(0.8, 1.6, night)) + float3(1.0, 0.98, 0.95) * hotC * lerp(0.55, 1.6, night)) * tw * fade * win * lerp(0.62, 1.0, night);
             }
         }
         // the next cell along the ray
@@ -1060,40 +1063,50 @@ float3 cosmetics(float3 P, float3 rd, float dist, bool sky, float t) {
 
 float lum3(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float3 chroma(float3 c, float3 P, bool sky, float spareC) {
-    // (Fernando 2026-11-19: next to Purxiy it "pales". The colour now bleeds in like wet paint: a ragged, flowing edge
-    //  (no clean circles), a bright saturated rim where it is spreading, and fresh colour a little richer than life
-    //  before it settles; the waiting world is a cool, slightly deeper grey so the colour pops against it.)
-    float k = max(1.0 - spareC, ch0.w);                            // living things keep their colour
-    float rim = 0.0;
-    int n = min(int(ch1.w), 48);
-    float const R2 = (ch1.x + 3.0) * (ch1.x + 3.0);
-    // (round 3, from Fernando's Purxiy Chroma clip, 214-226 s: "the world waits in grey" - a soft lavender grey - and
-    //  the colour comes back BLOCK BY BLOCK in a round patch that grows out from where you are and keeps growing;
-    //  every block is either back in colour or still grey (a quick pop), the patch edge a clean round staircase of
-    //  blocks with a little unevenness, never overlapping blotches.)
+    // Round 4 (Fernando 2026-12-29: "ours is choppy - you walk forward, it takes a minute and then boom, it instantly
+    // colours a spot. The original is buttery smooth, the colour comes like a wave as you walk in, supernatural").
+    // What was wrong: a colour patch was only dropped every ~2.4 blocks walked, it appeared whole at its full size,
+    // every block flipped at once, and the "growth" was tied to the END of a patch's life, so nothing ever grew.
+    // Now the colour is ONE flowing shape:
+    //   * point 0 is you, this very frame: a disc of colour that moves with you, so the front never waits for a drop
+    //   * the points you leave behind are born under that disc at its own size (nothing pops) and then swell outward
+    //     for a few seconds - the wave that keeps rolling out over the ground you crossed
+    //   * all of them melt into one field (a smooth union), its edge a soft gradient a block wide that breathes a
+    //     little, with a lit, saturated crest riding the moving front; behind the crest the colour settles
+    //   * the old end of the trail shrinks away smoothly instead of vanishing
+    // chP[i].w = floor(grow * 1000) + fade * 0.999  (grow 0 just born .. 1 full size; fade 1 fresh .. 0 forgotten)
+    float keep = max(1.0 - spareC, ch0.w);                         // living things keep their colour
+    int   n = min(int(ch1.w), 48);
+    float B = ch1.x;                                               // the brush: a patch's full radius, in blocks
+    float const R2 = (B + 3.5) * (B + 3.5);
     float3 wq = P + c5.xyz;
-    float3 blk = sky ? wq : floor(wq + normalize(P) * 0.02) + 0.5;      // the block this pixel belongs to
-    float3 Pb  = blk - c5.xyz;
-    float  jit = (frac(sin(dot(blk, float3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * 0.35;
-    [loop] for (int i = 0; i < n && k < 0.999; ++i) {               // chP.w = the fade (CPU), 1 fresh .. 0 forgotten
-        float3 d = Pb - chP[i].xyz;
-        if (dot(d, d) > R2 * 1.8) continue;
-        float  w  = chP[i].w;
-        float  grow = saturate((1.0 - w) * 3.0);                     // the patch grows out over the first third of its life
-        float  rr = ch1.x * (0.45 + 1.2 * grow);
-        float  r  = length(float2(d.x, d.z)) + max(abs(d.y) - 3.0, 0.0) * 0.6 + jit;
-        float  e  = 1.0 - smoothstep(rr - 0.12, rr + 0.12, r);          // a block flips within a step of the edge: crisp
-        float  a  = saturate(w * 5.0);                                  // and it holds until the very end
-        rim = max(rim, a * exp(-pow((r - rr) / 0.6, 2.0)) * (1.0 - grow * 0.6));
-        k = max(k, e * a);
+    // the edge breathes: two slow octaves of world noise push it in and out by about a third of a block
+    float wob = sky ? 0.0 : (vnoise2(wq.xz * 0.55 + c2.w * 0.07) - 0.5) * 0.9 + (vnoise2(wq.xz * 1.9 - c2.w * 0.11) - 0.5) * 0.3;
+    float sumE = 0.0, sumA = 0.0;
+    [loop] for (int i = 0; i < n; ++i) {
+        float3 d = P - chP[i].xyz;
+        if (dot(d, d) > R2) continue;
+        float  g    = floor(chP[i].w) * 0.001;
+        float  fade = frac(chP[i].w) / 0.999;
+        float  ge   = 1.0 - (1.0 - g) * (1.0 - g) * (1.0 - g);          // swells fast, settles slowly
+        float  rr   = B * (i == 0 ? 0.5 : 0.5 + 0.5 * ge) * (0.15 + 0.85 * fade) - (1.0 - fade) * 1.5;
+        float  r    = length(float2(d.x, d.z)) + max(abs(d.y) - 3.0, 0.0) * 0.6;
+        float  e    = exp(min(2.4 * (rr - r), 30.0));                    // smooth union: log-sum-exp of the signed depths
+        sumE += e;
+        sumA += e * (1.0 - g);                                           // how fresh the front is here (1 = spreading now)
     }
+    float f     = sumE > 0.0 ? log(sumE) / 2.4 + wob : -50.0;            // > 0 inside the colour, in blocks
+    float k     = max(keep, smoothstep(-0.75, 0.55, f));
+    float fresh = sumE > 0.0 ? saturate(sumA / sumE) : 0.0;
+    float crest = exp(-pow((f + 0.15) / 0.42, 2.0)) * (0.35 + 0.65 * fresh);     // the lit line on the moving front
+    float wake  = saturate(1.0 - f / 3.0) * step(0.0, f) * fresh;                 // just behind it the colour runs rich
     float  lc   = lum3(c);
-    float3 grey = (0.10 + 0.95 * lc) * ch0.rgb / max(lum3(ch0.rgb), 0.05);   // a soft, light grey in the chosen tint (the clip: pale lavender)
-    float3 rich = lerp(lc.xxx, c, 1.25);                                               // fresh colour: a little richer
-    float3 col  = lerp(c, max(rich, 0.0), saturate(k) * 0.6);
-    float3 o    = lerp(grey, col, saturate(k));
-    float3 vivid = max(lerp(lc.xxx, c, 2.2), 0.0) * 1.15 + 0.02;                      // the spreading edge, saturated and lit
-    return lerp(o, vivid, saturate(rim) * saturate(k) * 0.25);   // the blocks just turned glow a little richer
+    float3 grey = (0.10 + 0.95 * lc) * ch0.rgb / max(lum3(ch0.rgb), 0.05);        // the waiting world: a soft grey in the chosen tint
+    float3 rich = max(lerp(lc.xxx, c, 1.22 + 0.55 * wake), 0.0);                  // colour back, a little richer than life
+    float3 o    = lerp(grey, rich, saturate(k));
+    float3 vivid = max(lerp(lc.xxx, c, 2.3), 0.0) * 1.22 + ch0.rgb * 0.05 + 0.03; // the crest: saturated and lit
+    o = lerp(o, vivid, saturate(crest) * (1.0 - keep) * 0.7);
+    return o + ch0.rgb * crest * (1.0 - keep) * 0.08 * (0.4 + lc);                // and a breath of light in the tint
 }
 // Radiance, round 3 (Fernando 2026-11-20: "v2 looks super ugly - it should look like a lighter version of our
 // Ascension aura, not as crazy but very similar, colour customisable, glow"). Every nearby player / mob wears a soft
@@ -1255,18 +1268,87 @@ float3 lavaDrops(float3 rd, float dist, float t) {
     }
     return L;
 }
-float3 weather(float3 rd, float dist, float t, float night) {
+// Weather, rebuilt for the release audit (2026-12-29: "almost nothing visible on a clear sky" - the rain was a few hair
+// lines of added light that a bright sky swallowed, the snow drew as upright capsules).
+//   * rain and snow are things in the air that COVER what is behind them, so they come back as a veil (rgb premultiplied
+//     tone, a = cover) that is laid over the frame, not as light added to it: pale streaks read against a noon sky, a
+//     dark hill and a night sky alike. Embers stay light (the returned colour).
+//   * six shells round you (1.6 .. 26 blocks), each cut into columns of equal WORLD width, so a flake is as wide as it
+//     is tall and streaks keep one thickness; nothing is thinner than ~1.3 shaded pixels (no crawling dashes at the
+//     coarse shading rate).
+//   * rain: long fast streaks with a bright head, each its own speed / length / lean, the far shells closing into a
+//     grey curtain. snow: round soft flakes that sway as they sink, the nearest ones big and out of focus.
+float wxPxAng() { return 2.0 * c0.w / c4.x * max(abs(ddx(gPxF.x)), 1.0); }   // the angle one shaded pixel covers
+float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
+    veil = 0;
     int   mode = int(wx0.x + 0.5);
     float lh   = length(rd.xz);
     if (lh < 1e-3) return 0;
     float3 L = 0;
     float  ang = atan2(rd.z, rd.x);
     float  slope = rd.y / lh;                                    // height per block of horizontal distance
+    [branch] if (mode < 2) {
+        float  pxA  = wxPxAng();
+        float  inten = wx0.y, size = wx0.w, reach = wx1.x / 24.0;
+        float3 tone = mode == 0 ? lerp(float3(0.80, 0.86, 0.95), float3(0.26, 0.31, 0.44), night)
+                                : lerp(float3(0.97, 0.98, 1.00), float3(0.50, 0.56, 0.70), night);
+        float  dens = clamp(sqrt(max(inten, 0.05)), 0.6, 1.7);   // more of it: closer columns, not only fuller ones
+        float  R = (mode == 0 ? 1.6 : 1.5) * reach;
+        [loop] for (int k = 0; k < 6; ++k, R *= 1.75) {
+            if (R / lh > dist) break;                            // the world is nearer: this shell (and the farther ones) is hidden
+            float fk   = float(k);
+            float y    = slope * R;                              // the height of the ray where it meets this shell
+            float gap  = (mode == 0 ? 0.26 + 0.07 * fk : 0.22 + 0.08 * fk) / dens;   // blocks between columns
+            float cols = floor(6.2831853 * R / gap);
+            float colW = 6.2831853 * R / cols;
+            float lean = wx0.z * (mode == 0 ? 0.16 : 0.30);       // the wind leans the fall
+            float u    = (ang + lean * y / R + fk * 1.618) / 6.2831853 * cols;
+            float c    = floor(u), fu = frac(u) - 0.5;
+            float h    = frac(sin(c * 12.9898 + fk * 78.233) * 43758.5453);
+            float h2   = frac(h * 91.17 + 0.31), h3 = frac(h * 37.73 + 0.57);
+            float a    = 0.0;
+            [branch] if (mode == 0) {
+                float per = 2.6 + 3.2 * h;                        // blocks between one drop and the next in this column
+                float sp  = 15.0 * (0.8 + 0.45 * h2);
+                float ph  = frac((y + t * sp) / per + h3) * per;   // 0 at the drop's head, growing up its tail
+                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk);
+                float wA  = max(0.0015 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
+                float dx  = fu * colW / R;
+                float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.38, abs(fu));
+                float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
+                float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
+                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h);
+            } else {
+                float per = (1.1 + 0.9 * h) / dens;
+                float sp  = 1.05 * (0.7 + 0.6 * h2);
+                float yy  = (y + t * sp) / per + h3;
+                float ph  = (frac(yy) - 0.5) * per;                // blocks above / below the flake
+                float sw  = 0.20 * sin(t * (0.5 + 0.6 * h2) + h * 40.0 + floor(yy) * 2.4);   // it sways inside its column
+                float dx  = (fu - sw) * colW;
+                float rad = max(size * (0.010 + 0.019 * h2) * (k == 0 ? 1.7 : k == 1 ? 1.25 : 1.0), 1.3 * pxA * R);   // real flakes, about three times life size
+                float r2  = (dx * dx + ph * ph) / (rad * rad);
+                float flake = k == 0 ? smoothstep(1.3, 0.2, r2) * 0.42      // the nearest: a soft out-of-focus disc
+                                     : exp(-r2 * 1.3);
+                float carry = step(frac(h3 + floor(yy) * 0.618), saturate(0.40 * inten + 0.04 * fk));
+                a = flake * carry * smoothstep(0.5, 0.40, abs(fu - sw)) * (0.92 - 0.06 * fk) * (0.55 + 0.45 * h);
+            }
+            a *= smoothstep(0.0, 0.6, dist - R / lh);              // it sinks into a wall softly, not with a cut
+            veil.rgb += (1.0 - veil.a) * tone * a;
+            veil.a   += (1.0 - veil.a) * a;
+        }
+        // the air itself: rain greys the distance into a curtain, snow whitens it a little
+        float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? 0.20 : 0.12);
+        float3 mt  = mode == 0 ? lerp(float3(0.66, 0.71, 0.78), float3(0.07, 0.085, 0.12), night)
+                               : lerp(float3(0.90, 0.92, 0.96), float3(0.12, 0.14, 0.19), night);
+        veil.rgb += (1.0 - veil.a) * mt * murk;
+        veil.a   += (1.0 - veil.a) * murk;
+        return 0;
+    }
     [unroll] for (int k = 0; k < 4; ++k) {
         float R = float(k == 0 ? 2.5 : k == 1 ? 5.0 : k == 2 ? 10.0 : 20.0) * (wx1.x / 24.0);
         if (R / lh > dist) break;                                // the world is nearer: this layer (and the farther ones) is hidden
         float y = slope * R;                                     // the height of the ray where it meets this cylinder
-        float cols = (mode == 0 ? 520.0 : mode == 1 ? 300.0 : 120.0) * (0.45 + 0.55 * float(k)) * wx0.y;
+        float cols = 300.0 * (0.45 + 0.55 * float(k)) * wx0.y;   // (rain and snow have their own shells above: this loop is the embers)
         float wa = ang + wx0.z * (mode == 0 ? 0.12 : 0.05) * y / R; // wind leans them
         float u  = wa / 6.2831853 * cols;
         float c  = floor(u), fu = frac(u) - 0.5;
@@ -1274,12 +1356,14 @@ float3 weather(float3 rd, float dist, float t, float night) {
         float h2 = frac(h * 91.17 + 0.31);
         // (Purxiy reference, weather Fire: falling ember STREAKS - motion-blurred orange lines of mixed length with a hot
         //  head - plus faint sparks, not rising dots)
-        float sp = mode == 0 ? 13.0 : mode == 1 ? 1.1 : -0.5;
-        float per = mode == 0 ? 9.0 : mode == 1 ? 5.0 : 7.0;
+        // (release audit: they were 0.07-block specks drifting UP tail first, one column in fourteen - a clear day showed
+        //  nothing. Now they fall, head first, as streaks you can read.)
+        float sp = 3.0;
+        float per = 3.5;
         float yy = y + t * sp * (0.85 + 0.3 * h2) + h * per;
         float ph = frac(yy / per) * per;                          // where in its drop period this ray is
         float width = (mode == 0 ? 0.08 : mode == 1 ? 0.30 : 0.05) * wx0.w / (1.0 + float(k) * 0.4);
-        float len   = (mode == 0 ? 0.9 : mode == 1 ? 0.12 : 0.07) * wx0.w * (1.2 - 0.15 * float(k));
+        float len   = 0.30 * wx0.w * (1.2 - 0.15 * float(k));
         float across = exp(-pow(fu / width, 2.0)) * smoothstep(0.5, 0.36, abs(fu));   // zero at the column edge (no seams)
         float along  = mode == 0 ? smoothstep(0.0, 0.25, ph) * smoothstep(len, len * 0.6, ph)
                      : mode == 1 ? exp(-pow((ph - len) / max(len * 0.7, 0.02), 2.0))
@@ -1288,7 +1372,7 @@ float3 weather(float3 rd, float dist, float t, float night) {
         if (h2 > 0.55 * wx0.y + 0.15) { along = 0; head = 0; }       // not every column carries one
         float fade = 1.0 - float(k) * 0.18;
         [branch] if (mode == 2) {
-            if (k > 1) continue;                                       // (only a few fine sparks in the air now: the drops are the show)
+            if (k > 2) continue;                                       // (the far shell stays empty: the drops are the show)
             float fl = 0.75 + 0.25 * sin(t * 9.0 + h * 40.0);
             float3 ec = lerp(float3(0.85, 0.12, 0.02), float3(1.0, 0.55, 0.12), pow(saturate(1.0 - ph / len), 2.0));
             float  glow = exp(-pow(fu / (width * 3.5), 2.0)) * smoothstep(0.5, 0.3, abs(fu));
@@ -2364,10 +2448,32 @@ float3 cuteEyes(float3 o, float3 P) {
 float3 cuteWorld(float3 L, float3 P, float3 rd, float dist, bool sky, float t) {
     float soft = saturate(cu0.w);
     float lumC = dot(L, float3(0.2126, 0.7152, 0.0722));
-    // pastel: colours lifted toward a milky pink-lilac, contrast eased
-    float3 pastel = lerp(L, lumC * float3(1.0, 0.84, 0.95) + 0.12, 0.42 * cu1.z) * (0.94 + 0.08 * soft);
-    pastel = lerp(pastel, sqrt(max(pastel, 0.0)) * 0.95, 0.25 * soft);
-    float3 o = lerp(L, pastel, cu1.z > 0.0 ? 1.0 : 0.0);
+    // Release audit 2026-12-29 (Fernando: "cheap, like nothing really changed"): the old grade mixed every colour 42%
+    // toward its own grey plus a flat lift - a milky fog over the game, the opposite of cute. A candy grade keeps the
+    // colours and makes them sweeter:
+    //   * colours a little MORE saturated, not less; shadows fill with lilac instead of going grey; lights warm to pink-white
+    //   * a soft-focus glow: bright parts of the picture bleed a little (six taps of the frame round the pixel)
+    //   * candy air: distance melts into the blush colour, and the sky blushes toward the horizon
+    float z = cu1.z;
+    float3 g = max(lerp(lumC.xxx, L, 1.0 + 0.32 * z), 0.0);
+    float3 lift = float3(0.085, 0.058, 0.120) * z;
+    g = g + lift * (1.0 - saturate(g));                                   // shadows: lilac, never black
+    g *= lerp(float3(1.0, 1.0, 1.0), float3(1.10, 1.00, 1.07), z);        // lights lean pink-white
+    [branch] if (soft > 0.0) {
+        float3 bl = 0; float rr = c4.y * 0.0075;
+        float a0 = ign(float2(gPx)) * 1.0471976;
+        [unroll] for (int b = 0; b < 6; ++b) {
+            float a = a0 + float(b) * 1.0471976, rk = rr * (b % 2 == 0 ? 1.0 : 0.55);
+            float3 sc = sceneAt(gPx + int2(cos(a) * rk, sin(a) * rk)); bl += sc * sc;
+        }
+        bl /= 6.0;
+        g += bl * smoothstep(0.22, 0.85, lum3(bl)) * 0.30 * soft;          // the bleed of the bright parts
+        g = lerp(g, bl * lerp(float3(1.0, 1.0, 1.0), float3(1.10, 1.00, 1.07), z) + lift, 0.10 * soft);   // and a breath of softness everywhere
+    }
+    float3 airC = lerp(cu0.rgb, float3(1.0, 0.90, 1.0), 0.5);
+    if (sky) g = lerp(g, airC * (0.75 + 0.35 * lumC), 0.50 * z * exp(-max(rd.y, 0.0) * 3.2));
+    else     g = lerp(g, airC * (0.50 + 0.55 * lumC), (1.0 - exp(-dist * 0.014)) * 0.42 * z);
+    float3 o = lerp(L, g, z > 0.0 ? 1.0 : 0.0);
     [branch] if (!sky && cu1.w > 1.5) o = cuteEyes(o, P);
     // hearts drifting up in the air around you (a few per cell of a 3-block grid, depth-tested)
     float3 hl = 0;
@@ -2519,7 +2625,8 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         }
     }
     float3 ambL = 0;
-    [branch] if (amb0.w > 0.0) ambL = ambience(rd, sky ? 1e4 : dist, night, t, px);
+    bool const softSplit = (fl & 32u) != 0u;   // the drifting lights and the falling weather have their own draw (PSWorldFxAtmosSoft)
+    [branch] if (amb0.w > 0.0 && !softSplit) ambL = ambience(rd, sky ? 1e4 : dist, night, t, px);
     float3 nq  = cross(ddx(q), ddy(q));                       // the surface's facing, from the depth around this pixel
     float  upN = abs(nq.y) / max(length(nq), 1e-9);
     gPx = int2(px);
@@ -2535,8 +2642,11 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     [branch] if ((fl & 2u) != 0u && c6.w > 0.0) {
         float H   = c7.w, clr = c8.x;
         float t0  = min(clr, dist);
-        float od  = hazeDepth(camY + rd.y * t0, rd, max(dist - t0, 0.0), c3.y, H * 0.5) * (0.010 + 0.030 * c6.w);
-        float fog = (1.0 - exp(-od)) * c6.w * 1.25;
+        // (release audit 2026-12-29, Fernando: "like nothing really changed" - at the default strength a block 30 away
+        //  took a quarter of the tint. The air is denser now, it carries more of its own colour, and the whole picture
+        //  leans a little into the palette so the look is there even up close.)
+        float od  = hazeDepth(camY + rd.y * t0, rd, max(dist - t0, 0.0), c3.y, H * 0.5) * (0.018 + 0.052 * c6.w);
+        float fog = (1.0 - exp(-od)) * min(c6.w * 1.9, 1.0);
         fog = saturate(fog) * smoothstep(clr * 0.5, clr * 1.5 + 1.0, dist);
         // the colour drifts across the world between the palette's two colours
         float3 wp  = (c5.xyz + rd * min(dist, 80.0)) * 0.012 + float3(t * 0.010 * c8.y, 0.0, t * 0.006 * c8.y);
@@ -2545,16 +2655,20 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         hc *= lerp(1.0, 0.22, night);                                // dim at night
         float  mu  = dot(rd, LIT);
         hc += lerp(float3(1.0, 0.82, 0.62), float3(0.55, 0.62, 1.0), night) * pow(saturate(mu), 8.0) * c8.z * 0.6 * litK;   // glow toward the sun / moon
-        if (sky) fog *= 0.55 * smoothstep(0.45, 0.0, rd.y);         // the sky: only toward the horizon
+        if (sky) fog *= 0.85 * smoothstep(0.62, 0.0, rd.y);         // the sky: a wide band of colour up from the horizon
         float m = (fl & 8u) != 0u ? spare : 1.0;                     // players and mobs keep their colours
         fog *= m;
         float3 behind = col * trans + acc;
-        float3 tinted = behind * hc * 1.45 + hc * lerp(0.16, 0.03, night);   // the world takes on the colour, and the air holds a little of it
+        float3 hn = hc / max(lum3(hc), 0.05);
+        behind = lerp(behind, behind * hn, 0.16 * min(c6.w * 2.0, 1.0) * m);                     // the whole picture leans into the palette
+        float3 tinted = lerp(behind * hc * 1.35, hc * lerp(0.62, 0.07, night), 0.5);            // far things take the colour, and the air itself holds it
         outL = lerp(behind, tinted, fog);
         drew = true;
     }
     // audit: Radiance alone only writes its outlines (it cost 0.85 ms at 4K writing every pixel with nobody near)
-    bool const post = ch0.w > -0.5 || wx1.w > 0.5 || bk0.w > 0.0 || cy0.w > 0.0 || cu1.w > 0.5;
+    // (with the particles in their own draw, weather only touches every pixel for its wet / lava ground and a lightning flash)
+    bool const wxPost = wx1.w > 0.5 && (!softSplit || wx1.y > 0.0 || wxL.x > 0.0 || (wxL.w >= 0.0 && wxL.w <= 0.35));
+    bool const post = ch0.w > -0.5 || wxPost || bk0.w > 0.0 || cy0.w > 0.0 || cu1.w > 0.5;
     float3 radL = 0;
     [branch] if (rad1.w > 0.5 && aInfo.x > 0.5) radL = radiance(int2(px), q, zc);   // (the sky too: the aura spills over it)   // outlines on players / mobs / items
     if (!drew && trans > 0.998 && dot(ambL, 1.0) < 0.002 && !post && dot(radL, 1.0) < 0.002 && overC.a < 0.002) discard;
@@ -2577,7 +2691,12 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         if (!sky) outL = lavaGround(outL, int2(px), q, rd, dist, t);
         else outL = outL * float3(0.92, 0.88, 0.9) + float3(0.12, 0.025, 0.005) * exp(-max(rd.y, 0.0) * 12.0) * wx1.y;   // the sky glows red low down
     }
-    [branch] if (wx1.w > 0.5) outL += weather(rd, sky ? 1e4 : dist, t, night);
+    [branch] if (wx1.w > 0.5 && !softSplit) {
+        gPxF = px;
+        float4 wv; float3 wl = weather(rd, sky ? 1e4 : dist, t, night, wv);
+        float3 g = sqrt(max(outL, 0.0)) * (1.0 - wv.a) + wv.rgb;   // the veil is laid over the picture as it is shown (gamma 2)
+        outL = g * g + wl;
+    }
     float3 o = sqrt(max(outL + ambL, 0.0)) + (ign(px.yx + 13.7) - 0.5) / 255.0;
 #if ATMOS_DEPTH
     AtmosOut r;
@@ -2588,4 +2707,37 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 #else
     return float4(o, 1.0);
 #endif
+}
+
+// ---- the soft overlay: Ambience's drifting lights and Weather's falling rain / snow / embers, on their own.
+// (Release audit 2026-12-29: at 4K the one full-rate pass cost 2.4 ms with Ambience and 3 ms with Weather - 165 FPS
+//  down to 118 / 110 - because every pixel walked the particle grid AND rewrote the whole frame.) These are light
+// added in the air: nothing here reshapes the picture under it. So they are drawn as a blended overlay that only
+// touches pixels a particle reaches, and the draw may shade one sample per 2x2 pixels (variable rate shading): soft
+// glows lose nothing to it and the world under them stays pin sharp, because the world is not redrawn - only the
+// light is laid over it.
+// The frame is stored in gamma 2 (c), the light adds in linear (c*c + A): the overlay writes the exact difference
+// sqrt(c*c + A) - c for the pixel it reads, and the blend adds it. Rain and snow cover the frame instead: they come
+// as a veil (premultiplied), so the blend is frame * (1 - a) + what the shader returns.
+float4 PSWorldFxAtmosSoft(VSOut i) : SV_Target {
+    float2 px   = i.pos.xy;
+    float  d    = rawDepth(int2(px));
+    bool   sky  = isSky(d);
+    float2 ndc  = float2(px.x / c4.x * 2.0 - 1.0, 1.0 - px.y / c4.y * 2.0);
+    float3 ray  = c0.xyz + c1.xyz * (ndc.x * c0.w) + c2.xyz * (ndc.y * c1.w);
+    float  dist = sky ? 1e4 : length(ray) * viewZ(d);
+    float3 rd   = ray / length(ray);
+    float  t    = c2.w;
+    float3 SUN  = normalize(float3(-sin(c5.w * 6.2831853), cos(c5.w * 6.2831853), 0.12));
+    float  night = smoothstep(-0.05, -0.25, SUN.y);
+    float3 A = 0; float4 veil = 0;
+    gPxF = px;
+    [branch] if (amb0.w > 0.0) A += ambience(rd, dist, night, t, px);
+    [branch] if (wx1.w > 0.5)  A += weather(rd, dist, t, night, veil);
+    if (dot(A, 1.0) <= 0.0 && veil.a < 0.002) discard;
+    float3 c  = sceneAt(int2(px));
+    float3 v  = c * (1.0 - veil.a) + veil.rgb;                 // the frame under the veil (rain / snow cover it)
+    float3 dl = sqrt(v * v + A) - c * (1.0 - veil.a);           // what the blend adds to frame * (1 - a)
+    if (veil.a < 0.002 && max(dl.r, max(dl.g, dl.b)) < 0.4 / 255.0) discard;   // under half a step of the 8-bit frame: nothing to add
+    return float4(dl + (ign(px.yx + 13.7) - 0.5) / 255.0, veil.a);
 }
