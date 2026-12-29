@@ -1048,7 +1048,7 @@ void cumulus(float x, float y, float z, vec3 lit, vec3 shade, vec3 sunC, vec3 ho
     float occl = sm(cl, cl + 0.28, n2);
     float lightK = clamp(1.0 - occl * 0.5 * (0.4 + 0.6 * core), 0.0, 1.0);
     float base = sm(0.0, 0.25, n - n2 + 0.08);                     // the side away from the sun: a greyer base
-    float dk = PRESET == 45 ? 0.55 : 1.0; // [LyricsForge] Mirror Sky: almost-white clouds, only a hint of grey in the cores
+    float dk = PRESET == 45 ? 0.85 : 1.0; // [LyricsForge] Mirror Sky: bright clouds, their cores a touch lighter than other skies'
     vec3 cc = mix(shade, lit * 0.93, lightK) * (1.0 - 0.20 * dk * core) * (1.0 - 0.12 * dk * base);
     float back = pow(mu, 4.0);                                     // looking toward the sun: dense cores go dark,
     cc = mix(cc, shade * 1.05, back * core * 0.65 * dk);                // only the thin edges catch the light
@@ -1193,9 +1193,13 @@ void realSky(float x, float y, float z, float el, int kind) {
         lit = rgb(255.0, 214.0, 234.0); shade = rgb(150.0, 100.0, 160.0); accent = rgb(255.0, 110.0, 190.0);
         cover = 0.55; speed = 0.035; haze = 0.65; opac = 0.9; scale = 0.9; rays = 0.10;
     } else if (kind == 8) { // Storm: a low slate deck racing overhead, lightning lighting the clouds from inside
-        zen = rgb(34.0, 40.0, 52.0); hor = rgb(88.0, 98.0, 114.0); sunC = rgb(150.0, 160.0, 175.0);
-        lit = rgb(126.0, 136.0, 150.0); shade = rgb(28.0, 32.0, 42.0); accent = rgb(170.0, 190.0, 255.0);
-        cover = 0.30; speed = 0.085; haze = 0.7; opac = 1.0; scale = 0.7; flash = 1.0;
+        // (release audit 2026-12-29: it read as one flat slate sheet with dark rings in it - lit and shade were two
+        //  greys a step apart and the deck covered everything. Now: towering cloud with bright torn edges against
+        //  near-black bellies, a cold break of light low on the horizon, and gaps that show a deep steel sky.)
+        zen = rgb(22.0, 30.0, 46.0); hor = rgb(128.0, 142.0, 160.0); sunC = rgb(196.0, 206.0, 222.0);
+        lit = rgb(176.0, 186.0, 200.0); shade = rgb(14.0, 17.0, 26.0); accent = rgb(170.0, 190.0, 255.0);
+        cover = 0.34; speed = 0.085; haze = 0.5; opac = 1.0; scale = 0.62; flash = 1.0; rays = 0.10;
+        below = rgb(150.0, 170.0, 200.0) * 0.20 * exp(-yy * 5.0);
     } else if (kind == 9) { // Inferno: an ash cloud deck lit from below by lava, a burning horizon
         zen = rgb(26.0, 10.0, 10.0); hor = rgb(170.0, 56.0, 20.0); sunC = rgb(255.0, 120.0, 40.0);
         lit = rgb(52.0, 28.0, 26.0); shade = rgb(12.0, 7.0, 8.0); accent = rgb(255.0, 90.0, 20.0);
@@ -1239,8 +1243,11 @@ void realSky(float x, float y, float z, float el, int kind) {
     } else if (kind == 19) { // [LyricsForge] Mirror Sky (the salt flat): electric blue up top, a glowing cyan horizon,
                              // big bright cumulus drifting slowly - the ground below is a mirror of all of it
         zen = rgb(0.0, 58.0, 246.0); hor = rgb(130.0, 228.0, 255.0); sunC = rgb(255.0, 250.0, 240.0);
-        lit = rgb(255.0, 255.0, 255.0); shade = rgb(222.0, 236.0, 252.0); accent = rgb(80.0, 200.0, 255.0);
-        cover = 0.39; speed = 0.016; haze = 0.45; opac = 0.98; scale = 1.35;
+        // (release audit 2026-12-29: the cloud was one flat white sheet with hard blue holes - shade was nearly the
+        //  lit colour and the cover left only blotches of sky. Now real cumulus: blue-grey bases give them body, and
+        //  there is more open sky than cloud.)
+        lit = rgb(255.0, 255.0, 255.0); shade = rgb(150.0, 178.0, 226.0); accent = rgb(80.0, 200.0, 255.0);
+        cover = 0.50; speed = 0.016; haze = 0.45; opac = 0.98; scale = 1.0;
     } else {                // 18 Neon City: a city night, low clouds lit from below, searchlights
         zen = rgb(10.0, 8.0, 28.0); hor = rgb(60.0, 20.0, 80.0); sunC = v3(0.0);
         lit = rgb(70.0, 40.0, 90.0); shade = rgb(14.0, 10.0, 26.0); accent = rgb(255.0, 60.0, 170.0);
