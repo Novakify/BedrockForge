@@ -1063,40 +1063,50 @@ float3 cosmetics(float3 P, float3 rd, float dist, bool sky, float t) {
 
 float lum3(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float3 chroma(float3 c, float3 P, bool sky, float spareC) {
-    // (Fernando 2026-11-19: next to Purxiy it "pales". The colour now bleeds in like wet paint: a ragged, flowing edge
-    //  (no clean circles), a bright saturated rim where it is spreading, and fresh colour a little richer than life
-    //  before it settles; the waiting world is a cool, slightly deeper grey so the colour pops against it.)
-    float k = max(1.0 - spareC, ch0.w);                            // living things keep their colour
-    float rim = 0.0;
-    int n = min(int(ch1.w), 48);
-    float const R2 = (ch1.x + 3.0) * (ch1.x + 3.0);
-    // (round 3, from Fernando's Purxiy Chroma clip, 214-226 s: "the world waits in grey" - a soft lavender grey - and
-    //  the colour comes back BLOCK BY BLOCK in a round patch that grows out from where you are and keeps growing;
-    //  every block is either back in colour or still grey (a quick pop), the patch edge a clean round staircase of
-    //  blocks with a little unevenness, never overlapping blotches.)
+    // Round 4 (Fernando 2026-12-29: "ours is choppy - you walk forward, it takes a minute and then boom, it instantly
+    // colours a spot. The original is buttery smooth, the colour comes like a wave as you walk in, supernatural").
+    // What was wrong: a colour patch was only dropped every ~2.4 blocks walked, it appeared whole at its full size,
+    // every block flipped at once, and the "growth" was tied to the END of a patch's life, so nothing ever grew.
+    // Now the colour is ONE flowing shape:
+    //   * point 0 is you, this very frame: a disc of colour that moves with you, so the front never waits for a drop
+    //   * the points you leave behind are born under that disc at its own size (nothing pops) and then swell outward
+    //     for a few seconds - the wave that keeps rolling out over the ground you crossed
+    //   * all of them melt into one field (a smooth union), its edge a soft gradient a block wide that breathes a
+    //     little, with a lit, saturated crest riding the moving front; behind the crest the colour settles
+    //   * the old end of the trail shrinks away smoothly instead of vanishing
+    // chP[i].w = floor(grow * 1000) + fade * 0.999  (grow 0 just born .. 1 full size; fade 1 fresh .. 0 forgotten)
+    float keep = max(1.0 - spareC, ch0.w);                         // living things keep their colour
+    int   n = min(int(ch1.w), 48);
+    float B = ch1.x;                                               // the brush: a patch's full radius, in blocks
+    float const R2 = (B + 3.5) * (B + 3.5);
     float3 wq = P + c5.xyz;
-    float3 blk = sky ? wq : floor(wq + normalize(P) * 0.02) + 0.5;      // the block this pixel belongs to
-    float3 Pb  = blk - c5.xyz;
-    float  jit = (frac(sin(dot(blk, float3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * 0.35;
-    [loop] for (int i = 0; i < n && k < 0.999; ++i) {               // chP.w = the fade (CPU), 1 fresh .. 0 forgotten
-        float3 d = Pb - chP[i].xyz;
-        if (dot(d, d) > R2 * 1.8) continue;
-        float  w  = chP[i].w;
-        float  grow = saturate((1.0 - w) * 3.0);                     // the patch grows out over the first third of its life
-        float  rr = ch1.x * (0.45 + 1.2 * grow);
-        float  r  = length(float2(d.x, d.z)) + max(abs(d.y) - 3.0, 0.0) * 0.6 + jit;
-        float  e  = 1.0 - smoothstep(rr - 0.12, rr + 0.12, r);          // a block flips within a step of the edge: crisp
-        float  a  = saturate(w * 5.0);                                  // and it holds until the very end
-        rim = max(rim, a * exp(-pow((r - rr) / 0.6, 2.0)) * (1.0 - grow * 0.6));
-        k = max(k, e * a);
+    // the edge breathes: two slow octaves of world noise push it in and out by about a third of a block
+    float wob = sky ? 0.0 : (vnoise2(wq.xz * 0.55 + c2.w * 0.07) - 0.5) * 0.9 + (vnoise2(wq.xz * 1.9 - c2.w * 0.11) - 0.5) * 0.3;
+    float sumE = 0.0, sumA = 0.0;
+    [loop] for (int i = 0; i < n; ++i) {
+        float3 d = P - chP[i].xyz;
+        if (dot(d, d) > R2) continue;
+        float  g    = floor(chP[i].w) * 0.001;
+        float  fade = frac(chP[i].w) / 0.999;
+        float  ge   = 1.0 - (1.0 - g) * (1.0 - g) * (1.0 - g);          // swells fast, settles slowly
+        float  rr   = B * (i == 0 ? 0.5 : 0.5 + 0.5 * ge) * (0.15 + 0.85 * fade) - (1.0 - fade) * 1.5;
+        float  r    = length(float2(d.x, d.z)) + max(abs(d.y) - 3.0, 0.0) * 0.6;
+        float  e    = exp(min(2.4 * (rr - r), 30.0));                    // smooth union: log-sum-exp of the signed depths
+        sumE += e;
+        sumA += e * (1.0 - g);                                           // how fresh the front is here (1 = spreading now)
     }
+    float f     = sumE > 0.0 ? log(sumE) / 2.4 + wob : -50.0;            // > 0 inside the colour, in blocks
+    float k     = max(keep, smoothstep(-0.75, 0.55, f));
+    float fresh = sumE > 0.0 ? saturate(sumA / sumE) : 0.0;
+    float crest = exp(-pow((f + 0.15) / 0.42, 2.0)) * (0.35 + 0.65 * fresh);     // the lit line on the moving front
+    float wake  = saturate(1.0 - f / 3.0) * step(0.0, f) * fresh;                 // just behind it the colour runs rich
     float  lc   = lum3(c);
-    float3 grey = (0.10 + 0.95 * lc) * ch0.rgb / max(lum3(ch0.rgb), 0.05);   // a soft, light grey in the chosen tint (the clip: pale lavender)
-    float3 rich = lerp(lc.xxx, c, 1.25);                                               // fresh colour: a little richer
-    float3 col  = lerp(c, max(rich, 0.0), saturate(k) * 0.6);
-    float3 o    = lerp(grey, col, saturate(k));
-    float3 vivid = max(lerp(lc.xxx, c, 2.2), 0.0) * 1.15 + 0.02;                      // the spreading edge, saturated and lit
-    return lerp(o, vivid, saturate(rim) * saturate(k) * 0.25);   // the blocks just turned glow a little richer
+    float3 grey = (0.10 + 0.95 * lc) * ch0.rgb / max(lum3(ch0.rgb), 0.05);        // the waiting world: a soft grey in the chosen tint
+    float3 rich = max(lerp(lc.xxx, c, 1.22 + 0.55 * wake), 0.0);                  // colour back, a little richer than life
+    float3 o    = lerp(grey, rich, saturate(k));
+    float3 vivid = max(lerp(lc.xxx, c, 2.3), 0.0) * 1.22 + ch0.rgb * 0.05 + 0.03; // the crest: saturated and lit
+    o = lerp(o, vivid, saturate(crest) * (1.0 - keep) * 0.7);
+    return o + ch0.rgb * crest * (1.0 - keep) * 0.08 * (0.4 + lc);                // and a breath of light in the tint
 }
 // Radiance, round 3 (Fernando 2026-11-20: "v2 looks super ugly - it should look like a lighter version of our
 // Ascension aura, not as crazy but very similar, colour customisable, glow"). Every nearby player / mob wears a soft
@@ -2438,10 +2448,32 @@ float3 cuteEyes(float3 o, float3 P) {
 float3 cuteWorld(float3 L, float3 P, float3 rd, float dist, bool sky, float t) {
     float soft = saturate(cu0.w);
     float lumC = dot(L, float3(0.2126, 0.7152, 0.0722));
-    // pastel: colours lifted toward a milky pink-lilac, contrast eased
-    float3 pastel = lerp(L, lumC * float3(1.0, 0.84, 0.95) + 0.12, 0.42 * cu1.z) * (0.94 + 0.08 * soft);
-    pastel = lerp(pastel, sqrt(max(pastel, 0.0)) * 0.95, 0.25 * soft);
-    float3 o = lerp(L, pastel, cu1.z > 0.0 ? 1.0 : 0.0);
+    // Release audit 2026-12-29 (Fernando: "cheap, like nothing really changed"): the old grade mixed every colour 42%
+    // toward its own grey plus a flat lift - a milky fog over the game, the opposite of cute. A candy grade keeps the
+    // colours and makes them sweeter:
+    //   * colours a little MORE saturated, not less; shadows fill with lilac instead of going grey; lights warm to pink-white
+    //   * a soft-focus glow: bright parts of the picture bleed a little (six taps of the frame round the pixel)
+    //   * candy air: distance melts into the blush colour, and the sky blushes toward the horizon
+    float z = cu1.z;
+    float3 g = max(lerp(lumC.xxx, L, 1.0 + 0.32 * z), 0.0);
+    float3 lift = float3(0.085, 0.058, 0.120) * z;
+    g = g + lift * (1.0 - saturate(g));                                   // shadows: lilac, never black
+    g *= lerp(float3(1.0, 1.0, 1.0), float3(1.10, 1.00, 1.07), z);        // lights lean pink-white
+    [branch] if (soft > 0.0) {
+        float3 bl = 0; float rr = c4.y * 0.0075;
+        float a0 = ign(float2(gPx)) * 1.0471976;
+        [unroll] for (int b = 0; b < 6; ++b) {
+            float a = a0 + float(b) * 1.0471976, rk = rr * (b % 2 == 0 ? 1.0 : 0.55);
+            float3 sc = sceneAt(gPx + int2(cos(a) * rk, sin(a) * rk)); bl += sc * sc;
+        }
+        bl /= 6.0;
+        g += bl * smoothstep(0.22, 0.85, lum3(bl)) * 0.30 * soft;          // the bleed of the bright parts
+        g = lerp(g, bl * lerp(float3(1.0, 1.0, 1.0), float3(1.10, 1.00, 1.07), z) + lift, 0.10 * soft);   // and a breath of softness everywhere
+    }
+    float3 airC = lerp(cu0.rgb, float3(1.0, 0.90, 1.0), 0.5);
+    if (sky) g = lerp(g, airC * (0.75 + 0.35 * lumC), 0.50 * z * exp(-max(rd.y, 0.0) * 3.2));
+    else     g = lerp(g, airC * (0.50 + 0.55 * lumC), (1.0 - exp(-dist * 0.014)) * 0.42 * z);
+    float3 o = lerp(L, g, z > 0.0 ? 1.0 : 0.0);
     [branch] if (!sky && cu1.w > 1.5) o = cuteEyes(o, P);
     // hearts drifting up in the air around you (a few per cell of a 3-block grid, depth-tested)
     float3 hl = 0;
@@ -2610,8 +2642,11 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     [branch] if ((fl & 2u) != 0u && c6.w > 0.0) {
         float H   = c7.w, clr = c8.x;
         float t0  = min(clr, dist);
-        float od  = hazeDepth(camY + rd.y * t0, rd, max(dist - t0, 0.0), c3.y, H * 0.5) * (0.010 + 0.030 * c6.w);
-        float fog = (1.0 - exp(-od)) * c6.w * 1.25;
+        // (release audit 2026-12-29, Fernando: "like nothing really changed" - at the default strength a block 30 away
+        //  took a quarter of the tint. The air is denser now, it carries more of its own colour, and the whole picture
+        //  leans a little into the palette so the look is there even up close.)
+        float od  = hazeDepth(camY + rd.y * t0, rd, max(dist - t0, 0.0), c3.y, H * 0.5) * (0.018 + 0.052 * c6.w);
+        float fog = (1.0 - exp(-od)) * min(c6.w * 1.9, 1.0);
         fog = saturate(fog) * smoothstep(clr * 0.5, clr * 1.5 + 1.0, dist);
         // the colour drifts across the world between the palette's two colours
         float3 wp  = (c5.xyz + rd * min(dist, 80.0)) * 0.012 + float3(t * 0.010 * c8.y, 0.0, t * 0.006 * c8.y);
@@ -2620,11 +2655,13 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         hc *= lerp(1.0, 0.22, night);                                // dim at night
         float  mu  = dot(rd, LIT);
         hc += lerp(float3(1.0, 0.82, 0.62), float3(0.55, 0.62, 1.0), night) * pow(saturate(mu), 8.0) * c8.z * 0.6 * litK;   // glow toward the sun / moon
-        if (sky) fog *= 0.55 * smoothstep(0.45, 0.0, rd.y);         // the sky: only toward the horizon
+        if (sky) fog *= 0.85 * smoothstep(0.62, 0.0, rd.y);         // the sky: a wide band of colour up from the horizon
         float m = (fl & 8u) != 0u ? spare : 1.0;                     // players and mobs keep their colours
         fog *= m;
         float3 behind = col * trans + acc;
-        float3 tinted = behind * hc * 1.45 + hc * lerp(0.16, 0.03, night);   // the world takes on the colour, and the air holds a little of it
+        float3 hn = hc / max(lum3(hc), 0.05);
+        behind = lerp(behind, behind * hn, 0.16 * min(c6.w * 2.0, 1.0) * m);                     // the whole picture leans into the palette
+        float3 tinted = lerp(behind * hc * 1.35, hc * lerp(0.62, 0.07, night), 0.5);            // far things take the colour, and the air itself holds it
         outL = lerp(behind, tinted, fog);
         drew = true;
     }

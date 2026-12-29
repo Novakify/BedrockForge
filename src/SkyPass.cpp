@@ -3339,24 +3339,40 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
         acb.ch[0][3] = -1.f;
         if (atm.post()) {
             auto lin = [](float v) { return v * v; };
-            if (atm.chroma) {   // where you have walked: a point every memory / 48 s (at most every 0.4 s)
-                struct ChPt { double x, y, z; int64_t at; };
+            if (atm.chroma) {
+                // Round 4 (Fernando 2026-12-29: "choppy - you walk, it takes a minute and then boom, a spot is coloured").
+                // Point 0 is you, every frame. Behind you a point is left every third of a brush; it is born under your
+                // own disc (same size: no pop) and swells to the full brush over ~3 s. The old end of the trail fades
+                // out over its last seconds - also when it is pushed out by the 47-point limit - instead of vanishing.
+                // (worldfx_atmos.hlsl chroma(): w = floor(grow * 1000) + fade * 0.999)
+                struct ChPt { double x, y, z; int64_t born; int64_t kill; };
                 static std::deque<ChPt> walked;
                 int64_t const nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-                // audit: points by distance walked, not by time. Standing still is one point (it was 48 stacked in one
-                // spot, each tested by every pixel: 1.9 ms at 4K); the one you stand on stays fresh.
                 double const fx = snap.pos[0], fy = snap.pos[1] - 1.62, fz = snap.pos[2];
-                double const step = std::max(0.75, double(atm.chBrush) * 0.4);
+                double const step = std::max(0.6, double(atm.chBrush) * 0.3);
                 auto const far2 = [&](ChPt const& p) { double ax = fx - p.x, ay = fy - p.y, az = fz - p.z; return ax * ax + ay * ay + az * az; };
-                if (walked.empty() || far2(walked.front()) >= step * step) walked.push_front({fx, fy, fz, nowMs});
-                else walked.front().at = nowMs;
-                while (walked.size() > 48 || (!walked.empty() && float(nowMs - walked.back().at) > atm.chMemory * 1000.f)) walked.pop_back();
+                if (!walked.empty() && far2(walked.front()) > 40.0 * 40.0) walked.clear();   // a teleport / respawn: a new trail
+                if (walked.empty() || far2(walked.front()) >= step * step) walked.push_front({fx, fy, fz, nowMs, 0});
+                float const mem = std::max(atm.chMemory, 3.0f);
+                for (size_t i = 0; i < walked.size(); ++i) {   // too many, or remembered long enough: begin to let go
+                    auto& p = walked[i];
+                    if (!p.kill && (i >= 44 || float(nowMs - p.born) > (mem - 2.5f) * 1000.f)) p.kill = nowMs;
+                }
+                while (!walked.empty() && walked.back().kill && nowMs - walked.back().kill > 2500) walked.pop_back();
+                // you: grow carries how fast you move (the crest on your own front is brightest while you walk)
+                static double lx = 0, lz = 0; static int64_t lt = 0; static float spd = 0.f;
+                if (lt && nowMs > lt) { float const v = float(std::hypot(fx - lx, fz - lz) * 1000.0 / double(nowMs - lt)); if (v < 40.f) spd += (v - spd) * 0.15f; }
+                lx = fx; lz = fz; lt = nowMs;
                 int n = 0;
+                acb.chP[0][0] = 0.f; acb.chP[0][1] = -1.62f; acb.chP[0][2] = 0.f;
+                acb.chP[0][3] = std::floor((1.f - std::clamp(spd / 4.3f, 0.f, 1.f)) * 1000.f) + 0.999f;
+                n = 1;
                 for (auto const& p : walked) {
                     acb.chP[n][0] = float(p.x - snap.pos[0]); acb.chP[n][1] = float(p.y - snap.pos[1]); acb.chP[n][2] = float(p.z - snap.pos[2]);
-                    float const age = float(nowMs - p.at) / 1000.f, m = std::max(atm.chMemory, 0.1f);   // the fade, here not per pixel
-                    float const u = std::clamp((age - m * 0.7f) / (m * 0.3f), 0.f, 1.f);
-                    acb.chP[n][3] = 1.f - u * u * (3.f - 2.f * u);
+                    float const grow = std::clamp(float(nowMs - p.born) / 3000.f, 0.f, 1.f);
+                    float fade = 1.f;
+                    if (p.kill) { float const u = std::clamp(float(nowMs - p.kill) / 2500.f, 0.f, 1.f); fade = 1.f - u * u * (3.f - 2.f * u); }
+                    acb.chP[n][3] = std::floor(grow * 1000.f) + fade * 0.999f;
                     if (++n == 48) break;
                 }
                 for (int k = 0; k < 3; ++k) acb.ch[0][k] = lin(atm.chTone[k]);
