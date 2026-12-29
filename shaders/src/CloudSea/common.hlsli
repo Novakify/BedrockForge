@@ -373,7 +373,14 @@ float3 csLight(float3 alb, float3 n, float3 ng, float sunVis, float sky, float l
         float3 skyFill = lerp(lerp(float3(0.30, 0.17, 0.11), float3(0.30, 0.15, 0.20), CS_DUSK), float3(0.025, 0.035, 0.070), CS_NIGHT);
         c += alb * skyFill * upK * 0.55;
         float  Fg = fres * 0.20 * upK * (m.refl > 0.0 ? 0.0 : 1.0);
-        [branch] if (Fg > 0.003) c = lerp(c, csReflect(reflect(-V, n)) * 0.85, Fg);
+        // (release audit 2026-12-29: this ran the whole moving sky - three noise lookups for the drifting clouds, the
+        //  stars - behind nearly every floor pixel on screen, for a share of at most 15% and of the clouds in it under
+        //  2%: a quarter of the light's cost for nothing the eye can find. A matte floor holds the sky's colour, not
+        //  its picture: the smooth sky alone. Polished blocks (m.refl) keep the full moving sky above.)
+        [branch] if (Fg > 0.003) {
+            float3 Rf = reflect(-V, n);
+            c = lerp(c, csSky(normalize(float3(Rf.x, max(Rf.y, 0.02), Rf.z))) * 0.85, Fg);
+        }
     }
 #endif
     // keep strongly lit warm colours from going neon: past ~70% saturation, ease back toward the luma

@@ -174,6 +174,10 @@ def compile_variant(body: str, rows, interp, order, profile, defines, workdir: P
     for packing in ([], ["-pack-optimized"]):
         hl = workdir / "v.hlsl"; hl.write_text(src)
         out = workdir / "v.dxil"
+        if os.environ.get("SF_KEEP"):   # SF_KEEP=<dir>: keep every variant's source and flags (to count instructions, or to look at one in dxc)
+            keep = Path(os.environ["SF_KEEP"]); keep.mkdir(parents=True, exist_ok=True)
+            n = len(list(keep.glob("*.hlsl")))
+            (keep / f"{n:03d}.hlsl").write_text(src); (keep / f"{n:03d}.args").write_text(" ".join(["-T", profile, "-E", "main", "-O3", *packing, *defs]))
         r = subprocess.run([DXC, "-T", profile, "-E", "main", "-O3", *packing, *defs, "-Fo", str(out), str(hl)],
                            capture_output=True, text=True)
         if r.returncode != 0:
