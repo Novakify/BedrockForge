@@ -1,0 +1,36 @@
+# Bedrock Forge - credits and licences
+
+Bedrock Forge is made by Novak (Novakify). It builds on other people's work; this file says whose and under what terms.
+Each licence text ships next to the part it covers (paths below).
+
+## The client mod (mods/BedrockForgeCore)
+| Part | From | Licence | Where the text is |
+|---|---|---|---|
+| Mod loader and game symbols | LeviLamina (LiteLDev) | LGPL-3.0 | installed separately through LeviLauncher |
+| Lyrics (LyricsFlow port: lyrics in the world, panel icons, live sky shader) | LyricsFlow v2.0 / 2.1 by 374m | MIT | `resources/lyricsflow/licenses/` |
+| Lyrics fonts (Inter, Noto Sans JP and the display fonts) | Google Fonts authors | SIL OFL 1.1 / Apache 2.0 | `resources/lyricsflow/licenses/fonts/`, `resources/lyricsflow/fonts/` |
+| Avatar script VM | Lua 5.2.3, Lua.org, PUC-Rio | MIT | `third_party/lua52/README.md` (source tree) |
+| Avatar format support (FiguraBridge reads Figura avatars) | Figura file format; no Figura code is included | - | - |
+
+## Renderer Foundation (mods/RendererFoundation)
+| Part | From | Licence | Where the text is |
+|---|---|---|---|
+| The renderer mod itself | fork of BetterRenderDragon by ddf8196 and contributors | GNU AGPL v3 | `LICENSE`, `NOTICE.md` |
+| In-world container screens | Spatial GUI by tastytrash | MIT | `NOTICE.md` |
+| Station scenes | Cinematic Interactions by Southware | MIT | `NOTICE.md` |
+
+Renderer Foundation is AGPL: whoever receives the mod must be able to get its complete source. It is the
+`worldfx/rf` branch of the project repository.
+
+## Packs that ship with the client
+| Pack | From | Licence / terms |
+|---|---|---|
+| Cloud Sea by Novak (block, item and bed textures) | Faithful 32x (Bedrock) by the Faithful team, colour-graded, material ids added | Faithful licence, `FAITHFUL_LICENSE.txt` and `CREDITS.txt` in the pack |
+| World FX Materials, BF Cosmetics, Bedrock Forge Impact, LyricsFlow Glass Hotbar | made for Bedrock Forge | - |
+
+## Before a public release
+The notes inside the source tree still record some permissions as "personal use only" (LyricsFlow in
+`third_party/lyricsflow/NOTICE.md`; several creators in the Blue Lock pack's `CREDITS`). Those lines have to be
+replaced with the permission each author actually gave, in the author's own terms, before anything is published.
+
+Minecraft is a trademark of Mojang AB / Microsoft. Bedrock Forge is not affiliated with or endorsed by them.

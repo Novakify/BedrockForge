@@ -97,6 +97,7 @@ def main() -> None:
     print("  shader packs:", ", ".join(took) or "none")
 
     for f in ("Install Bedrock Forge.bat", "Install-BedrockForge.ps1"): shutil.copy2(HERE / f, root / f)
+    shutil.copy2(HERE.parent.parent / "CREDITS.md", root / "CREDITS.md")
     (root / "README.txt").write_text(README.format(name=a.name, **info), encoding="utf-8", newline="\r\n")
     (root / "BUILD_INFO.txt").write_text(f"client: {info['bf']}\nrenderer: {info['rf']}\nshader packs: {', '.join(took)}\n")
     size = sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
