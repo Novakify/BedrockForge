@@ -39,7 +39,9 @@ void          setProbing(bool on); // RF is creating its own probe device on thi
 bool enabled();
 /// enabled() or a probe capture is armed: UiCapture tracks list PSOs, root tables, SRV copies and barriers for us.
 bool tracking();
-void noteBarriers(unsigned n, D3D12_RESOURCE_BARRIER const* b);
+void noteBarriers(ID3D12GraphicsCommandList* list, unsigned n, D3D12_RESOURCE_BARRIER const* b);
+void listClosed(ID3D12GraphicsCommandList* list);                       // after the list's Close: its in-list states are over
+int  stateInList(ID3D12GraphicsCommandList* list, ID3D12Resource* r);   // what this list itself last moved r to, -1: it has not
 // ---- Glass Body (Purxiy "Glass": You / Other players / Armour; config/GlassBody.txt, written by BF's Glass module)
 bool bodyOn();  // You or Other players
 bool itemsOn(); // Items (held, dropped, item frames)
