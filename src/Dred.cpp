@@ -334,6 +334,13 @@ DWORD WINAPI hangWatch(void*) {
         if (pid == GetCurrentProcessId()) lastFront = now;
         long long const quiet = now - gBeatMs.load();
         if (quiet < 15000) { inStall = false; continue; }
+        // backstop for the freeze watchdog in Overlay.cpp (that one only starts once the overlay has its window): a game
+        // that has drawn nothing for 30 s in front of the player is ended here. Off with config/Watchdog.txt = "0".
+        if (inStall && quiet > 30000 && now - lastFront < 20000) {
+            bool off = false;
+            if (std::ifstream in{versionDir() / "mods" / "RendererFoundation" / "config" / "Watchdog.txt"}; in) off = in.get() == '0';
+            if (!off) TerminateProcess(GetCurrentProcess(), 0xF2EF);
+        }
         // a hidden or covered game may stop drawing by itself: only a stall in front of the player counts
         if (inStall || written >= 2 || now - lastFront > 20000) continue;
         inStall = true;
