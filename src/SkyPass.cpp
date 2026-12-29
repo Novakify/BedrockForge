@@ -3905,6 +3905,11 @@ void applySkyMode(int mode) {
     if ((mode == 1 || mode == 2) && gSkyShuffle.load()) {   // a Shuffle turn: the sky only (blocks can't change mid-world anyway)
         if (!bfLoadedAtmos() || bfLoadedAtmos()() == 2) gLook.glass = mode == 2 ? std::max(gLook.glass, 1.0f) : 0.0f;
         setWorldSky(1);
+        // a Shuffle turn means the Sky module is on Living Skies: an atmosphere's block pack must not stay named for the
+        // next start. (Release audit 2026-12-29: Novak Glass -> Living Skies while the Shuffle's first sky was Cloud
+        // Sea - this branch ran instead of the one below, shaderpack.txt stayed 'NovakGlass', and the next launch
+        // would have put glass blocks under the Living Skies.)
+        restoreBlockPack();
     } else if (mode == 1 || mode == 2) {
         int const want = mode == 2 ? 1 : 0;
         int const cur  = gAtmosWanted.load() >= 0 ? gAtmosWanted.load() : (gLook.glass > 0.0f ? 1 : 0);
