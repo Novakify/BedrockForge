@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include "ll/api/mod/NativeMod.h"
+#include "Dev.h"
 
 #include <algorithm>
 #include <array>
@@ -1911,7 +1912,7 @@ void installRuntime() {
             try {   // [test] config/test.txt: one command, run once, then renamed test.done.txt - so effects can be checked
                     // remotely without a mouse: hit | crit | swing | hitswing | jump
                 static int64_t lastCheck = 0;
-                if (nowMs() - lastCheck > 500) {
+                if (bf::dev::on() && nowMs() - lastCheck > 500) {   // developer mode only (config/dev.txt, see Dev.h)
                     lastCheck = nowMs();
                     auto const dir = ll::mod::NativeMod::current()->getModDir() / "config";
                     std::error_code ec;

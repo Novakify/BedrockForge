@@ -1,3 +1,4 @@
+#include "../client/Dev.h"
 #include "core/BedrockForgeCore.h"
 
 #include "mc/world/actor/player/Player.h"
@@ -57,6 +58,8 @@ bool Core::load() {
     auto& log = getSelf().getLogger();
     log.info("Bedrock Forge Core loading (target MC 1.26.51 / LeviLamina 26.51.x)");
     bf::config::loadOrCreate(getSelf(), mConfig);
+    try { bf::dev::trimLogs(getSelf().getModDir() / "logs"); } catch (...) {}   // the diagnostics logs stay small (see Dev.h)
+    if (bf::dev::on()) log.info("[BF] developer mode (config/dev.txt): the file-polled test hooks are on");
     // Shaderpacks must hook file opens before the renderer loads its materials.
     client::forgerender::install(getSelf().getModDir());
     if (client::shaderpacks::yieldToRendererFoundation()) log.info("[BF] Renderer Foundation present: it handles shaders");

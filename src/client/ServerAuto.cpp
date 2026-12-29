@@ -9,6 +9,7 @@
 // (client thread): chat through TextPacketPayload::createChat, commands through a CommandRequest packet. On The Hive
 // the mode to re-queue for comes from its own /connection command ("You are connected to server name SKY-DUOS12" ->
 // /q sky-duos), whose answer is kept out of chat. Nothing Hive-specific is sent before The Hive was seen.
+#include "Dev.h"
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -283,7 +284,7 @@ void poll(LocalPlayer* lp) {
     gNextPoll = t + std::chrono::seconds(1);
     std::error_code ec;
     auto const f = dir() / "bench.txt";
-    if (!std::filesystem::exists(f, ec)) return;
+    if (!bf::dev::on() || !std::filesystem::exists(f, ec)) return;   // developer mode only (config/dev.txt, see Dev.h)
     std::string c;
     { std::ifstream in(f, std::ios::binary); std::getline(in, c); }
     std::filesystem::remove(dir() / "bench.done.txt", ec);

@@ -25,6 +25,7 @@
 
 #include "ll/api/memory/Hook.h"
 #include "ll/api/mod/NativeMod.h"
+#include "Dev.h"
 #include "ll/api/service/Bedrock.h"
 #include "ll/api/thread/ClientThreadExecutor.h"
 
@@ -290,7 +291,7 @@ void tick() {
             }
         }
         auto cmdf = cfg.parent_path() / "command.txt";
-        if (fs::exists(cmdf, ec)) {
+        if (bf::dev::on() && fs::exists(cmdf, ec)) {   // developer mode only (config/dev.txt, see Dev.h)
             std::string c = readTrim(cmdf);
             fs::remove(cfg.parent_path() / "command.done.txt", ec);
             fs::rename(cmdf, cfg.parent_path() / "command.done.txt", ec);
