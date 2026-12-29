@@ -1,3 +1,35 @@
+# Next session handoff (2026-12-29 afternoon, RELEASE AUDIT pass 2) - READ FIRST
+- INSTALLED: RF 1f02c74 (worldfx-rf-builds, PR 166). PR 167 (Storm + Mirror Sky art) is merged into worldfx/rf; check
+  `mods/RendererFoundation/RendererFoundation.dll` against worldfx-rf-builds BUILD_INFO before testing the skies.
+  BF unchanged (built from main 1aab17f). Game closed, every world effect off, settings as before
+  (backup: mods/BedrockForgeCore/_stage_install/release-pass-20261229b).
+- Done this pass (RF):
+  - Ambience + Weather particles are their own blended overlay (PSWorldFxAtmosSoft, VRS 2x2 at 4K, Atmos.txt
+    `soft_rate` -1 auto / 0 / 1 / 2). The full-rate atmos pass only runs for effects that reshape the picture.
+    4K, 165 FPS cap, test island: Ambience 118 -> 143, Weather 110 -> 138.
+  - Weather rebuilt (rain / snow are a veil laid over the frame, embers fall as streaks). Seen in game: embers only.
+  - Chroma round 4: one flowing field, point 0 = the player every frame (chP.w = floor(grow*1000) + fade*0.999).
+    Seen in game as stills (grey beyond, colour round the player); the motion is NOT judged yet - Fernando has to.
+  - Cute World: candy grade. Haze: denser, carries its own colour. Seen in the lab; Cute World also in game.
+  - Storm + Mirror Sky rebuilt (lab frames only, not yet seen in game).
+- FPS with each effect on (4K, baseline 162): ambience 143, weather 138, haze 139, chroma 139, radiance 142,
+  cute_world 129, mist 122, bokeh 122, cyberspace 110. The floor of ~0.8 ms is the two 4K copies (colour + depth).
+- Offline labs that work in a cloud session (no GPU needed):
+  - effects: tools/worldfx_lab/atmos_lab.py runs on llvmpipe through wgpu's GL backend (pip install wgpu). dxc: the
+    Linux release tarball from github.com/microsoft/DirectXShaderCompiler/releases, unpacked to /opt/dxc.
+  - skies: strip the HLSL prelude from RF shaders/live_sky.hlsl, add a GLSL ES prelude (static -> nothing,
+    rsqrt -> inversesqrt, skyMain(dir, vec4(info, 1))), render with tools/LyricsSky/render_sky.js (SKY_FSH=...,
+    NODE_PATH=/opt/npm-tools/node_modules, google-chrome is installed).
+- Test hooks: config/test.txt `on <module>` / `off <module>` / `set <module> <setting> <v>`; command.txt
+  `cmd /tp ...`; FPS every 5 s in mods/BedrockForgeCore/logs/perf.txt.
+- Computer use on this PC: the game resolves as `minecraft.windows.exe` only while it runs; mouse clicks do not reach
+  the menus (keys do: Return = Play, Down then Return opens the first world); alt+F4 closes it. Screenshots while the
+  World FX pass runs are often stale or half-drawn (the logs said 163 FPS on the island while the capture showed sky
+  only): take several and trust the ones with the HUD.
+- Still open: the list in the release notes (memory) - Cyberspace art + cost, Mist / Bokeh / Cute World cost, the copy
+  floor, ~34 LyricsForge skies, module smoke pass, packs, Hive (needs his Microsoft sign-in), sky-fade rebuild,
+  main-menu freeze, installer end-to-end, credits wording.
+
 # Next session handoff (2026-11-19 overnight, Fernando asleep) - READ FIRST
 - BUILT, STAGED, NOT INSTALLED (the game was left running and computer use had no grant, so the DLLs stayed locked):
   RF 3436278 (worldfx-rf-builds) + BF ff11b78 (builds) are in mods/BedrockForgeCore/_stage_1118. With the game CLOSED,
