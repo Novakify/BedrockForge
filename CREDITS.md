@@ -34,3 +34,8 @@ The notes inside the source tree still record some permissions as "personal use 
 replaced with the permission each author actually gave, in the author's own terms, before anything is published.
 
 Minecraft is a trademark of Mojang AB / Microsoft. Bedrock Forge is not affiliated with or endorsed by them.
+
+## Weather sounds
+The rain loop, the thunderstorm loop and the thunder claps in `resources/client/sounds/weather` were generated with
+ElevenLabs Sound Effects (eleven_text_to_sound_v3) from Fernando's ElevenLabs account on 2026-12-29. Check that the
+plan the account is on covers commercial / redistributed use before the public release.

@@ -2233,6 +2233,11 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
         auto& reg = bedrock_forge::client::Registry::get();
         auto* me  = reg.find("sky");
         if (!me || !gS) return;
+        // (Fernando 2026-12-29: "whenever thunderstorm is active automatically switch to the moving dark grey clouds living
+        //  sky, so it matches - a living sky that doesn't match the thunderstorm looks really off".) While Weather is on
+        //  Thunderstorm and this module is on Living Skies, the sky is Storm - whatever is picked, also in the middle of a
+        //  Shuffle turn; switching the storm off brings the picked sky (or the shuffle) back.
+        bool const stormSky = [&] { auto* wx = reg.find("weather"); return wx && wx->enabled && int(wx->num("mode", 0) + 0.5f) == 3; }();
         if (int(me->num("mode", 0) + 0.5f) != 0) {   // Cloud Sea / Novak Glass / Vanilla: Renderer Foundation's sky (or none) - ours steps aside
             bedrock_forge::client::gSkyWorldPick = 0;
             std::lock_guard l(gS->mutex);
@@ -2292,6 +2297,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                 bigUntil = now + 60000;
             }
             if (idx < n && now < bigUntil && bigIdx >= 0) idx = bigIdx;
+            if (stormSky) { worldPick = 0; lfPick = "storm"; }
             bedrock_forge::client::gSkyWorldPick = worldPick;
             static bool aside = false;
             if (worldPick) {   // Renderer Foundation's sky owns the screen for this turn of the shuffle: ours steps aside
