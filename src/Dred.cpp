@@ -318,7 +318,7 @@ void writeHang(long long quietMs) {
         for (int k = 0; k < fr[i].n; ++k) o << "  " << whereIs(fr[i].pc[k]) << "\n";
     }
     std::ofstream(base.string() + ".txt", std::ios::app) << o.str();
-    ll_shim::warn("[RF] the game stopped drawing for " + std::to_string(quietMs / 1000) + " s: hang report in mods/RendererFoundation/logs/hang/" + name + ".txt");
+    // (no line through the game's logger here: a frozen game may hold its lock - see the watchdog in Overlay.cpp)
 }
 DWORD WINAPI hangWatch(void*) {
     long long lastLoop = nowMs(), lastFront = 0;
