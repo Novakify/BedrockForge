@@ -1471,6 +1471,7 @@ void glassBlock(BfDirectorV1 const* b, bool fresh, GaParams& p) {
 
 bool beginFlush(ID3D12GraphicsCommandList* l, ID3D12Resource* rt, ID3D12Resource* ds, FlushRes& out) {
     auto fail = [&](char const* why) { gFlushWhy = why; ++gFlushFail; return false; };
+    if (rf::dred::safeMode()) return fail("safe mode: glass is off for this run (the last two runs lost the GPU device)");
     if (!rt) return fail("colour target unknown");
     if (!ds) return fail("depth target unknown");
     ComPtr<ID3D12Device> dev;

@@ -75,6 +75,38 @@ void trail(std::ostringstream& o, void const* list, int) {   // every kind of RF
         }
     }
 }
+// ---- safe mode (see Dred.h) ----
+std::atomic<int>  gSafe{-1};          // -1: not read yet, 0 / 1
+std::atomic<int>  gStreak{0};         // crashes in a row before this run
+std::atomic<bool> gCrashNoted{false}, gCleanNoted{false};
+long long         gRunStart = 0;
+fs::path streakFile() { return versionDir() / "mods" / "RendererFoundation" / "config" / "GpuCrash.txt"; }
+void readStreak() {
+    int n = 0;
+    if (std::ifstream in{streakFile()}; in) { std::string k; in >> k >> n; if (k != "streak") n = 0; }
+    n = n < 0 ? 0 : n > 99 ? 99 : n;
+    gStreak   = n;
+    gRunStart = nowMs();
+    int const safe = n >= 2 ? 1 : 0;
+    gSafe = safe;
+    if (safe)
+        ll_shim::warn("[RF] SAFE MODE: the last " + std::to_string(n) + " runs lost the GPU device - the World FX pass and the glass replays are off for this run. "
+                      "Ten clean minutes and the next run is a normal one (or delete config/GpuCrash.txt).");
+}
+void noteCrash() {   // once per run: this run counts as a crashed one
+    if (gCrashNoted.exchange(true)) return;
+    if (gSafe.load() < 0) readStreak();
+    std::error_code ec;
+    fs::create_directories(streakFile().parent_path(), ec);
+    std::ofstream(streakFile()) << "streak " << gStreak.load() + 1 << "\n";
+}
+void noteCleanRun() {   // from check(), once: ten minutes without losing the device
+    if (gCrashNoted.load() || gCleanNoted.load() || gSafe.load() < 0 || nowMs() - gRunStart < 600000) return;
+    gCleanNoted = true;
+    std::error_code ec;
+    if (gSafe.load() == 1) std::ofstream(streakFile()) << "streak 1\n";   // a normal run next; one more crash and it is safe mode again
+    else fs::remove(streakFile(), ec);
+}
 void write(std::string const& s) {
     std::error_code ec;
     fs::create_directories(versionDir() / "logs", ec);
@@ -83,6 +115,7 @@ void write(std::string const& s) {
 
 void report(char const* why) {
     if (gReported.exchange(true)) return;
+    noteCrash();
     ID3D12Device* dev = gDev.load();
     std::ostringstream o;
     o << stamp() << " Renderer Foundation GPU crash report (" << why << ")\n";
@@ -163,6 +196,7 @@ void crumb(void const* list, char const* what, unsigned long long a, unsigned lo
     }
 }
 void closeFailed(void const* list, long hr) {
+    noteCrash();   // executing this list removes the device: the run is lost from here
     if (gCloseNotes.fetch_add(1) >= 12) return;   // the first few say it all
     std::ostringstream o;
     o << stamp() << " a command list FAILED to Close (hr 0x" << std::hex << unsigned(hr) << std::dec << ", list " << list
@@ -177,7 +211,13 @@ void watch(ID3D12Device* dev) {
     if (gDev.compare_exchange_strong(none, dev)) dev->AddRef();
     if (!gVeh) gVeh = AddVectoredExceptionHandler(1, &onException);
 }
+bool safeMode() {
+    if (gSafe.load() < 0) readStreak();
+    return gSafe.load() == 1;
+}
 void check() {
+    if (gSafe.load() < 0) readStreak();
+    noteCleanRun();
     if (gReported.load()) return;
     ID3D12Device* dev = gDev.load();
     if (dev && dev->GetDeviceRemovedReason() != S_OK) report("device removed, seen at Present");
