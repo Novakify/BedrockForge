@@ -1401,6 +1401,12 @@ void skyStep(Actor& a, CameraState const& cam, float dt, GameWorld& world) {
             }
         }
     }
+    // The Sky module on Cloud Sea / Novak Glass / Vanilla: Renderer Foundation's sky (or the game's) owns the screen. The
+    // Sky module's own override already stepped aside there; LyricsForge's director (shuffle, chorus skies, song rules)
+    // did not - with a song or game sound playing it painted a Living Sky over the Cloud Sea every few seconds: the
+    // cloud blocks stood in a flat violet haze with no clouds behind them (seen in game, release audit 2026-12-29).
+    bool skyMayDraw = true;
+    if (auto* skm = bedrock_forge::client::Registry::get().find("sky"); skm && skm->enabled && int(skm->num("mode", 0) + 0.5f) != 0) skyMayDraw = false;
     bool wantSkyRule = false;
     std::string wantSky = cfg.chorusLooks && cfg.director && m.lifted && cfg.skyPreset != "off" && !cfg.skyShuffle ? gS->chorus.sky : std::string();
     std::string randomSky; // [BF] Random sky
@@ -1512,13 +1518,13 @@ void skyStep(Actor& a, CameraState const& cam, float dt, GameWorld& world) {
         gS->skyShown = eff.skyPreset;
         eff.skyStrength = std::min(1.0f, eff.skyStrength * (1.0f + 0.45f * mo.skyBoost)); // aurora burst: the sky's
         /* [LyricsForge] no speed boost: the sky only moves at key moments (sky drift) */                                         // own layers, brighter + faster
-        gS->sky.step(gS->skyOv.on || (gS->moduleOn && cfg.enabled && !gS->playerOnly), eff, gS->engine.perf(), in);
+        gS->sky.step(skyMayDraw && (gS->skyOv.on || (gS->moduleOn && cfg.enabled && !gS->playerOnly)), eff, gS->engine.perf(), in);
         publishSkyFog();
 
         return;
     }
     gS->skyShown = cfg.skyPreset;
-    gS->sky.step(gS->skyOv.on || (gS->moduleOn && cfg.enabled && !gS->playerOnly), cfg, gS->engine.perf(), in);
+    gS->sky.step(skyMayDraw && (gS->skyOv.on || (gS->moduleOn && cfg.enabled && !gS->playerOnly)), cfg, gS->engine.perf(), in);
     publishSkyFog();
 
 }
