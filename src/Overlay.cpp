@@ -154,9 +154,25 @@ void startWatchdog(HWND hwnd) {
             bool const noFrames = lastPresent && now - lastPresent > kLimitMs;
             bool const hung     = hungSince && now - hungSince > kLimitMs;
             if (noFrames || hung) {
-                ll_shim::warn(std::string("[RF] watchdog: the game froze (") + (noFrames ? "no frame for 20 s" : "window not answering for 20 s") +
-                              ") - ending it so it doesn't hang");
-                std::this_thread::sleep_for(std::chrono::milliseconds(300));   // let the log line reach the file
+                // (2026-12-29: the game sat frozen on the main menu for 45 minutes with this watchdog running. Its
+                //  line went through the game's logger first - and a frozen game can be holding that logger's lock,
+                //  so the watchdog waited on it for ever and never reached the line that ends the game. Nothing here
+                //  may wait on anything the game owns: the note goes straight to a file, then the process ends.)
+                wchar_t exe[MAX_PATH]{};
+                GetModuleFileNameW(nullptr, exe, MAX_PATH);
+                std::wstring f(exe);
+                f = f.substr(0, f.find_last_of(L"\\/") + 1) + L"logs\\rf_watchdog.txt";
+                HANDLE h = CreateFileW(f.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (h != INVALID_HANDLE_VALUE) {
+                    SYSTEMTIME t{};
+                    GetLocalTime(&t);
+                    char  line[160];
+                    int const n = std::snprintf(line, sizeof line, "%04d-%02d-%02d %02d:%02d:%02d the game froze (%s) - ended by the watchdog\r\n", t.wYear, t.wMonth,
+                                                t.wDay, t.wHour, t.wMinute, t.wSecond, noFrames ? "no frame for 20 s" : "window not answering for 20 s");
+                    DWORD wrote = 0;
+                    if (n > 0) WriteFile(h, line, DWORD(n), &wrote, nullptr);
+                    CloseHandle(h);
+                }
                 TerminateProcess(GetCurrentProcess(), 0xF2EE);
             }
         }
