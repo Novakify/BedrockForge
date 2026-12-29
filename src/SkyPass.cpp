@@ -3078,7 +3078,10 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     if (blurOnly && !blurNeed && !blendNeed && !atmosNeed && !matchOnly && gFadeStage.load() == 0) {   // nothing to draw: the frame counts as done (and the pass's anchors learn from it)
         if (gAtmosOn.load(std::memory_order_relaxed) && !ap) { wfxStatus("building the haze / mist pipeline (in the background)"); return false; }
         if (blurFrac > 0.0f && !bp) { wfxStatus("building the motion blur pipeline (in the background)"); return false; }
-        panoGrab();
+        {   // the grab copies out of the colour target as a render target: only when it is one here (see the states note below)
+            int const in = rf::glassarmor::stateInList(list, rt);
+            if ((in >= 0 ? unsigned(in) : rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET)) == unsigned(D3D12_RESOURCE_STATE_RENDER_TARGET)) panoGrab();
+        }
         ++gPassesThisFrame;
         return true;
     }
@@ -3109,21 +3112,30 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     }
     ID3D12Resource* sb = gWfxBufs.scene.Get();
     ID3D12Resource* db = gWfxBufs.depth.Get();
-    auto const rtState = D3D12_RESOURCE_STATES(rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET));
-    auto const dsState = D3D12_RESOURCE_STATES(rf::glassarmor::stateOf(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE));
+    // What state are the world's targets in, HERE, on this list? Two sources:
+    //  - the list itself moved them (rf::glassarmor::stateInList): a fact. The game does that at the end of its world
+    //    list - both to COPY_SOURCE - and the pass anchored at that list's Close then starts from there.
+    //  - else the last transition seen on any list (stateOf): a guess, good only when it says "still being drawn to".
     // (2026-12-25: the game closed while joining The Hive - device removed at Present, 0x887A0001, after a command list
     //  failed to Close. In 6 of the 7 such reports in logs/rf_gpu_crash.txt the last thing on the trail is this copy with
-    //  the colour target's tracked state 0 (COMMON) instead of RENDER_TARGET: the game had let go of that target - a
-    //  server join / pack reload remakes them - and what is at the pointer now is not the bound render target. The
-    //  barriers below would be recorded against it (COPY_SOURCE -> RENDER_TARGET on something that may not be a render
-    //  target at all is an invalid call: the list cannot Close and the device goes). Never record anything in that
-    //  case: the pass sits this frame out.)
-    if (rtState != D3D12_RESOURCE_STATE_RENDER_TARGET || (dsState != D3D12_RESOURCE_STATE_DEPTH_WRITE && dsState != D3D12_RESOURCE_STATE_DEPTH_READ)) {
+    //  the colour target's guessed state 0 (COMMON): the game had let go of that target - a server join / pack reload
+    //  remakes them - and barriers recorded from a wrong state are an invalid call. First answer: sit the frame out
+    //  unless the guess says RENDER_TARGET. That also sat out every frame the game had moved the targets to COPY_SOURCE
+    //  itself (about one frame every 3 s in Cloud Sea: a one-frame flash of the plain sky), and before it the pass ran
+    //  on those frames but left the colour target in RENDER_TARGET where the game expects COPY_SOURCE - a state the
+    //  NVIDIA driver forgives and others may not. 2026-12-28: facts are used as they are and put back exactly.)
+    int const inRt = rf::glassarmor::stateInList(list, rt), inDs = rf::glassarmor::stateInList(list, ds);
+    auto const rtState = D3D12_RESOURCE_STATES(inRt >= 0 ? unsigned(inRt) : rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET));
+    auto const dsState = D3D12_RESOURCE_STATES(inDs >= 0 ? unsigned(inDs) : rf::glassarmor::stateOf(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE));
+    bool const rtOk = rtState == D3D12_RESOURCE_STATE_RENDER_TARGET || (inRt >= 0 && rtState == D3D12_RESOURCE_STATE_COPY_SOURCE);
+    bool const dsOk = dsState == D3D12_RESOURCE_STATE_DEPTH_WRITE || dsState == D3D12_RESOURCE_STATE_DEPTH_READ || (inDs >= 0 && dsState == D3D12_RESOURCE_STATE_COPY_SOURCE);
+    if (!rtOk || !dsOk) {
         static std::atomic<long> skipped{0};
         long const n = ++skipped;
         if (n <= 5 || n % 500 == 0)
-            ll_shim::warn("[RF] World FX pass skipped: the world's targets are not in their drawing state (colour " + std::to_string(unsigned(rtState)) + ", depth " +
-                          std::to_string(unsigned(dsState)) + "), " + std::to_string(n) + " so far");
+            ll_shim::warn("[RF] World FX pass skipped: the world's targets are not in a state the pass can start from (colour " + std::to_string(unsigned(rtState)) +
+                          (inRt >= 0 ? " on this list" : " guessed") + ", depth " + std::to_string(unsigned(dsState)) + (inDs >= 0 ? " on this list" : " guessed") + "), " +
+                          std::to_string(n) + " so far");
         wfxStatus("skipped a frame: the game is remaking its targets");
         return false;
     }
@@ -3140,8 +3152,17 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
     dst.pResource = db, dst.PlacedFootprint = df, src.pResource = ds, src.SubresourceIndex = 0;
     list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    // while the pass draws: colour is a render target, depth is what the game's depth view needs (its draws test against
+    // it, the cape writes it). A depth the game had already moved to COPY_SOURCE is writable for the pass and goes back.
+    auto const dsDraw = dsState == D3D12_RESOURCE_STATE_COPY_SOURCE ? D3D12_RESOURCE_STATE_DEPTH_WRITE : dsState;
+    auto const statesBack = [&] {   // every state exactly as the game left it; our buffers ready for the next frame's copy
+        wfxBarrier(list, sb, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        wfxBarrier(list, db, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        wfxBarrier(list, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, rtState);
+        wfxBarrier(list, ds, dsDraw, dsState);
+    };
     wfxBarrier(list, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    wfxBarrier(list, ds, D3D12_RESOURCE_STATE_COPY_SOURCE, dsState);
+    wfxBarrier(list, ds, D3D12_RESOURCE_STATE_COPY_SOURCE, dsDraw);
     wfxBarrier(list, sb, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     wfxBarrier(list, db, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
@@ -3190,7 +3211,12 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
         }
     }
     D3D12_GPU_VIRTUAL_ADDRESS const mcb = uploadMatch(dev.Get(), mf.cb);
-    if (!mcb) { wfxStatus("match buffer failed"); return false; }
+    if (!mcb) {   // nothing drawn yet, but the barriers above are on the list: put every state back before leaving
+        if (timed) wfxperf::end(list, tsFrame);
+        statesBack();
+        wfxStatus("match buffer failed");
+        return false;
+    }
     c[24] = look.shadows ? look.ao : 0.0f; c[25] = look.shadows ? look.rim : 0.0f; c[26] = float(look.debug); c[27] = mf.phase;
     // the cloud sea, depth-tested against the terrain: same deck + clock as the sky pass (drawWorldSky)
     c[28] = float(snap.pos[0]); c[29] = float(snap.pos[1]); c[30] = float(snap.pos[2]);
@@ -3732,8 +3758,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     }
     if (timed) wfxperf::end(list, tsFrame);
     panoGrab();   // [Main Menu] after the clouds, sky and world looks: the panorama is the world as you see it
-    wfxBarrier(list, sb, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-    wfxBarrier(list, db, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+    statesBack();
     calls.restoreRoot(list);
     calls.setPso(list, st.pso);
     if (st.haveTopo) calls.setTopo(list, st.topo);

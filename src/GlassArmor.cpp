@@ -594,7 +594,24 @@ bool tracking() {
 }
 
 uint64_t aliveSerial(ID3D12Resource* r);
-void noteBarriers(unsigned n, D3D12_RESOURCE_BARRIER const* b) {
+// In-list states: what THIS command list itself last moved a resource to. gResState below is "the last transition seen
+// on any list", and the game records its lists in parallel and out of execution order - so that table is a good guess,
+// not a fact. A transition recorded on the list we are about to write into is a fact at that point of that list.
+// (release audit 2026-12-28: most of the crash reports end in the NVIDIA driver after a barrier of ours was recorded
+// from a wrong "before" state.) Entries live from a list's first barrier to its Close.
+std::unordered_map<ID3D12GraphicsCommandList*, std::unordered_map<ID3D12Resource*, unsigned>> gInList;   // under gMutex
+void listClosed(ID3D12GraphicsCommandList* list) {
+    std::lock_guard l(gMutex);
+    if (!gInList.empty()) gInList.erase(list);
+}
+int stateInList(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+    std::lock_guard l(gMutex);
+    auto it = gInList.find(list);
+    if (it == gInList.end()) return -1;
+    auto st = it->second.find(r);
+    return st == it->second.end() ? -1 : int(st->second);
+}
+void noteBarriers(ID3D12GraphicsCommandList* list, unsigned n, D3D12_RESOURCE_BARRIER const* b) {
     uint64_t life[16]{};
     unsigned const m = std::min(n, 16u);
     for (unsigned i = 0; i < m; ++i)   // (before gMutex) the game is using it right now: watch it, and get its life
@@ -607,6 +624,13 @@ void noteBarriers(unsigned n, D3D12_RESOURCE_BARRIER const* b) {
         if (b[i].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION && b[i].Transition.pResource) {
             if (i < m && life[i]) gResState[b[i].Transition.pResource] = {unsigned(b[i].Transition.StateAfter), life[i], gPresentNo.load(std::memory_order_relaxed)};
             else gResState.erase(b[i].Transition.pResource);   // can't vouch for it: unknown beats wrong
+            // (only whole-resource transitions: one subresource moved says nothing about the others)
+            if (list && b[i].Transition.Subresource == D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES && !(b[i].Flags & D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY)) {
+                if (gInList.size() > 512) gInList.clear();   // lists that never Closed (a lost device): don't keep them forever
+                gInList[list][b[i].Transition.pResource] = unsigned(b[i].Transition.StateAfter);
+            } else if (list) {
+                if (auto it = gInList.find(list); it != gInList.end()) it->second.erase(b[i].Transition.pResource);
+            }
         }
 }
 
@@ -1474,8 +1498,18 @@ bool beginFlush(ID3D12GraphicsCommandList* l, ID3D12Resource* rt, ID3D12Resource
     int   slot = int(gSlotNext++ % kSlots);
     auto& S    = gSlots[slot];
     if (!ensureBuffer(dev.Get(), S.scene, S.sceneSize, rTot) || !ensureBuffer(dev.Get(), S.depth, S.depthSize, dTot)) return fail("scene buffers");
-    auto const rtState = knownState(rt, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    auto const dsState = knownState(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    // the replay draws INTO these targets right after the copy: they have to be bound-for-drawing here. What this list
+    // itself last did to them is a fact; the any-list table is a guess (see gInList). Anything else: the vanilla armor
+    // draws instead (the caller's fallback) - never a barrier from a state we are not sure of.
+    int const inRt = stateInList(l, rt), inDs = stateInList(l, ds);
+    auto const rtState = inRt >= 0 ? D3D12_RESOURCE_STATES(inRt) : knownState(rt, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    auto const dsState = inDs >= 0 ? D3D12_RESOURCE_STATES(inDs) : knownState(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    // a fact that says "not a render target here" stops the replay; so does a guess of COMMON (0) - the signature of a
+    // target the game has let go of (every World FX device loss of 2026-11/12 had it). Other guesses are kept as they
+    // were: the any-list table is often a list ahead, and the replay has run on those frames since November.
+    if (inRt >= 0 ? rtState != D3D12_RESOURCE_STATE_RENDER_TARGET : rtState == D3D12_RESOURCE_STATE_COMMON) return fail("colour target is not a render target on this list");
+    if (inDs >= 0 ? (dsState != D3D12_RESOURCE_STATE_DEPTH_WRITE && dsState != D3D12_RESOURCE_STATE_DEPTH_READ) : dsState == D3D12_RESOURCE_STATE_COMMON)
+        return fail("depth target is not bound for depth on this list");
     rf::dred::crumb(l, "glass scene copy: colour state / depth state / w<<32|h (colour fmt<<48, depth fmt<<56)", rtState, dsState,
                     (rd.Width << 32) | rd.Height | (UINT64(rd.Format) << 48) | (UINT64(dd.Format) << 56));
     barrier(l, rt, rtState, D3D12_RESOURCE_STATE_COPY_SOURCE);

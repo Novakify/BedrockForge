@@ -641,6 +641,7 @@ HRESULT STDMETHODCALLTYPE closeHook(ID3D12GraphicsCommandList* list) {
     if (rf::sky::wanted()) { SkyLS* s = skyLS(list); if (s->terr && s->bound) { rf::sky::noteLeave(2); leaveWorld(list); } s->terr = false; s->bound = false; }
     if (gaOn()) gaFlush(list); // the actor pass often ends the list: replay the held-back armor while its targets are bound
     HRESULT const hr = reinterpret_cast<Close_t>(gOrig[25])(list);
+    rf::glassarmor::listClosed(list);
     if (FAILED(hr)) rf::dred::closeFailed(list, hr);
     rf::dred::check();   // the moment the device is seen removed (not only at the next Present, which may never come)   // crash-safe note: which of our work went into the bad list
     return hr;
@@ -1181,7 +1182,7 @@ void STDMETHODCALLTYPE barrierHook(ID3D12GraphicsCommandList* list, UINT n, D3D1
     // the replay wrote into a target in the wrong state: garbage / flicker on Hive items - 2026-11-21)
     if (!gInSnapshot && gaOn() && b && gaHasPending(list)) gaFlush(list);
     reinterpret_cast<Barrier_t>(gOrig[10])(list, n, b);
-    if (b && rf::glassarmor::tracking()) rf::glassarmor::noteBarriers(n, b);
+    if (b && rf::glassarmor::tracking()) rf::glassarmor::noteBarriers(list, n, b);
     if (gInSnapshot || gState.load(std::memory_order_relaxed) == Idle || !b) return;
     std::lock_guard l(gMutex);
     auto& st = gListResState[list];
