@@ -99,6 +99,7 @@ int2   clampPx(int2 p) { return clamp(p, int2(0, 0), int2(c4.xy) - 1); }
 float  rawDepth(int2 p) { p = clampPx(p); return float(gDepth.Load(uint(p.y) * uint(c4.w) + uint(p.x) * 4u) & 0xFFFFFFu) / 16777215.0; }
 static int2 gPx;   // the pixel being shaded (for effects that read the scene under them)
 static float2 gPxF;  // the same as floats (its ddx tells a coarse shading rate)
+static const float CY_ON = 0.80;      // Cyberspace's start-up (cyTv): the tube is back on (it opens 0.58 - 0.95); from here the digital front walks out from you
 float3 sceneAt(int2 p) {
     p = clampPx(p);
     uint  v = gScene.Load(uint(p.y) * uint(c4.z) + uint(p.x) * 4u);
@@ -1063,50 +1064,48 @@ float3 cosmetics(float3 P, float3 rd, float dist, bool sky, float t) {
 
 float lum3(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float3 chroma(float3 c, float3 P, bool sky, float spareC) {
-    // Round 4 (Fernando 2026-12-29: "ours is choppy - you walk forward, it takes a minute and then boom, it instantly
-    // colours a spot. The original is buttery smooth, the colour comes like a wave as you walk in, supernatural").
-    // What was wrong: a colour patch was only dropped every ~2.4 blocks walked, it appeared whole at its full size,
-    // every block flipped at once, and the "growth" was tied to the END of a patch's life, so nothing ever grew.
-    // Now the colour is ONE flowing shape:
-    //   * point 0 is you, this very frame: a disc of colour that moves with you, so the front never waits for a drop
-    //   * the points you leave behind are born under that disc at its own size (nothing pops) and then swell outward
-    //     for a few seconds - the wave that keeps rolling out over the ground you crossed
-    //   * all of them melt into one field (a smooth union), its edge a soft gradient a block wide that breathes a
-    //     little, with a lit, saturated crest riding the moving front; behind the crest the colour settles
-    //   * the old end of the trail shrinks away smoothly instead of vanishing
+    // Round 5 (Fernando 2026-12-29, on the round-4 capture: "too different now, super foggy, nothing like the original
+    // idea"). Round 4 fixed the wait-then-pop but threw the look away: a soft gradient edge with noise and added light
+    // read as fog. The original idea stays - the colour comes back BLOCK BY BLOCK, every block either grey or in colour,
+    // the patch edge a staircase of blocks - and only the timing is new:
+    //   * point 0 is you, this very frame, so the patch moves with you and the next block turns the moment you near it
+    //   * a block eases in over the ~quarter second the front takes to cross it (no pop), with a short rich flash
+    //   * the points you leave behind are born under your own disc and swell to the full brush in 1.5 s: the wave that
+    //     keeps rolling out behind you
+    //   * no haze: the waiting grey keeps the picture's own contrast (the lift that milked it out is nearly gone)
     // chP[i].w = floor(grow * 1000) + fade * 0.999  (grow 0 just born .. 1 full size; fade 1 fresh .. 0 forgotten)
     float keep = max(1.0 - spareC, ch0.w);                         // living things keep their colour
     int   n = min(int(ch1.w), 48);
     float B = ch1.x;                                               // the brush: a patch's full radius, in blocks
     float const R2 = (B + 3.5) * (B + 3.5);
-    float3 wq = P + c5.xyz;
-    // the edge breathes: two slow octaves of world noise push it in and out by about a third of a block
-    float wob = sky ? 0.0 : (vnoise2(wq.xz * 0.55 + c2.w * 0.07) - 0.5) * 0.9 + (vnoise2(wq.xz * 1.9 - c2.w * 0.11) - 0.5) * 0.3;
+    float3 wq  = P + c5.xyz;
+    float3 blk = sky ? wq : floor(wq + normalize(P) * 0.02) + 0.5;      // the block this pixel belongs to
+    float3 Pb  = blk - c5.xyz;
+    float  jit = sky ? 0.0 : (frac(sin(dot(blk, float3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * 0.5;   // an uneven edge
     float sumE = 0.0, sumA = 0.0;
     [loop] for (int i = 0; i < n; ++i) {
-        float3 d = P - chP[i].xyz;
+        float3 d = Pb - chP[i].xyz;
         if (dot(d, d) > R2) continue;
         float  g    = floor(chP[i].w) * 0.001;
         float  fade = frac(chP[i].w) / 0.999;
         float  ge   = 1.0 - (1.0 - g) * (1.0 - g) * (1.0 - g);          // swells fast, settles slowly
-        float  rr   = B * (i == 0 ? 0.5 : 0.5 + 0.5 * ge) * (0.15 + 0.85 * fade) - (1.0 - fade) * 1.5;
+        float  rr   = B * (i == 0 ? 0.55 : 0.55 + 0.45 * ge) * (0.15 + 0.85 * fade) - (1.0 - fade) * 1.5;
         float  r    = length(float2(d.x, d.z)) + max(abs(d.y) - 3.0, 0.0) * 0.6;
-        float  e    = exp(min(2.4 * (rr - r), 30.0));                    // smooth union: log-sum-exp of the signed depths
+        float  e    = exp(min(3.0 * (rr - r), 30.0));                    // one shape: a smooth union of the discs
         sumE += e;
-        sumA += e * (1.0 - g);                                           // how fresh the front is here (1 = spreading now)
+        sumA += e * (1.0 - g);
     }
-    float f     = sumE > 0.0 ? log(sumE) / 2.4 + wob : -50.0;            // > 0 inside the colour, in blocks
-    float k     = max(keep, smoothstep(-0.75, 0.55, f));
+    float f     = sumE > 0.0 ? log(sumE) / 3.0 + jit : -50.0;            // this BLOCK's depth inside the colour, in blocks
+    float kb    = smoothstep(-0.5, 0.5, f);                              // the block eases in as the front crosses it
+    float k     = max(keep, kb);
     float fresh = sumE > 0.0 ? saturate(sumA / sumE) : 0.0;
-    float crest = exp(-pow((f + 0.15) / 0.42, 2.0)) * (0.35 + 0.65 * fresh);     // the lit line on the moving front
-    float wake  = saturate(1.0 - f / 3.0) * step(0.0, f) * fresh;                 // just behind it the colour runs rich
+    float flash = (kb * (1.0 - kb) * 4.0 + 0.5 * exp(-max(f, 0.0) * 1.1) * kb * fresh) * (1.0 - keep);   // turning now / just turned
     float  lc   = lum3(c);
-    float3 grey = (0.10 + 0.95 * lc) * ch0.rgb / max(lum3(ch0.rgb), 0.05);        // the waiting world: a soft grey in the chosen tint
-    float3 rich = max(lerp(lc.xxx, c, 1.22 + 0.55 * wake), 0.0);                  // colour back, a little richer than life
+    float3 grey = (0.03 + 0.97 * lc) * ch0.rgb / max(lum3(ch0.rgb), 0.05);        // the waiting world, in the chosen tint
+    float3 rich = max(lerp(lc.xxx, c, 1.18), 0.0);                                // colour back, a touch richer than life
     float3 o    = lerp(grey, rich, saturate(k));
-    float3 vivid = max(lerp(lc.xxx, c, 2.3), 0.0) * 1.22 + ch0.rgb * 0.05 + 0.03; // the crest: saturated and lit
-    o = lerp(o, vivid, saturate(crest) * (1.0 - keep) * 0.7);
-    return o + ch0.rgb * crest * (1.0 - keep) * 0.08 * (0.4 + lc);                // and a breath of light in the tint
+    float3 vivid = max(lerp(lc.xxx, c, 2.1), 0.0) * 1.18 + 0.015;                 // the blocks turning: saturated and lit
+    return lerp(o, vivid, saturate(flash) * 0.6);
 }
 // Radiance, round 3 (Fernando 2026-11-20: "v2 looks super ugly - it should look like a lighter version of our
 // Ascension aura, not as crazy but very similar, colour customisable, glow"). Every nearby player / mob wears a soft
@@ -1282,6 +1281,15 @@ float wxPxAng() { return 2.0 * c0.w / c4.x * max(abs(ddx(gPxF.x)), 1.0); }   // 
 float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
     veil = 0;
     int   mode = int(wx0.x + 0.5);
+    // Thunderstorm (mode 3, Fernando 2026-12-29: "a super hard thunderstorm - fast rain that shifts direction over
+    // time, heavy wind that shifts direction over time"): the rain's shells, driven hard. The wind is a direction that
+    // wanders round the compass and blows in gusts; every streak leans along it (so the rain slants one way in front
+    // of you and the other way behind), falls nearly twice as fast, is longer and closer packed, and the gusts thicken
+    // and thin it in waves. A lightning flash lights the rain itself.
+    bool  storm = mode == 3;
+    if (storm) mode = 0;
+    float windA = t * 0.045 + 1.4 * sin(t * 0.027) + 0.6 * sin(t * 0.11);            // where the wind comes from (radians)
+    float gust  = 0.65 + 0.35 * sin(t * 0.35 + 2.0 * sin(t * 0.13));                 // 0.3 .. 1
     float lh   = length(rd.xz);
     if (lh < 1e-3) return 0;
     float3 L = 0;
@@ -1290,9 +1298,11 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
     [branch] if (mode < 2) {
         float  pxA  = wxPxAng();
         float  inten = wx0.y, size = wx0.w, reach = wx1.x / 24.0;
-        float3 tone = mode == 0 ? lerp(float3(0.80, 0.86, 0.95), float3(0.26, 0.31, 0.44), night)
+        // (rain: a touch of Minecraft's own rain blue, and a little chunkier, so it reads as the game's rain made better)
+        float3 tone = mode == 0 ? lerp(float3(0.66, 0.76, 0.97), float3(0.24, 0.30, 0.46), night)
                                 : lerp(float3(0.97, 0.98, 1.00), float3(0.50, 0.56, 0.70), night);
-        float  dens = clamp(sqrt(max(inten, 0.05)), 0.6, 1.7);   // more of it: closer columns, not only fuller ones
+        if (storm) { inten *= 1.25; tone = lerp(tone, float3(0.50, 0.60, 0.86), 0.55) * 0.85 + float3(0.75, 0.82, 1.0) * wxL.x * 0.7; }
+        float  dens = clamp(sqrt(max(inten, 0.05)), 0.6, 1.7) * (storm ? 1.25 : 1.0);   // more of it: closer columns, not only fuller ones
         float  R = (mode == 0 ? 1.6 : 1.5) * reach;
         [loop] for (int k = 0; k < 6; ++k, R *= 1.75) {
             if (R / lh > dist) break;                            // the world is nearer: this shell (and the farther ones) is hidden
@@ -1302,21 +1312,22 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             float cols = floor(6.2831853 * R / gap);
             float colW = 6.2831853 * R / cols;
             float lean = wx0.z * (mode == 0 ? 0.16 : 0.30);       // the wind leans the fall
+            if (storm) lean = wx0.z * 0.60 * gust * sin(windA - ang);   // along the wind: one way ahead of you, the other behind
             float u    = (ang + lean * y / R + fk * 1.618) / 6.2831853 * cols;
             float c    = floor(u), fu = frac(u) - 0.5;
             float h    = frac(sin(c * 12.9898 + fk * 78.233) * 43758.5453);
             float h2   = frac(h * 91.17 + 0.31), h3 = frac(h * 37.73 + 0.57);
             float a    = 0.0;
             [branch] if (mode == 0) {
-                float per = 2.6 + 3.2 * h;                        // blocks between one drop and the next in this column
-                float sp  = 15.0 * (0.8 + 0.45 * h2);
+                float per = (2.6 + 3.2 * h) * (storm ? 0.7 : 1.0);                        // blocks between one drop and the next in this column
+                float sp  = (storm ? 27.0 : 15.0) * (0.8 + 0.45 * h2);
                 float ph  = frac((y + t * sp) / per + h3) * per;   // 0 at the drop's head, growing up its tail
-                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk);
-                float wA  = max(0.0015 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
+                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.7 : 1.0);
+                float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
                 float dx  = fu * colW / R;
                 float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.38, abs(fu));
                 float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
-                float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
+                float carry  = step(h3, saturate(0.36 * inten * (storm ? 0.9 + 0.9 * gust : 1.0) + 0.08 * fk));       // how many columns carry a drop (a storm: more in a gust)
                 a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h);
             } else {
                 float per = (1.1 + 0.9 * h) / dens;
@@ -1337,9 +1348,10 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             veil.a   += (1.0 - veil.a) * a;
         }
         // the air itself: rain greys the distance into a curtain, snow whitens it a little
-        float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? 0.20 : 0.12);
+        float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? (storm ? 0.34 : 0.20) : 0.12);
         float3 mt  = mode == 0 ? lerp(float3(0.66, 0.71, 0.78), float3(0.07, 0.085, 0.12), night)
                                : lerp(float3(0.90, 0.92, 0.96), float3(0.12, 0.14, 0.19), night);
+        if (storm) mt = float3(0.060, 0.072, 0.095) * lerp(1.0, 0.5, night) + float3(0.55, 0.62, 0.85) * wxL.x * 0.5;   // a dark curtain, lit by the flash
         veil.rgb += (1.0 - veil.a) * mt * murk;
         veil.a   += (1.0 - veil.a) * murk;
         return 0;
@@ -1859,21 +1871,65 @@ float3 wetGround(float3 L, int2 px, float3 P, float3 rd, float dist, float t, fl
     L += (skyC + 0.04) * ring * puddle * wetK * 0.9;
     return L;
 }
+// the bolt: a jagged trunk from the cloud to the horizon with two forks, a white core in a wide glow; it strikes, dims
+// and strikes again (a return stroke) inside 0.4 s
+float boltLine(float a, float hy, float seed, float w) {
+    float jag = (0.050 * sin(hy * 37.0 + seed * 7.0) + 0.028 * sin(hy * 91.0 + seed * 3.0) + 0.011 * sin(hy * 240.0 + seed) + 0.005 * sin(hy * 610.0 + seed * 5.0)) * (0.80 - hy) * 2.2;
+    float d = abs(a - jag);
+    return exp(-pow(d / w, 2.0)) * 4.0 + exp(-d / (w * 6.0)) * 0.6 + exp(-d / (w * 30.0)) * 0.14;
+}
+float boltShape(float3 rd) {
+    if (rd.y <= 0.0 || rd.y >= 0.80) return 0.0;
+    float a = atan2(rd.z, rd.x) - wxL.y;
+    a = a - 6.2831853 * floor(a / 6.2831853 + 0.5);                        // -pi..pi around the bolt
+    if (abs(a) > 0.5) return 0.0;
+    float hy = rd.y, w = 0.0030 * (0.7 + wxL.z);
+    float b = boltLine(a, hy, wxL.y, w) * smoothstep(0.80, 0.62, hy);
+    float h1 = 0.46 + 0.10 * sin(wxL.y * 5.0), h2 = 0.30 + 0.08 * sin(wxL.y * 9.0);   // where the forks leave the trunk
+    if (hy < h1) b += boltLine(a - (h1 - hy) * 0.55, hy, wxL.y + 3.0, w * 0.6) * smoothstep(h1 - 0.30, h1 - 0.12, hy) * 0.6;
+    if (hy < h2) b += boltLine(a + (h2 - hy) * 0.70, hy, wxL.y + 8.0, w * 0.5) * smoothstep(h2 - 0.22, h2 - 0.08, hy) * 0.45;
+    return b;
+}
+float boltLife() {   // how bright the bolt is now: the strike, a dip, the return stroke, gone
+    float a = wxL.w;
+    if (a < 0.0 || a > 0.42) return 0.0;
+    return saturate(exp(-a * 14.0) + 0.9 * exp(-pow((a - 0.20) / 0.035, 2.0)) + 0.35 * exp(-pow((a - 0.33) / 0.03, 2.0)));
+}
 float3 lightning(float3 L, float3 rd, bool sky) {
-    if (wxL.x <= 0.0 && (wxL.w < 0.0 || wxL.w > 0.35)) return L;
+    if (wxL.x <= 0.0 && (wxL.w < 0.0 || wxL.w > 0.42)) return L;
     L += float3(0.70, 0.76, 1.0) * wxL.x * (sky ? 0.55 * saturate(rd.y + 0.35) : 0.18) * (0.5 + 0.5 * wxL.z);
-    [branch] if (sky && wxL.w >= 0.0 && wxL.w < 0.35 && rd.y > 0.0 && rd.y < 0.6) {
-        float a = atan2(rd.z, rd.x) - wxL.y;
-        a = a - 6.2831853 * floor(a / 6.2831853 + 0.5);                        // -pi..pi around the bolt
-        float hy = rd.y;
-        float jag = 0.035 * sin(hy * 41.0 + wxL.y * 7.0) + 0.018 * sin(hy * 117.0 + wxL.y * 3.0) + 0.008 * sin(hy * 301.0);
-        float d = abs(a - jag * (0.6 - hy) * 3.0);
-        float w = 0.0022 * (0.6 + wxL.z);
-        float bolt = exp(-pow(d / w, 2.0)) * 3.0 + exp(-d / (w * 8.0)) * 0.35;
-        bolt *= smoothstep(0.6, 0.45, hy) * (1.0 - wxL.w / 0.35);
-        L += float3(0.82, 0.86, 1.0) * bolt;
-    }
+    [branch] if (sky) L += float3(0.86, 0.90, 1.0) * boltShape(rd) * boltLife();
     return L;
+}
+// Thunderstorm, the light (Fernando 2026-12-29: "I'd like the lighting and everything to change the actual in-game
+// lighting too ... lightning that basically causes a whole screen / world impact frame").
+//   * the storm takes the daylight away: the world dims and cools to steel blue, the sky is a near-black slate deck
+//     (the cloud shapes still faintly there), the distance sinks into the murk
+//   * a flash puts the light back for a moment, and more: the dimmed world jumps brighter than day, blue-white
+//   * the strike itself is an impact frame, two beats: first the sky burns white and the whole world is a black cut-out
+//     against it (the bolt black too), then the negative - a dark sky, the world chalk-white, the bolt white
+float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
+    float k = saturate(0.45 + 0.4 * wx0.y);
+    float lc = lum3(L);
+    float3 steel = float3(0.52, 0.60, 0.74);
+    float F = wxL.x * (0.55 + 0.45 * wxL.z);
+    if (sky) {
+        float3 deck = steel * (0.030 + 0.15 * lc) + steel * 0.05 * exp(-max(rd.y, 0.0) * 6.0);
+        deck *= 1.0 + 9.0 * F * saturate(rd.y + 0.5);                                   // the whole deck lights up
+        L = lerp(L, deck, 0.93 * k);
+        return L + float3(0.86, 0.90, 1.0) * boltShape(rd) * boltLife() * 1.5;
+    }
+    float3 g = lerp(L, lc * steel, 0.45 * k) * lerp(1.0, 0.40, k);                     // dim, cool
+    g = g * (1.0 + 7.0 * F) + steel * 0.10 * F;                                         // the flash relights it
+    return lerp(g, steel * (0.055 + 0.5 * F), (1.0 - exp(-dist * 0.018 * k)) * 0.8);
+}
+float3 stormImpact(float3 L, bool sky, float dist, float3 rd) {
+    float a = wxL.w;
+    if (a < 0.0 || a >= 0.115) return L;
+    float b = saturate(boltShape(rd));
+    if (a < 0.05) return sky ? float3(0.96, 0.98, 1.0) * (1.0 - b) : float3(0.0, 0.0, 0.004) + float3(0.10, 0.11, 0.14) * saturate((dist - 40.0) / 60.0);
+    float3 w = float3(0.92, 0.95, 1.0) * (0.72 + 0.28 * smoothstep(0.02, 0.25, lum3(L)));
+    return sky ? float3(0.012, 0.014, 0.03) + b : w;
 }
 
 
@@ -1996,17 +2052,11 @@ float3 cyberspace(float3 L, int2 px, float3 P, float3 rd, float dist, bool sky, 
     }
     // (Purxiy reference, video 3: switching on, a bright wavefront dome sweeps out from you and the world turns digital
     //  behind it - ~250 ms to the horizon, a white-hot front with the accent glowing behind it)
-    float age = abs(cy1.w) - 1.0 - 0.30;                                  // (after the RGB glitch, CRT line and flash)
-    if (age < -0.20) {   // the first 0.1 s: the circuit world flashes in with an RGB split (red / cyan copies of its lines)
-        float sh = 8.0 * fp * (1.0 - (age + 0.30) / 0.10);
-        float3 rgt = c1.xyz;
-        float2 uR = an.x > an.y && an.x > an.z ? (wp + rgt * sh).zy : (an.y > an.z ? (wp + rgt * sh).xz : (wp + rgt * sh).xy);
-        float2 uB = an.x > an.y && an.x > an.z ? (wp - rgt * sh).zy : (an.y > an.z ? (wp - rgt * sh).xz : (wp - rgt * sh).xy);
-        float2 fR = frac(uR), fB = frac(uB);
-        float eR = 1.0 - smoothstep(0.5, 1.6, min(min(fR.x, 1.0 - fR.x), min(fR.y, 1.0 - fR.y)) / fp);
-        float eB = 1.0 - smoothstep(0.5, 1.6, min(min(fB.x, 1.0 - fB.x), min(fB.y, 1.0 - fB.y)) / fp);
-        return dig + float3(1.0, 0.1, 0.1) * eR * 1.2 + float3(0.1, 0.9, 1.0) * eB * 1.2;
-    }
+    float tot = abs(cy1.w) - 1.0;
+    float age = tot - CY_ON;                                              // (the tube shows the digital world from CY_ON)
+    // (the old 0.1 s flash of the whole circuit world with an RGB split is gone: it showed the digital world, took it
+    //  away again and then let the front bring it back - the wrong order. The tube comes on showing the world as it
+    //  is, and then the front walks out from you.)
     if (age < 0.0) return L;
     // (Fernando 2026-11-20: "the part where the world slowly goes cyber should be a lot slower") the front walks out
     // from you and speeds up: ~3 blocks in the first half second, 25 by 1.5 s, the horizon by ~4 s. Behind it the world
@@ -2068,19 +2118,69 @@ float3 cyPackets(float3 rd, float dist, float t) {
     }
     return L;
 }
-float3 cyIntro(float3 L, int2 px, float age) {
-    // 0 - 0.10 s: RGB split; 0.10 - 0.23: CRT collapse to a line; 0.23 - 0.30: a white flash; then the dome takes over
-    if (age < 0.10) return L;                                              // (the RGB split is drawn by cyberspace())
-    if (age < 0.23) {
-        float u = (age - 0.10) / 0.13;
-        float dy = abs(float(px.y) - c4.y * 0.5) / c4.y;
-        float hw = lerp(0.006, 0.0005, u);
-        float crt = exp(-pow(dy / hw, 2.0)) * (1.0 - u) * 2.5 + exp(-dy / (hw * 8.0)) * (1.0 - u) * 0.4;
-        crt *= smoothstep(0.5, 0.35 * (1.0 - u), abs(float(px.x) / c4.x - 0.5));
-        return (float3(1.0, 0.97, 0.9) + cy0.rgb) * 0.5 * crt;
+// Cyberspace's start-up, as an old tube TV (Fernando 2026-12-29: "the idea is there, like turning on an old-school TV,
+// but the order is wrong and it looks too fast, wrongly timed, or both". It was: RGB split, the picture collapsing to
+// a line, a flash - all inside 0.3 s, and a set collapses to a line when it is switched OFF.) Now, 1.5 s, in a set's own
+// order: the real world switches OFF (the picture squeezes to a bright line, the line to a dot, the dot dies away in
+// the dark) and the set comes back ON (a dot, a line racing across, the line opening into the picture - too bright
+// at first, with scan lines - and the picture settling, one roll bar passing down). Then, from CY_ON, the digital
+// front walks out from you and the world turns (the slow take-over, as before).
+//   0.00 - 0.16  off: picture -> line        0.45 - 0.58  on: dot -> line
+//   0.16 - 0.28  line -> dot                 0.58 - 0.95  line -> picture (the world again, on a tube)
+//   0.28 - 0.45  the dot fades, dark         0.95 - 1.50  settles
+static float  gTvGain = 1.0, gTvScan = 0.0, gTvRoll = 0.0;
+static float3 gTvOver = float3(0, 0, 0);
+static float  gTvBlack = 0.0;
+float2 cyTv(float2 px) {              // where on the frame this pixel of the tube looks
+    float2 r = px;
+    float a = abs(cy1.w) - 1.0;
+    [branch] if (cy0.w > 0.0 && a < 1.5) {
+        float2 h = c4.xy * 0.5;
+        float2 d = px - h;
+        float3 phos = float3(0.9, 0.95, 1.0) + cy0.rgb * 0.6;
+        float  lw = c4.y * 0.0022;                                   // the line's half thickness
+        if (a < 0.16) {                                              // off: the picture squeezes to a line, brighter as it goes
+            float u = a / 0.16, sc = lerp(1.0, 0.004, u * u * (3.0 - 2.0 * u));
+            float y = d.y / sc;
+            if (abs(y) > h.y) gTvBlack = 1.0;
+            gTvGain = 1.0 + 1.6 * u;
+            gTvOver = phos * exp(-pow(d.y / lw, 2.0)) * u * 0.8;
+            r.y = h.y + clamp(y, -h.y + 0.5, h.y - 0.5);
+        } else if (a < 0.45) {                                       // the line draws in to a dot, the dot glows on and dies
+            gTvBlack = 1.0;
+            float u = saturate((a - 0.16) / 0.12);
+            float hw = lerp(1.0, 0.006, u * u * (3.0 - 2.0 * u)) * h.x;
+            float ln = exp(-pow(d.y / lw, 2.0)) * smoothstep(hw, hw * 0.8, abs(d.x)) * (1.0 - u);
+            float dt = exp(-dot(d, d) / pow(c4.y * 0.010, 2.0)) * u * exp(-max(a - 0.28, 0.0) * 16.0);
+            gTvOver = phos * (ln * 1.8 + dt * 2.2 + exp(-length(d) / (c4.y * 0.05)) * 0.25 * dt);
+        } else if (a < 0.58) {                                       // on: a dot, then the line races out to both sides
+            gTvBlack = 1.0;
+            float u = (a - 0.45) / 0.13, e = 1.0 - (1.0 - u) * (1.0 - u);
+            float hw = lerp(0.006, 1.02, e) * h.x;
+            float ln = exp(-pow(d.y / (lw * (1.0 + u)), 2.0)) * smoothstep(hw, hw * 0.85, abs(d.x));
+            gTvOver = phos * (ln * 2.2 + exp(-abs(d.y) / (lw * 14.0)) * 0.25 * smoothstep(hw, hw * 0.5, abs(d.x)));
+        } else if (a < 0.95) {                                       // the line opens into the picture
+            float u = (a - 0.58) / 0.37, e = 1.0 - pow(1.0 - u, 3.0), sc = lerp(0.004, 1.0, e);
+            float y = d.y / sc;
+            if (abs(y) > h.y) gTvBlack = 1.0;
+            gTvGain = lerp(2.1, 1.25, e);
+            gTvScan = 0.30 * (1.0 - 0.5 * e);
+            gTvOver = phos * exp(-pow(d.y / (lw * 1.5), 2.0)) * (1.0 - e) * 1.2;
+            r.y = h.y + clamp(y, -h.y + 0.5, h.y - 0.5);
+        } else {                                                     // settles: the brightness comes down, a last shiver, one roll bar
+            float u = (a - 0.95) / 0.55, k = (1.0 - u) * (1.0 - u);
+            gTvGain = 1.0 + 0.25 * k;
+            gTvScan = 0.15 * k;
+            gTvRoll = exp(-pow((px.y / c4.y - (u * 1.4 - 0.2)) / 0.07, 2.0)) * 0.10 * (1.0 - u);
+            r.y = clamp(px.y + sin(a * 46.0) * c4.y * 0.0035 * k, 0.5, c4.y - 0.5);
+        }
     }
-    if (age < 0.30) return lerp(float3(1.0, 0.97, 0.92), L, (age - 0.23) / 0.07);
-    return L;
+    return r;
+}
+float3 cyTvOut(float3 o, float2 pxScreen) {   // o: the finished pixel (gamma)
+    if (gTvBlack > 0.5) o = 0;
+    o *= gTvGain * (1.0 - gTvScan * (0.5 + 0.5 * sin(pxScreen.y * 3.14159265 * 2.0 / max(3.0, c4.y / 360.0))));
+    return o + gTvOver + gTvRoll;
 }
 
 // [Cute World] kawaii faces (Fernando: "make it doable in Hive" ... "at least 10 faces at random, and they change when
@@ -2524,7 +2624,8 @@ AtmosOut PSWorldFxAtmos(VSOut i) {
 #else
 float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 #endif
-    float2 px   = i.pos.xy;
+    float2 pxScreen = i.pos.xy;
+    float2 px   = cyTv(pxScreen);                           // (Cyberspace's start-up squeezes the picture like a tube)
     uint   fl   = uint(c3.x);
     float  d    = rawDepth(int2(px));
     bool   sky  = isSky(d);
@@ -2667,7 +2768,8 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     }
     // audit: Radiance alone only writes its outlines (it cost 0.85 ms at 4K writing every pixel with nobody near)
     // (with the particles in their own draw, weather only touches every pixel for its wet / lava ground and a lightning flash)
-    bool const wxPost = wx1.w > 0.5 && (!softSplit || wx1.y > 0.0 || wxL.x > 0.0 || (wxL.w >= 0.0 && wxL.w <= 0.35));
+    bool const wxStorm = wx1.w > 0.5 && wx0.x > 2.5;
+    bool const wxPost = wx1.w > 0.5 && (!softSplit || wxStorm || wx1.y > 0.0 || wxL.x > 0.0 || (wxL.w >= 0.0 && wxL.w <= 0.42));
     bool const post = ch0.w > -0.5 || wxPost || bk0.w > 0.0 || cy0.w > 0.0 || cu1.w > 0.5;
     float3 radL = 0;
     [branch] if (rad1.w > 0.5 && aInfo.x > 0.5) radL = radiance(int2(px), q, zc);   // (the sky too: the aura spills over it)   // outlines on players / mobs / items
@@ -2676,18 +2778,18 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     outL = lerp(outL, overC.rgb, saturate(overC.a));
     [branch] if (ch0.w > -0.5) outL = chroma(outL, q, sky, spareC);       // the grey world, colour where you have walked
     outL += radL;
-    [branch] if (cy0.w > 0.0) {
+    [branch] if (cy0.w > 0.0 && abs(cy1.w) - 1.0 >= CY_ON) {
         float cyAge = abs(cy1.w) - 1.0;
         outL = cyberspace(outL, int2(px), q, rd, sky ? 1e4 : dist, sky, t);
         if (cyAge > 2.5) outL += cyPackets(rd, sky ? 1e4 : dist, t) * smoothstep(2.5, 6.0, cyAge);
-        [branch] if (cyAge < 0.30) outL = cyIntro(outL, int2(px), cyAge);
     }
     [branch] if (cu1.w > 0.5) outL = cuteWorld(outL, q, rd, sky ? 1e4 : dist, sky, t);
-    [branch] if (wx1.w > 0.5 && wx0.x < 0.5) {                           // rain: wet ground, lightning
+    [branch] if (wx1.w > 0.5 && (wx0.x < 0.5 || wxStorm)) {             // rain / thunderstorm: wet ground, lightning
         [branch] if (!sky && wx1.y > 0.0) outL = wetGround(outL, int2(px), q, rd, dist, t, night);
-        outL = lightning(outL, rd, sky);
+        if (wxStorm) outL = stormGrade(outL, sky, sky ? 1e4 : dist, rd, night);
+        else outL = lightning(outL, rd, sky);
     }
-    [branch] if (wx1.w > 0.5 && wx0.x > 1.5 && wx1.y > 0.0) {
+    [branch] if (wx1.w > 0.5 && wx0.x > 1.5 && wx0.x < 2.5 && wx1.y > 0.0) {
         if (!sky) outL = lavaGround(outL, int2(px), q, rd, dist, t);
         else outL = outL * float3(0.92, 0.88, 0.9) + float3(0.12, 0.025, 0.005) * exp(-max(rd.y, 0.0) * 12.0) * wx1.y;   // the sky glows red low down
     }
@@ -2697,7 +2799,9 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
         float3 g = sqrt(max(outL, 0.0)) * (1.0 - wv.a) + wv.rgb;   // the veil is laid over the picture as it is shown (gamma 2)
         outL = g * g + wl;
     }
+    [branch] if (wxStorm) outL = stormImpact(outL, sky, sky ? 1e4 : dist, rd);
     float3 o = sqrt(max(outL + ambL, 0.0)) + (ign(px.yx + 13.7) - 0.5) / 255.0;
+    [branch] if (cy0.w > 0.0 && abs(cy1.w) - 1.0 < 1.5) o = cyTvOut(o, pxScreen);
 #if ATMOS_DEPTH
     AtmosOut r;
     r.c = float4(o, 1.0);
