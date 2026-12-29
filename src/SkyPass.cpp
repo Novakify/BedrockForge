@@ -82,7 +82,12 @@ struct Ui {
     bool  vv         = true;  // Vibrant Visuals: replace the deferred sky too
     float vvGain     = 1.0f;  // Vibrant Visuals: brightness of our (sRGB -> linear) sky in the game's HDR target
     int   liveRate   = 2;     // Living Skies dome shading rate: 0 full, 1 = 2x1, 2 = 2x2 (Atmos.txt "livesky_rate")
-    bool  skyFade    = true;  // [Sky] crossfade when the Sky module switches skies (Atmos.txt "sky_fade")
+    // [Sky] crossfade when the Sky module switches skies (Atmos.txt "sky_fade 1" turns it on).
+    // OFF by default since the release audit (2026-12-29): the GPU was lost one second into a fade (Living Skies ->
+    // Vanilla, device removed 0x887A0001, "sky fade: draw" the last thing in the crash report), and six earlier crash
+    // reports end in the fade as well. A switch without the fade is one hard cut and has never been in a crash report.
+    // The fade comes back on by default once it is rebuilt to draw from states it has seen in its own list.
+    bool  skyFade    = false;
 } gUi;
 // [Sky] crossfade: 1 = keep the next frame (the old sky), 2 = kept -> switch now, 3 = the old sky fading out
 std::atomic<int>     gFadeStage{0}, gFadePending{-1};
@@ -3905,6 +3910,11 @@ void applySkyMode(int mode) {
     if ((mode == 1 || mode == 2) && gSkyShuffle.load()) {   // a Shuffle turn: the sky only (blocks can't change mid-world anyway)
         if (!bfLoadedAtmos() || bfLoadedAtmos()() == 2) gLook.glass = mode == 2 ? std::max(gLook.glass, 1.0f) : 0.0f;
         setWorldSky(1);
+        // a Shuffle turn means the Sky module is on Living Skies: an atmosphere's block pack must not stay named for the
+        // next start. (Release audit 2026-12-29: Novak Glass -> Living Skies while the Shuffle's first sky was Cloud
+        // Sea - this branch ran instead of the one below, shaderpack.txt stayed 'NovakGlass', and the next launch
+        // would have put glass blocks under the Living Skies.)
+        restoreBlockPack();
     } else if (mode == 1 || mode == 2) {
         int const want = mode == 2 ? 1 : 0;
         int const cur  = gAtmosWanted.load() >= 0 ? gAtmosWanted.load() : (gLook.glass > 0.0f ? 1 : 0);
