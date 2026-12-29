@@ -10,6 +10,8 @@
 #include "LLShim.h"
 #include <windows.h>
 #include <d3d12.h>
+#include <dbghelp.h>
+#include <tlhelp32.h>
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -215,7 +217,141 @@ bool safeMode() {
     if (gSafe.load() < 0) readStreak();
     return gSafe.load() == 1;
 }
+namespace {
+// ---- hang report (see Dred.h) ----
+std::atomic<long long>     gBeatMs{0};
+std::atomic<unsigned long> gBeatTid{0};
+std::atomic<bool>          gHangWatch{false};
+using MiniDump_t = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION, PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
+MiniDump_t gMiniDump = nullptr;   // found when the watch starts: nothing is loaded at the moment of a hang
+struct Frames { unsigned long tid; int n; unsigned long long pc[48]; };
+// one thread's return addresses, read while it is suspended. No allocation and no C++ objects here: the thread may
+// hold the heap, and a broken frame must not take the watcher down
+int walkThread(HANDLE th, unsigned long long* pc, int max) {
+    int n = 0;
+    __try {
+        CONTEXT c{};
+        c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+        if (!GetThreadContext(th, &c)) return 0;
+        while (n < max && c.Rip) {
+            pc[n++] = c.Rip;
+            DWORD64 base = 0;
+            PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(c.Rip, &base, nullptr);
+            if (!fn) {   // a leaf: the return address is on top of the stack
+                c.Rip = *reinterpret_cast<DWORD64*>(c.Rsp);
+                c.Rsp += 8;
+                continue;
+            }
+            PVOID   handler = nullptr;
+            DWORD64 frame   = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, fn, &c, &handler, &frame, nullptr);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+std::string whereIs(unsigned long long pc) {
+    HMODULE m = nullptr;
+    char    b[96];
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(pc), &m) && m) {
+        wchar_t path[MAX_PATH]{};
+        GetModuleFileNameW(m, path, MAX_PATH);
+        std::snprintf(b, sizeof b, "+0x%llx", pc - reinterpret_cast<unsigned long long>(m));
+        return narrow(fs::path(path).filename().c_str()) + b;
+    }
+    std::snprintf(b, sizeof b, "0x%llx", pc);
+    return b;
+}
+void writeHang(long long quietMs) {
+    std::error_code ec;
+    fs::path const dir = versionDir() / "mods" / "RendererFoundation" / "logs" / "hang";
+    fs::create_directories(dir, ec);
+    {   // the four newest reports stay
+        std::vector<fs::path> old;
+        for (auto const& e : fs::directory_iterator(dir, ec)) if (e.path().extension() == ".dmp") old.push_back(e.path());
+        std::sort(old.begin(), old.end());
+        for (size_t i = 0; i + 3 < old.size(); ++i) { fs::remove(old[i], ec); fs::path t = old[i]; t.replace_extension(".txt"); fs::remove(t, ec); }
+    }
+    SYSTEMTIME t{};
+    GetLocalTime(&t);
+    char name[64];
+    std::snprintf(name, sizeof name, "rf_hang_%04d%02d%02d-%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    fs::path const base = dir / name;
+    {
+        std::ofstream o(base.string() + ".txt");
+        o << "The game stopped drawing for " << quietMs / 1000 << " s while it was the window in front (" << stamp() << ").\n"
+          << "last frame came from thread " << gBeatTid.load() << "; this report was written by thread " << GetCurrentThreadId() << "\n";
+    }
+    // 1. the dump first (threads, their stacks, the module list): if the stack list below gets stuck, this is on disk
+    if (gMiniDump) {
+        HANDLE f = CreateFileW((base.wstring() + L".dmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            BOOL const ok = gMiniDump(GetCurrentProcess(), GetCurrentProcessId(), f, MINIDUMP_TYPE(MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules), nullptr, nullptr, nullptr);
+            CloseHandle(f);
+            std::ofstream(base.string() + ".txt", std::ios::app) << (ok ? "dump written\n" : "dump failed\n");
+        }
+    }
+    // 2. every thread's stack as module + offset (readable without a debugger)
+    static Frames fr[256];
+    int           count = 0;
+    unsigned long const me = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap != INVALID_HANDLE_VALUE) {
+        THREADENTRY32 e{};
+        e.dwSize = sizeof e;
+        for (BOOL more = Thread32First(snap, &e); more && count < 256; more = Thread32Next(snap, &e)) {
+            if (e.th32OwnerProcessID != pid || e.th32ThreadID == me) continue;
+            HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, e.th32ThreadID);
+            if (!th) continue;
+            if (SuspendThread(th) != DWORD(-1)) {
+                fr[count].tid = e.th32ThreadID;
+                fr[count].n   = walkThread(th, fr[count].pc, 48);
+                ResumeThread(th);
+                ++count;
+            }
+            CloseHandle(th);
+        }
+        CloseHandle(snap);
+    }
+    std::ostringstream o;
+    for (int i = 0; i < count; ++i) {
+        o << "\nthread " << fr[i].tid << (fr[i].tid == gBeatTid.load() ? "  (drew the last frame)" : "") << "\n";
+        for (int k = 0; k < fr[i].n; ++k) o << "  " << whereIs(fr[i].pc[k]) << "\n";
+    }
+    std::ofstream(base.string() + ".txt", std::ios::app) << o.str();
+    ll_shim::warn("[RF] the game stopped drawing for " + std::to_string(quietMs / 1000) + " s: hang report in mods/RendererFoundation/logs/hang/" + name + ".txt");
+}
+DWORD WINAPI hangWatch(void*) {
+    long long lastLoop = nowMs(), lastFront = 0;
+    int       written = 0;
+    bool      inStall = false;
+    for (;;) {
+        Sleep(1000);
+        long long const now = nowMs();
+        if (now - lastLoop > 5000) gBeatMs = now;   // this thread did not run either (the PC slept, a debugger): not a hang
+        lastLoop = now;
+        DWORD pid = 0;
+        if (HWND fg = GetForegroundWindow()) GetWindowThreadProcessId(fg, &pid);
+        if (pid == GetCurrentProcessId()) lastFront = now;
+        long long const quiet = now - gBeatMs.load();
+        if (quiet < 15000) { inStall = false; continue; }
+        // a hidden or covered game may stop drawing by itself: only a stall in front of the player counts
+        if (inStall || written >= 2 || now - lastFront > 20000) continue;
+        inStall = true;
+        ++written;
+        writeHang(quiet);
+    }
+}
+void beat() {
+    gBeatMs  = nowMs();
+    gBeatTid = GetCurrentThreadId();
+    if (!gHangWatch.exchange(true)) {
+        if (HMODULE h = LoadLibraryW(L"dbghelp.dll")) gMiniDump = reinterpret_cast<MiniDump_t>(GetProcAddress(h, "MiniDumpWriteDump"));
+        if (HANDLE t = CreateThread(nullptr, 0, &hangWatch, nullptr, 0, nullptr)) CloseHandle(t);
+    }
+}
+} // namespace
 void check() {
+    beat();
     if (gSafe.load() < 0) readStreak();
     noteCleanRun();
     if (gReported.load()) return;

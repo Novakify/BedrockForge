@@ -15,4 +15,8 @@ void closeFailed(void const* list, long hr);
 // game stays playable instead of crashing on every start. Ten clean minutes end it: the next run is a normal one.
 // State: config/GpuCrash.txt ("streak N"). Delete the file to leave safe mode by hand.
 bool safeMode();
+// Hang report (always on): check() is the game's heartbeat (every Present and every command list Close). When it stops
+// for 15 s while the game is the window in front, a watcher thread writes mods/RendererFoundation/logs/hang/
+// rf_hang_<time>.dmp (threads + stacks) and .txt (every thread's stack as module + offset). At most two per run, the
+// four newest are kept. (2026-12-29: the game froze on the main menu with 0% CPU and left nothing to look at.)
 } // namespace rf::dred
