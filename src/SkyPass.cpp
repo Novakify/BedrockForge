@@ -2550,9 +2550,12 @@ void wfxBarrier(ID3D12GraphicsCommandList* l, ID3D12Resource* r, D3D12_RESOURCE_
 //  a busy server hub) the look sat at its cheapest for good: no board script, no far rings, coarser clouds, for a
 //  twentieth of a millisecond. Release audit 2026-12-28: logs/worldfx/pass_ms.txt shows "quality 0" on most lines of
 //  a Cloud Sea session at 105-134 FPS with the pass at 0.6-2.3 ms.)
-// Now: the pass's own GPU time (the timestamp queries around it) against the frame. Over a third of the frame AND over
-// 3 ms: the quality gives ground, to 0.5 - and to 0 only when the pass alone is past half the frame. Otherwise it
-// climbs back to full. Without a pass timing (no timestamp queries) it only gives ground under 60 FPS.
+// Now: only when the frame rate is actually low (under 120 FPS) AND the pass's own GPU time (the timestamp queries
+// around it) is a big share of the frame - over a third of it and over 3 ms: the quality gives ground, to 0.5 - and to
+// 0 only under 75 FPS with the pass past half the frame. Otherwise it climbs back to full. Without a pass timing (no
+// timestamp queries) it only gives ground under 60 FPS.
+// (first in-game run, 2026-12-29: 216 FPS, the pass 3.25 ms of a 4.6 ms frame - "a big share" alone held the quality
+//  at 0.19 on a frame rate nobody needs help with.)
 namespace wfxperf { extern std::atomic<float> qualityPin; extern std::atomic<float> ms; }
 float adaptQuality() {
     if (float const pin = wfxperf::qualityPin.load(); pin >= 0.0f) { gQuality = pin; return pin; }
@@ -2566,7 +2569,10 @@ float adaptQuality() {
             ema = ema * 0.95f + dt * 0.05f;
             float const frameMs = ema * 1000.0f, passMs = wfxperf::ms.load();
             bool  heavy, veryHeavy;
-            if (passMs > 0.0f) { heavy = passMs > 3.0f && passMs > frameMs * 0.34f; veryHeavy = passMs > 5.0f && passMs > frameMs * 0.5f; }
+            if (passMs > 0.0f) {
+                heavy     = frameMs > 1000.0f / 120.0f && passMs > 3.0f && passMs > frameMs * 0.34f;
+                veryHeavy = frameMs > 1000.0f / 75.0f && passMs > 5.0f && passMs > frameMs * 0.5f;
+            }
             else               { heavy = frameMs > 1000.0f / 60.0f;                 veryHeavy = frameMs > 1000.0f / 40.0f; }
             if (heavy) q = std::max(std::min(q, veryHeavy ? 0.0f : 0.5f), q - 0.01f);
             else       q = std::min(1.0f, q + 0.004f);
