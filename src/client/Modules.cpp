@@ -481,7 +481,7 @@ void atmosTick() {
         else out += "rad 0\n";
         if (wx && wx->enabled) {
             out += std::format("wx 1\nwx_mode {}\nwx_intensity {:.2f}\nwx_wind {:.2f}\nwx_size {:.2f}\nwx_range {:.0f}\n", int(wx->num("mode", 0)), wx->num("intensity", 1.f), wx->num("wind", 0.45f), wx->num("size", 1.f), wx->num("range", 24.f));
-            out += std::format("wx_wet {:.2f}\nwx_wetlite {}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f, int(wx->num("puddles", 0)));
+            out += std::format("wx_wet {:.2f}\nwx_wetlite {}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f, int(wx->num("puddles", 0)) == 0 ? 2 : 1);   // Mirror the world = RF's mirror from its half-size picture (2: measured as cheap as Fast, same look as the full-copy mirror 0)
         } else out += "wx 0\n";
         // lightning + sounds (rain only): the strike times are ours, so the flash (RF, from the wall clock) and the
         // thunder (here, a moment later: sound is slower than light) agree
