@@ -1325,14 +1325,22 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             [branch] if (mode == 0) {
                 float per = (2.6 + 3.2 * h) * (storm ? 0.7 : 1.0);                        // blocks between one drop and the next in this column
                 float sp  = (storm ? 22.0 : 15.0) * (0.8 + 0.45 * h2);
-                float ph  = frac((y + t * sp) / per + h3) * per;   // 0 at the drop's head, growing up its tail
-                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.35 : 1.0);
+                float yy  = (y + t * sp) / per + h3;
+                float ph  = frac(yy) * per;                        // 0 at the drop's head, growing up its tail
+                // (Fernando on capture 3: "the trajectory still looks fake, like a perfect trajectory". Every streak was
+                //  the same ruled line. Now each DROP is its own: a little off its column's centre, tilted a few degrees
+                //  its own way on top of the wind's lean, its own length, some of them short dashes.)
+                float hd  = frac(sin((c + floor(yy) * 7.31) * 12.9898 + fk * 78.233) * 43758.5453);
+                float hd2 = frac(hd * 57.31 + 0.19), hd3 = frac(hd * 23.17 + 0.71);
+                float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.35 : 1.0) * (hd3 < 0.22 ? 0.35 : 0.65 + 0.7 * hd2);
                 float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
-                float dx  = fu * colW / R;
-                float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.38, abs(fu));
+                float tilt = ((hd - 0.5) * 0.16 + (h - 0.5) * 0.10) * (storm ? 1.5 : 1.0);   // sideways blocks per block of fall
+                float fo  = fu - (hd2 - 0.5) * 0.42;
+                float dx  = (fo * colW + tilt * (ph - 0.5 * len)) / R;
+                float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.40, abs(fu));
                 float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
                 float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
-                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h) * (storm ? gust : 1.0);
+                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h) * (0.6 + 0.7 * hd3) * (storm ? gust : 1.0);
             } else {
                 float per = (1.1 + 0.9 * h) / dens;
                 float sp  = 1.05 * (0.7 + 0.6 * h2);
@@ -1916,7 +1924,7 @@ float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
     float k = saturate(0.45 + 0.4 * wx0.y);
     float lc = lum3(L);
     float3 steel = float3(0.52, 0.60, 0.74);
-    float F = wxL.x * (0.55 + 0.45 * wxL.z);
+    float F = wxL.x * (wxL.z < 0.6 ? 0.10 + 0.45 * wxL.z : 0.55 + 0.45 * wxL.z);   // a far strike only glows
     if (sky) {
         // (Fernando: "I want the sky to barely be visible, really cloudy" - with the Storm living sky under it, its
         //  moving cloud is all that is left: grey shapes in the dark, no colour of the sky's own)
@@ -1924,7 +1932,7 @@ float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
         float3 deck = grey * (0.012 + 0.20 * lc * lc + 0.05 * lc) + grey * 0.03 * exp(-max(rd.y, 0.0) * 6.0);
         deck *= 1.0 + 16.0 * F * saturate(rd.y + 0.5);                                  // the whole deck lights up, white
         L = lerp(L, deck, min(0.985 * k / 0.85, 0.985));
-        return L + float3(0.86, 0.90, 1.0) * boltShape(rd) * boltLife() * 1.5;
+        return L + float3(0.86, 0.90, 1.0) * boltShape(rd) * boltLife() * (wxL.z < 0.6 ? 0.55 : 1.5);
     }
     float3 g = lerp(L, lc * steel, 0.45 * k) * lerp(1.0, 0.40, k);                     // dim, cool
     // ("make the flashes a little more intense, monochrome-wise") the flash takes the colour out as it lights:
@@ -1936,7 +1944,8 @@ float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
 }
 float3 stormImpact(float3 L, bool sky, float dist, float3 rd) {
     float a = wxL.w;
-    if (a < 0.0 || a >= 0.15) return L;
+    // (Fernando: "if the lightning is far away don't give it an impact frame, when it looks close do")
+    if (a < 0.0 || a >= 0.15 || wxL.z < 0.6) return L;
     float b = saturate(boltShape(rd));
     // pure black and white, both beats (no tint at all), each held a touch longer so it lands
     if (a < 0.065) return sky ? (1.0 - b).xxx : (0.10 * saturate((dist - 40.0) / 60.0)).xxx;
