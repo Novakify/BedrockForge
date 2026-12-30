@@ -1,3 +1,69 @@
+# Next session handoff (2026-12-30 ~01:45 local, STORM PERFORMANCE pass 2 + release audit) - READ FIRST
+- STOPPED BECAUSE THE PC DROPPED OFF THE BRIDGE at 01:28 local (mid-test, right after a /tp test command; not known
+  whether the game, the Claude desktop app or the PC itself went away - check the game is alive and look for a new dump
+  in <instance>\logs\crash and mods\RendererFoundation\logs first).
+- INSTALLED: RF c82a7f2 (worldfx-rf-builds b96086d, PR 183), BF 3371de8 (builds 8e0d483). Previous RF kept as
+  mods\RendererFoundation\RendererFoundation.db2ebe3.dll. Game was left running in "My World", weather off.
+- Merged since the THUNDERSTORM handoff below: RF PRs 178 (rain / storm light without the frame copy, pipelines warmed
+  up while playing), 180 + 181 (storm light + rain in one coarse draw), 183 (mirror puddles from the half-size picture,
+  the game's own rain hidden under ours, depth-in-place removed: it lost the GPU device in three frames);
+  BF PRs 179 (sounds brought up on a worker = no 70 ms hitch, Puddles setting, Storm sky swaps behind the deck),
+  182 (release cleanup + ElevenLabs check in CREDITS.md), 184 (PvP Lab test dice fixed).
+  OPEN: RF PR 185 (water-check log line only on change) - merge when its build is green.
+- MEASURED, 4K, hovering at 12 121 26 (the "island" point), RF db2ebe3 = PR 181, bf_demo_work\seq_v2.log:
+  | state                                  | FPS         |
+  | baseline, no effects                   | 163         |
+  | storm, wet 0, old full pass            | 134         |
+  | storm, wet 0, one coarse draw          | 142-145     |
+  | storm, wet 1, mirror from a full copy  | 127.5       |
+  | storm, wet 1, fast puddles (one draw)  | 141-146     |
+  | rain, wet 1, mirror from a full copy   | 124         |
+  | rain, wet 1, fast puddles              | 141-145     |
+  | rain, wet 0                            | 145-149     |
+  | snow                                   | 149         |
+  | copies only, no draws                  | 152-158     |
+- MEASURED, 4K, ON THE GROUND at spawn (a heavier view: baseline 146), RF c82a7f2 = PR 183, seq_v3.log:
+  | baseline 145.6 | storm wet 0 127-130 | storm wet 1 full-copy mirror 114.5 | storm wet 1 HALF-PICTURE mirror
+  (wet_lite 2) 124-129 | storm wet 1 fast 126-130 | rain wet 1 full-copy mirror 110-112 | rain wet 1 half mirror
+  ~129 | rain wet 1 fast 127-131 | rain wet 0 129-134 | snow 134 | embers 124-134 |
+  -> the half-picture mirror costs about the same as fast puddles (within noise) and ~12-15 FPS less than the
+  full-copy mirror. NOT YET DONE: (a) the same table at the island point with PR 183 (the player was on the ground:
+  after the /kill test it no longer hovers, and /tp to 12 121 26 just drops it - double-tap space to fly, or stand
+  on a barrier block, before measuring); (b) look at wet_lite 0 against 2 side by side; if 2 holds up, make the
+  module's "Mirror the world" send wx_wetlite 2 (BF Modules.cpp line ~484 sends 0 / 1 today, so the cheap mirror
+  is only reachable through config\WfxDev.txt `wet_lite 2`); (c) the puddle side-by-side video for Novak
+  (seq_puddles.json is ready: A = mirror, B = fast; change A to `wet_lite 2`).
+- 170+ is above his no-effects frame rate at that point (163), so the honest target is "as close to 163 as it gets":
+  the storm stands at ~145 there (was 128). What is left of its cost: the depth copy (~0.15 ms), the half-size
+  picture, one coarse draw. During a strike the pass still copies the frame for ~1.6 s (log: "colour + depth
+  copied"), about -4 FPS in that window; only the 150 ms impact frame of a close strike really needs it.
+- Stability (seq_stab.log, RF db2ebe3, on the ground): 50 on/off toggles, 12 mode switches mid-fade, 3 deaths during a
+  strike, 3 dimension changes during a strike, alt-tab at the impact frame: no crash, no GPU loss, 1 hitch over 50 ms
+  (61 ms, during the toggles), memory flat (7.35-7.42 GB). After the alt-tab the game sits in its pause menu (normal:
+  it lost focus) and came back when focused. NOT DONE: the 30 minute soak (seq_soak.json is ready), thunder overlap
+  by ear, first-start wait after a cold launch (PR 178 warms the pipelines - not timed yet).
+- Seen, not looked into: with the game paused the World FX pass time reads 10-28 ms in pass_ms.txt (1.7-1.9 ms in play).
+- Installer: make_release.py + Install-BedrockForge.ps1 run end to end against a made-up LeviLauncher tree
+  (PowerShell 7 on Linux): fresh install, second install keeps config + loadouts, -Uninstall moves everything out,
+  wrong game version and missing LeviLamina are refused with a clear line. NOT DONE: the same on real Windows with
+  the game started from the installed copy (no dev.txt -> test hooks dead), the real shader packs (they come from the
+  PC: --shaderpacks <instance>\mods\BedrockForgeCore\shaderpacks). The release has NO avatar pack (FiguraBridge
+  avatars live outside the repo) - decide where it comes from and add it to make_release.py.
+- PC helpers written this pass (Videos\Captures\bf_demo_work, all run through the Blender MCP run_script):
+  bf_ctl.py status | focus | close | install_rf <dll> | install_bf <dll> | launch ; bf_run.py <seq.json> (timeline of
+  test / cmd / dev / key / mouse steps, FPS + pass + strike log, optional screen recording WITH the PC's sound through
+  WASAPI loopback - it now focuses the game first) ; bf_clip.py <spec.json> (1080p cut, the Claude window covered by a
+  caption card). From the main menu: Enter = Play, Esc if "Create new world" opens, Down Down Enter = first world.
+  Background computer use cannot act on the game while it is the front window; SendInput from bf_run.py does.
+- Sky lab note: tools/LyricsSky/render_sky.js with RF's live_sky.hlsl turned into GLSL takes over two minutes a sky on
+  the cloud box (software GL) and times out for most - audit the ~48 lyrics skies in game (the demo "tour").
+- Still open, nothing done this pass: Part 2 (Cyberspace, Mist / Bokeh / Cute World cost, Aura, Radiance, Chroma walk
+  capture, Storm + Mirror sky in game, lyrics skies, sky fade, Cloud Sea), Part 3 (module smoke pass, hand tests,
+  main-menu freeze, crash follow-up, loose ends except the PvP Lab test), Part 4 (the six packs are only on the PC),
+  Blue Lock credits wording (ask Novak), Hive (his Microsoft sign-in).
+- The repo is PUBLIC: the Blue Lock "personal use only" credits question matters before anything from those packs is
+  pushed or released.
+
 # Next session handoff (2026-12-29 night, THUNDERSTORM pass) - READ FIRST
 - State: Thunderstorm (Weather mode 3) is approved by Novak for looks ("amazing"); what is left is PERFORMANCE.
   His target: 170+ FPS, as close to vanilla as possible, without losing the look. He plays at 4K.
