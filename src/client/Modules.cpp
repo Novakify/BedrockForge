@@ -550,7 +550,8 @@ void atmosTick() {
     try {
         auto const path = ll::mod::NativeMod::current()->getModDir().parent_path() / "RendererFoundation" / "config" / "Atmos.txt";
         std::error_code ec;
-        if (std::filesystem::exists(path.parent_path(), ec)) std::ofstream(path) << out;
+        // (2026-12-30: this write ran on the game's thread - in a thunderstorm at every strike. Off it now, like the reports.)
+        if (std::filesystem::exists(path.parent_path(), ec)) asyncfile::write(path, out);
     } catch (...) {}
 }
 
