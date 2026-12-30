@@ -65,7 +65,7 @@ cbuffer A : register(b1) {   // the things that move by themselves (from Bedrock
     float4 rad1;     // x = glow, y = fill, z = flow speed, w = 1: on
     // Weather (Purxiy): glassy rain, soft snow, embers
     float4 wx0;      // x = mode (0 rain, 1 snow, 2 fire), y = intensity, z = wind, w = size
-    float4 wx1;      // x = range (blocks), w = 1: on
+    float4 wx1;      // x = range (blocks), z = thunderstorm amount 0..1 (it comes and goes gradually), w = 1: on
     // Bokeh (Purxiy): sharp where you look, creamy light behind
     float4 bk0;      // x = focus mode (0 auto, 1 distance, 2 tilt-shift), y = focus distance, z = sharp band 0..1, w = blur (0 = off)
     float4 bk1;      // x = highlights, y = 1: nearer than the focus blurs too, z = fringe, w = -
@@ -1921,10 +1921,10 @@ float3 lightning(float3 L, float3 rd, bool sky) {
 //   * the strike itself is an impact frame, two beats: first the sky burns white and the whole world is a black cut-out
 //     against it (the bolt black too), then the negative - a dark sky, the world chalk-white, the bolt white
 float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
-    float k = saturate(0.45 + 0.4 * wx0.y);
+    float k = saturate(0.45 + 0.4 * wx0.y) * wx1.z;   // (wx1.z: the storm's amount - it comes in and leaves gradually)
     float lc = lum3(L);
     float3 steel = float3(0.52, 0.60, 0.74);
-    float F = wxL.x * (wxL.z < 0.6 ? 0.10 + 0.45 * wxL.z : 0.55 + 0.45 * wxL.z);   // a far strike only glows
+    float F = wxL.x * (wxL.z < 0.6 ? 0.10 + 0.45 * wxL.z : 0.55 + 0.45 * wxL.z) * wx1.z * wx1.z;   // a far strike only glows
     if (sky) {
         // (Fernando: "I want the sky to barely be visible, really cloudy" - with the Storm living sky under it, its
         //  moving cloud is all that is left: grey shapes in the dark, no colour of the sky's own)
@@ -1945,7 +1945,7 @@ float3 stormGrade(float3 L, bool sky, float dist, float3 rd, float night) {
 float3 stormImpact(float3 L, bool sky, float dist, float3 rd) {
     float a = wxL.w;
     // (Fernando: "if the lightning is far away don't give it an impact frame, when it looks close do")
-    if (a < 0.0 || a >= 0.15 || wxL.z < 0.6) return L;
+    if (a < 0.0 || a >= 0.15 || wxL.z < 0.6 || wx1.z < 0.6) return L;
     float b = saturate(boltShape(rd));
     // pure black and white, both beats (no tint at all), each held a touch longer so it lands
     if (a < 0.065) return sky ? (1.0 - b).xxx : (0.10 * saturate((dist - 40.0) / 60.0)).xxx;
