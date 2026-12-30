@@ -156,6 +156,7 @@ struct AtmosSet {
 std::mutex            gAtmosMutex;
 AtmosSet              gAtmos;
 std::atomic<bool>     gAtmosOn{false};
+std::atomic<bool>     gStormLive{false};   // a thunderstorm is on, or still leaving (the pass keeps running until it has gone)
 std::filesystem::path gAtmosFile;
 void pollAtmos() {
     {   // [test] config/Test.txt: kill | impact | win | bed - run once (then renamed Test.done.txt): checks without the F6 panel
@@ -622,7 +623,7 @@ void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
                 else if (fs == 2) { applySkyMode(gFadePending.load()); gFadeAt = now; gFadeStage = 3; ll_shim::info("[RF] sky fade: old frame kept - switched, fading"); }
                 else if (fs == 3 && float(now - gFadeAt.load()) > kFadeMs) gFadeStage = 0;
             }
-            bool const bo = gWorldSky.load() == 0 && (rf::postfx::motionBlurWanted() > 0.0f || gAtmosOn.load(std::memory_order_relaxed) || rf::pano::capturing() || gFadeStage.load() != 0 || matchLive);
+            bool const bo = gWorldSky.load() == 0 && (rf::postfx::motionBlurWanted() > 0.0f || gAtmosOn.load(std::memory_order_relaxed) || gStormLive.load(std::memory_order_relaxed) || rf::pano::capturing() || gFadeStage.load() != 0 || matchLive);
             static bool was = false;
             gBlurOnly.store(bo, std::memory_order_relaxed);
             if (bo) rf::lyrics::setCameraWanted(true);
@@ -3086,6 +3087,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             } else if (atm.wx) gStormK = 0.f;   // another weather took over: that one is the picture now
         }
         if (!want && !stormHold) gStormPassUp = false;
+        gStormLive.store(gStormK > 0.f, std::memory_order_relaxed);
     }
     bool atmosNeed = (gAtmosOn.load(std::memory_order_relaxed) || stormHold) && atm.any();
     // [Soft overlay, release audit 2026-12-29] Ambience's lights and Weather's rain / snow / embers are light in the
