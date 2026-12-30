@@ -1,3 +1,51 @@
+# Next session handoff (2026-12-29 night, THUNDERSTORM pass) - READ FIRST
+- State: Thunderstorm (Weather mode 3) is approved by Fernando for looks ("amazing"); what is left is PERFORMANCE.
+  His target: 170+ FPS, as close to vanilla as possible, without losing the look. He plays at 4K.
+- Merged: BF main 07eb24f (PRs 170, 171, 174), RF worldfx/rf through PR 176 (166, 167, 169, 172, 173, 175, 176).
+  Check both installed DLLs against BUILD_INFO (builds / worldfx-rf-builds) before testing.
+- What the storm is now:
+  - rain: every drop its own path (offset, tilt, length, dashes), wind turns slowly, no gust flicker
+  - lightning every 9-23 s / clamp(sqrt(intensity), 0.8, 1.4); half far (nearK < 0.6: thin bolt, glow, far thunder,
+    NO impact frame), half close (black / white impact frame 150 ms, monochrome flash)
+  - strikes are dated 1.5 s ahead (wx_strike <wallMs> az near); the thunder starts 25 ms before that moment.
+    Measured in capture 4: clap 16-22 ms before the strike time, flash on it within 1-2 frames.
+  - sounds are files (resources/client/sounds/weather, ElevenLabs SFX, see CREDITS.md); dev builds log every clap to
+    mods/BedrockForgeCore/logs/weather_sounds.txt (used to rebuild a soundtrack for silent captures - the PC's audio
+    output cannot be recorded from here: no loopback device, the NVIDIA overlay is hidden during computer use)
+  - Sky module on Living Skies: Thunderstorm forces the `storm` sky, the picked sky returns when it ends
+  - the storm has an amount (RF gStormK, wx1.z): in over ~9 s once its pass can draw, out over ~6 s
+- MEASURED (4K, test island, no recorder, baseline 162 FPS = 6.19 ms):
+  | state                      | FPS   | added |
+  | rain, wet 0 (overlay only) | 141   | 0.9 ms |
+  | storm, wet 0               | 129   | 1.6 ms |
+  | storm, wet 1 (his setting) | 123.5 -> 128 after PR 175 (second frame copy skipped) | 1.6 ms |
+  | rain, wet 1                | ~120 (before PR 175) | 2.1 ms |
+  The floor is the grab: two 4K copies (colour + depth) before any World FX draw, ~0.8 ms.
+- NEXT, in this order (performance, nothing else until it is done):
+  1. Copy-free storm. The rain veil already needs no frame copy (premultiplied blend, PSWorldFxAtmosSoft returns
+     veil.rgb when nothing adds). Make the storm's grade + impact frame the same kind of draw: a dual-source blend
+     (out = src0 + dst * src1; dim / cool / fog-to-grey / flash are all "dst * m + a"; the sky deck is dst * 0.16 * grey
+     + const). One draw, VRS 2x2 at 4K, NO colour grab. Only desaturation is lost (approximate with the grey fog add).
+     Needs: a new PS + pipeline id in tools/gen_worldfx.py and makeWfxPso (blend SRC1_COLOR), and the pass must be
+     able to run without the colour grab (depth is still read - check whether the depth copy can go too).
+  2. Wet ground is the one part that reads the frame (screen-space reflections). Options to test IN GAME side by
+     side: (a) copy-free wet (analytic sky colour, darkening, ripples - no block / player reflections) under the storm,
+     where the sky is nearly black anyway; (b) keep the reflections but only grab when wet > 0. Fernando decides by eye.
+  3. Prewarm pipeline 19 (the full atmos pass) so the storm does not wait ~10 s for it on first use (the same wait
+     delays Cyberspace's first start by ~13 s).
+  4. Then the same treatment for plain rain (wet 1 costs more than the storm) and re-measure every state above.
+  5. Stability: 30 min storm soak (hitches > 50 ms in perf.txt, XAudio2 voices, memory), toggle storm on / off 50
+     times, switch modes mid-fade, die / respawn / change dimension during a strike, alt-tab during the impact frame.
+  6. Hive: still blocked until he signs in to Microsoft in LeviLauncher; the storm has never been seen on a server.
+- Known, not fixed: the living sky swaps to `storm` in under a second when the storm starts (its own sweep), then the
+  light takes ~9 s; one extra-long bright near streak now and then; the negative impact beat keeps a faint blue on
+  the ground; a push CI run of PvP Lab logic tests failed once and passed on re-run (not investigated).
+- Capture method (works): Videos\Captures\bf_demo_work\bf_demo5.py run through the Blender MCP run_script (ffmpeg
+  ddagrab + test.txt timeline + strike log); video time = wall - log "REC START" + 1.78 s. The Claude window sits in
+  the top-right of every capture - crop or cover it before he posts one.
+- Git trap: /home/claude/rf is a worktree of the same repo. NEVER use the same branch name in both checkouts
+  (it happened once this session: a BF commit landed on an RF branch and had to be force-reset).
+
 # Next session handoff (2026-12-29 afternoon, RELEASE AUDIT pass 2) - READ FIRST
 - INSTALLED: RF 1f02c74 (worldfx-rf-builds, PR 166). PR 167 (Storm + Mirror Sky art) is merged into worldfx/rf; check
   `mods/RendererFoundation/RendererFoundation.dll` against worldfx-rf-builds BUILD_INFO before testing the skies.
