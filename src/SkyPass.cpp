@@ -141,7 +141,7 @@ struct AtmosSet {
     float chTone[3]{0.80f, 0.74f, 0.92f}, chHint = 0.06f, chBrush = 6.0f, chMemory = 120.0f;
     float radC[3]{0.78f, 0.42f, 1.0f}, radWidth = 2.0f, radGlow = 0.6f, radFill = 0.2f, radSpeed = 1.0f;
     float wxMode = 0.0f, wxIntensity = 1.0f, wxWind = 0.45f, wxSize = 1.0f, wxRange = 24.0f, wxWet = 0.0f;
-    bool  wxWetLite = false;   // puddles without the screen-space mirror (no frame copy for them)
+    int   wxWetLite = 0;       // puddles: 0 mirror image from a full frame copy (full pass), 1 no mirror image, 2 mirror image from the half-size picture (no frame copy)
     bool  wxLight = false; int64_t wxStrike = 0; float wxAz = 0.0f, wxNear = 0.5f;
     bool  bk = false, bkNear = true;
     float bkMode = 0.0f, bkDist = 24.0f, bkBand = 0.26f, bkBlur = 0.5f, bkHi = 0.6f, bkFringe = 0.45f;
@@ -159,7 +159,8 @@ struct AtmosSet {
 //                     in one coarse draw, no frame copy (default 1; 0 = the full pass, as before)
 //   skip_colour 0|1   no 4K colour copy on frames where no draw reads it (default 1)
 //   skip_draws 0|1    measurement only: the copies are made but the rain / storm draws are left out
-//   wet_lite -1|0|1   puddles without the screen-space mirror: -1 = as the Weather module says (Atmos.txt wx_wetlite)
+//   wet_lite -1|0|1|2 puddles: 0 the mirror image from a full copy of the frame (the full pass), 1 no mirror image,
+//                     2 the mirror image from the half-size picture (one-draw storm); -1 = as the Weather module says (Atmos.txt wx_wetlite)
 // (Tried and removed, 2026-12-30: reading the game's depth buffer in place instead of copying it. The game makes its
 //  depth as a typed D24_UNORM_S8_UINT; a shader view of it loses the GPU device within three frames - and the copy
 //  it would have saved measures 0.15 ms.)
@@ -170,6 +171,7 @@ std::mutex            gAtmosMutex;
 AtmosSet              gAtmos;
 std::atomic<bool>     gAtmosOn{false};
 std::atomic<bool>     gStormLive{false};   // a thunderstorm is on, or still leaving (the pass keeps running until it has gone)
+std::atomic<bool>     gOwnRain{false};     // the Weather module is on rain / snow / thunderstorm (the game's own rain is left out)
 std::filesystem::path gAtmosFile;
 void pollAtmos() {
     {   // [test] config/Test.txt: kill | impact | win | bed - run once (then renamed Test.done.txt): checks without the F6 panel
@@ -205,7 +207,7 @@ void pollAtmos() {
             WfxDev d; std::ifstream din(df); std::string dk; int dv = 0;
             while (din >> dk >> dv) {
                 if (dk == "wx_free") d.wxFree = dv != 0; else if (dk == "skip_colour") d.skipColour = dv != 0;
-                else if (dk == "wet_lite") d.wetLite = std::clamp(dv, -1, 1);
+                else if (dk == "wet_lite") d.wetLite = std::clamp(dv, -1, 2);
                 else if (dk == "skip_draws") d.skipDraws = dv != 0;
             }
             gDevBits = (d.wxFree ? 1 : 0) | (d.skipColour ? 2 : 0) | (d.skipDraws ? 16 : 0); gDevWetLite = d.wetLite;
@@ -277,7 +279,7 @@ void pollAtmos() {
         else if (k == "pa_dur") rd(a.paDur); else if (k == "pa_glow") rd(a.paGlow); else if (k == "pa_break") { int v = 1; in >> v; a.paBreak = v != 0; }
         else if (k == "wx") { int v = 0; in >> v; a.wx = v != 0; } else if (k == "wx_mode") rd(a.wxMode);
         else if (k == "wx_intensity") rd(a.wxIntensity); else if (k == "wx_wind") rd(a.wxWind); else if (k == "wx_size") rd(a.wxSize); else if (k == "wx_range") rd(a.wxRange);
-        else if (k == "wx_wet") rd(a.wxWet); else if (k == "wx_wetlite") { int v = 0; in >> v; a.wxWetLite = v != 0; } else if (k == "wx_light") { int v = 0; in >> v; a.wxLight = v != 0; }
+        else if (k == "wx_wet") rd(a.wxWet); else if (k == "wx_wetlite") { int v = 0; in >> v; a.wxWetLite = std::clamp(v, 0, 2); } else if (k == "wx_light") { int v = 0; in >> v; a.wxLight = v != 0; }
         else if (k == "wx_strike") { long long ms = 0; in >> ms >> a.wxAz >> a.wxNear; a.wxStrike = ms; }
         else if (k == "cy") { int v = 0; in >> v; a.cy = v != 0; } else if (k == "cy_c") rd3(a.cyC);
         else if (k == "cy_reality") rd(a.cyReality); else if (k == "cy_glow") rd(a.cyGlow); else if (k == "cy_circuits") rd(a.cyCircuits);
@@ -317,6 +319,7 @@ void pollAtmos() {
         gAtmos = a;
     }
     gAtmosOn = a.any();
+    gOwnRain = a.wx && (a.wxMode < 1.5f || a.wxMode > 2.5f);
     static int lastSky = -1;   // applied only when it changes: Ctrl+F6 / F6 keep working between changes
     if (rf::lab::clean()) skyMode = -1;   // clean view: hold the sky; a change asked meanwhile is applied after (lastSky kept)
     if (skyMode >= 0 && skyMode != lastSky) {
@@ -337,9 +340,9 @@ bool matchFxLive();   // a kill / impact frame / fireworks / shards are playing 
 // sky shaders learned from the game's own materials (learnGameMaterials / learnMaterialFile)
 std::mutex                        gLearnMutex;
 std::unordered_map<uint64_t, int> gLearned;            // pixel-shader hash -> Kind
-int                               gLearnKind[6]{};     // learned shaders per Kind
+int                               gLearnKind[7]{};     // learned shaders per Kind
 int                               gLearnFiles = 0, gLearnMissing = 0, gLearnPack = 0;
-std::atomic<long>                 gTagged[6]{};        // game pipelines tagged per Kind
+std::atomic<long>                 gTagged[7]{};        // game pipelines tagged per Kind
 std::atomic<long>                 gTaggedBuiltin{0};   // ... found only by the built-in 1.26.51 table
 
 BF_CopySkyFrame_t bfCopy() {
@@ -1544,7 +1547,7 @@ void learnMaterialFile(std::filesystem::path const& file, std::wstring_view file
     ++gLearnFiles;
     if (source && *source) ++gLearnPack;
     for (auto& s : shaders)
-        if (int k = rf::skyscan::kindFor(name, s); k > 0 && k < 6)
+        if (int k = rf::skyscan::kindFor(name, s); k > 0 && k < 7)
             if (gLearned.emplace(s.hash, k).second) ++gLearnKind[k];
 }
 
@@ -1600,7 +1603,7 @@ void notePso(ID3D12PipelineState* pso, int kind, D3D12_GRAPHICS_PIPELINE_STATE_D
     g.vv     = kind == VvSky;
     g.farZ   = (d.DepthStencilState.DepthFunc == D3D12_COMPARISON_FUNC_GREATER || d.DepthStencilState.DepthFunc == D3D12_COMPARISON_FUNC_GREATER_EQUAL)
                    ? 0.0f : 1.0f;
-    if (kind > 0 && kind < 6) ++gTagged[kind];
+    if (kind > 0 && kind < 7) ++gTagged[kind];
     std::lock_guard l(gPsoMutex);
     gGame[pso] = std::move(g);
 }
@@ -1628,6 +1631,7 @@ bool fxOn() { return gWorldSky.load(std::memory_order_relaxed) != 0 || gBlurOnly
 bool wanted() { return replacing() || gBlurOnly.load(std::memory_order_relaxed); }
 bool wantRoot() { return wanted() && (gPictureOn.load(std::memory_order_relaxed) || fxOn()); }
 bool hideClouds() { return gUi.hideClouds || gWorldSky.load(std::memory_order_relaxed) != 0; }
+bool hideGameRain() { return gOwnRain.load(std::memory_order_relaxed) || gStormLive.load(std::memory_order_relaxed); }
 
 namespace {
 bool drawPicture(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12Device* dev, GamePso const& g,
@@ -3131,7 +3135,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     // when the storm is switched off - the rain thins and the daylight comes back while it falls (the storm keeps
     // drawing, with its last settings, until it is gone).
     static float gStormK = 0.f; static bool gStormPassUp = false; static int64_t gStormTick = 0;
-    static float gStormKeep[5] = {1.f, 1.f, 1.f, 24.f, 0.f}; static bool gStormKeepLite = false;
+    static float gStormKeep[5] = {1.f, 1.f, 1.f, 24.f, 0.f}; static int gStormKeepLite = 0;
     bool stormHold = false;
     {
         int64_t const nowS = steadyMs();
@@ -3159,7 +3163,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     bool const softOn = atmosNeed && ((atm.amb && atm.aAmount > 0.f) || atm.wx);
     bool wxFull = false, oneCand = false;
     int const devBits = gDevBits.load(std::memory_order_relaxed);
-    bool const wetLite = gDevWetLite.load(std::memory_order_relaxed) >= 0 ? gDevWetLite.load(std::memory_order_relaxed) != 0 : atm.wxWetLite;
+    int const wetLite = gDevWetLite.load(std::memory_order_relaxed) >= 0 ? gDevWetLite.load(std::memory_order_relaxed) : atm.wxWetLite;
     if (atm.wx) {
         bool const rainLike = atm.wxMode < 0.5f || atm.wxMode > 2.5f;   // rain, thunderstorm
         if (!rainLike && atm.wxMode > 1.5f && atm.wxWet > 0.f) wxFull = true;   // fire: lava ground
@@ -3178,7 +3182,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             else if (look) {
                 bool const fmtOk = rd.Format == DXGI_FORMAT_R8G8B8A8_UNORM || rd.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || rd.Format == DXGI_FORMAT_B8G8R8A8_UNORM || rd.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
                 oneCand = (devBits & 1) && fmtOk && !(rd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE) && g.numRt == 1 && g.dsv != DXGI_FORMAT_UNKNOWN && calls.setRts && rt0 && dsv &&
-                          (atm.wxWet <= 0.f || wetLite) && !(atm.amb && atm.aAmount > 0.f);
+                          (atm.wxWet <= 0.f || wetLite > 0) && !(atm.amb && atm.aAmount > 0.f);
                 if (!oneCand) wxFull = true;
             }
         }
@@ -3847,7 +3851,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             std::memcpy(a, c, 12 * sizeof(float));                  // c0..c2: the camera (c2.w = time)
             static uint32_t aseed = 0;
             auto lin = [](float v) { return v * v; };               // the shader works in gamma-2 light
-            a[12] = (c[15] > 0.5f ? 1.f : 0.f) + (atm.haze ? 2.f : 0.f) + (atm.mist ? 4.f : 0.f) + (atm.hazeSpare ? 8.f : 0.f) + (atm.mistSpare ? 16.f : 0.f) + (softSplit ? 32.f : 0.f) + (wetLite ? 64.f : 0.f);
+            a[12] = (c[15] > 0.5f ? 1.f : 0.f) + (atm.haze ? 2.f : 0.f) + (atm.mist ? 4.f : 0.f) + (atm.hazeSpare ? 8.f : 0.f) + (atm.mistSpare ? 16.f : 0.f) + (softSplit ? 32.f : 0.f) + (wetLite == 1 ? 64.f : 0.f) + (wetLite == 2 ? 128.f : 0.f);
             a[13] = float(snap.pos[1]) - 1.62f;                     // the ground: your feet
             a[14] = gQuality.load(); a[15] = float(++aseed & 1023u);
             a[16] = c[16]; a[17] = c[17]; a[18] = c[18]; a[19] = c[19];

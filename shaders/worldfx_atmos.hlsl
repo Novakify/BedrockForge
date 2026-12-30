@@ -19,7 +19,7 @@ cbuffer C : register(b0) {
     float4 c0;  // xyz = camera forward, w = tan(fovx/2)
     float4 c1;  // xyz = camera right,   w = tan(fovy/2)
     float4 c2;  // xyz = camera up,      w = time (s)
-    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft, 64 puddles without the screen-space mirror), y = ground (world y), z = quality 0..1, w = frame seed
+    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft, 64 puddles without the screen-space mirror, 128 (one-draw storm) puddles mirror the half-size picture of the frame), y = ground (world y), z = quality 0..1, w = frame seed
     float4 c4;  // xy = target size, z = scene row pitch (bytes), w = depth row pitch (bytes)
     float4 c5;  // xyz = camera position (world, wrapped for noise), w = time of day (0 noon .. 1)
     float4 c6;  // haze colour A (linear), w = strength
@@ -1828,11 +1828,14 @@ float3 lavaGround(float3 L, int2 px, float3 P, float3 rd, float dist, float t) {
     float3 g = lerp(o, cooled, cover) + float3(1.0, 0.55, 0.15) * lsplash * 1.4;
     return lerp(L, lerp(o, g, up), kd);
 }
-// The cheap puddle (performance, 2026-12-29): everything the wet ground does except looking the frame up for a mirror
-// image - the ground darkens, turns glossy toward the sky's own colour (under a storm that is the near-black deck, lit
-// by a flash), and the rings run. It never reads the frame, so it comes as "L * wm + wa" and can be laid over the
-// frame by the blend alone.
-void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, out float3 wm, out float3 wa) {
+// The puddle as "L * wm + wa" (performance, 2026-12-29): the wet ground never changes the pixel by more than a
+// darkening and a light of its own (the sky's colour, or the mirror image, glossed over it; the rings), so the blend
+// can lay it over the frame without the frame being copied.
+//   mirror false: no mirror image at all - the ground turns glossy toward the sky's own colour (under a storm the
+//                 near-black deck, lit by a flash)
+//   mirror true:  the mirror image is looked up in the half-size picture of the frame (gLow) instead of a full copy:
+//                 the same march as wetGround, the same far look-up - blocks, players and the sky stand in the water
+void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, bool mirror, out float3 wm, out float3 wa) {
     wm = 1.0; wa = 0.0;
     if (dist > wx1.x * 3.0) return;
     float3 n = cross(posAt(px + int2(3, 0)) - posAt(px - int2(3, 0)), posAt(px + int2(0, 3)) - posAt(px - int2(0, 3)));
@@ -1845,7 +1848,39 @@ void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, out
     float puddle = smoothstep(0.48, 0.72, vnoise2(wp.xz * 0.42 + 3.1));
     float wetK = wx1.y * up * smoothstep(wx1.x * 3.0, wx1.x * 1.5, dist);
     float3 skyC = lerp(float3(0.42, 0.48, 0.62), float3(0.03, 0.035, 0.06), night);
-    if (wx0.x > 2.5) skyC = lerp(skyC, float3(0.62, 0.66, 0.72) * 0.05, saturate(wx1.z * 1.2));   // the storm's deck is what the water shows
+    [branch] if (mirror) {
+        float3 r = reflect(rd, n);
+        bool   hitNear = false; float3 nearC = 0;
+        [branch] if (wetK > 0.02) {
+            float s = 0.15;
+            [loop] for (int k = 0; k < 16; ++k) {
+                float3 q = P + n * 0.02 + r * s;
+                float  qz = dot(q, c0.xyz);
+                if (qz < 0.3) break;
+                float2 nd = float2(dot(q, c1.xyz) / (qz * c0.w), dot(q, c2.xyz) / (qz * c1.w));
+                if (abs(nd.x) > 1.0 || abs(nd.y) > 1.0) break;
+                float2 uv = float2(nd.x * 0.5 + 0.5, 0.5 - nd.y * 0.5);
+                float  sz = viewZ(rawDepth(int2(uv * c4.xy)));
+                if (qz > sz + 0.02 && qz < sz + 0.6 + s * 0.15) {           // passed behind a surface (not far behind it)
+                    float3 sc = gLow.SampleLevel(gLin, clamp(uv, 1.0 / c4.xy, 1.0 - 1.0 / c4.xy), 0.0).rgb; nearC = sc * sc;
+                    float  e = min(min(nd.x + 1.0, 1.0 - nd.x), min(nd.y + 1.0, 1.0 - nd.y));
+                    nearC *= smoothstep(0.0, 0.12, e);
+                    hitNear = true;
+                    break;
+                }
+                s *= 1.32;
+            }
+        }
+        float3 fp = P + r * 220.0;
+        float  fz = dot(fp, c0.xyz);
+        if (fz > 0.5) {
+            float2 nd = float2(dot(fp, c1.xyz) / (fz * c0.w), dot(fp, c2.xyz) / (fz * c1.w));
+            float2 uv = float2(nd.x * 0.5 + 0.5, 0.5 - nd.y * 0.5);
+            float  edge = smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+            if (edge > 0.0) { float3 sc = gLow.SampleLevel(gLin, clamp(uv, 1.0 / c4.xy, 1.0 - 1.0 / c4.xy), 0.0).rgb; skyC = lerp(skyC, sc * sc, edge); }
+        }
+        if (hitNear) skyC = nearC;
+    } else if (wx0.x > 2.5) skyC = lerp(skyC, float3(0.62, 0.66, 0.72) * 0.05, saturate(wx1.z * 1.2));   // the storm's deck is what the water shows
     skyC += float3(0.7, 0.75, 0.95) * wxL.x * 0.6;
     float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(-rd, n)), 5.0);
     float dark = lerp(1.0, 0.55, wetK * (0.55 + 0.45 * puddle));
@@ -1859,7 +1894,7 @@ void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, out
 }
 float3 wetGround(float3 L, int2 px, float3 P, float3 rd, float dist, float t, float night) {
     if (dist > wx1.x * 3.0) return L;
-    if ((uint(c3.x) & 64u) != 0u) { float3 wm, wa; wetLite(px, P, rd, dist, t, night, wm, wa); return L * wm + wa; }
+    if ((uint(c3.x) & 64u) != 0u) { float3 wm, wa; wetLite(px, P, rd, dist, t, night, false, wm, wa); return L * wm + wa; }
     // (centred 3 px differences: the 1 px step on 24-bit depth gave noisy normals - most of the ground did not count
     //  as facing up, so it never got wet)
     float3 n = cross(posAt(px + int2(3, 0)) - posAt(px - int2(3, 0)), posAt(px + int2(0, 3)) - posAt(px - int2(0, 3)));
@@ -2918,7 +2953,7 @@ WxFreeOut PSWorldFxWxOne(VSOut i) {
     float  night = smoothstep(-0.05, -0.25, SUN.y);
     gPx = int2(px); gPxF = px;
     float3 wm = 1.0, wa = 0.0;
-    [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, wm, wa);
+    [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, (uint(c3.x) & 128u) != 0u, wm, wa);
     float3 m = 1.0, a = 0.0;
     bool const look = wx0.x > 2.5 || wm.x < 0.999 || dot(wa, 1.0) > 0.0005;
     [branch] if (look) {
