@@ -1339,6 +1339,9 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
                 float hd  = frac(sin((c + floor(yy) * 7.31) * 12.9898 + fk * 78.233) * 43758.5453);
                 float hd2 = frac(hd * 57.31 + 0.19), hd3 = frac(hd * 23.17 + 0.71);
                 float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.35 : 1.0) * (hd3 < 0.22 ? 0.35 : 0.65 + 0.7 * hd2);
+                // (release audit: "one extra-long bright near streak now and then" - the longest drops of the nearest
+                //  shell, 2.4 blocks long 1.6 blocks from your eye, crossed half the screen. The near shells are capped.)
+                len = min(len, (1.5 + 0.5 * fk) * size);
                 float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
                 float tilt = ((hd - 0.5) * 0.16 + (h - 0.5) * 0.10) * (storm ? 1.5 : 1.0);   // sideways blocks per block of fall
                 float fo  = fu - (hd2 - 0.5) * 0.42;
@@ -2937,6 +2940,46 @@ WxFreeOut PSWorldFxWxFree(VSOut i) {
     return o;
 }
 
+// ---- The whole storm in ONE coarse draw (performance, 2026-12-30): the light above AND the falling rain, laid over
+// the frame together: out = frame * [m * (1 - veil.a)] + [a * (1 - veil.a) + veil.rgb]. Shaded once per 2x2 pixels
+// at 4K like the rain always was. So that the coarse shading never smears the sky's deck over a tree's edge (or the
+// world's fog over the sky), the draw comes in two halves split by the depth TEST, which is still per pixel: the sky's
+// pixels (c8.w = 2) and the world's (c8.w = 3); a world block takes the nearest depth of its 2x2 pixels.
+WxFreeOut PSWorldFxWxOne(VSOut i) {
+    float2 px   = i.pos.xy;
+    bool   halfSky = c8.w > 1.5 && c8.w < 2.5;
+    float  d    = 1.0;
+    if (!halfSky) {
+        d = rawDepth(int2(px));
+        float cw = abs(ddx(px.x)), chh = abs(ddy(px.y));
+        if (cw > 1.5 || chh > 1.5) {
+            int2 b = int2(px) - int2(cw > 1.5 ? 1 : 0, chh > 1.5 ? 1 : 0);
+            d = min(min(rawDepth(b), rawDepth(b + int2(1, 0))), min(rawDepth(b + int2(0, 1)), rawDepth(b + int2(1, 1))));
+        }
+    }
+    bool   sky  = halfSky || isSky(d);
+    float2 ndc  = float2(px.x / c4.x * 2.0 - 1.0, 1.0 - px.y / c4.y * 2.0);
+    float3 ray  = c0.xyz + c1.xyz * (ndc.x * c0.w) + c2.xyz * (ndc.y * c1.w);
+    float  dist = sky ? 1e4 : length(ray) * viewZ(d);
+    float3 rd   = ray / length(ray);
+    float3 q    = rd * (sky ? 600.0 : dist);
+    float3 SUN  = normalize(float3(-sin(c5.w * 6.2831853), cos(c5.w * 6.2831853), 0.12));
+    float  night = smoothstep(-0.05, -0.25, SUN.y);
+    gPx = int2(px); gPxF = px;
+    float3 wm = 1.0, wa = 0.0;
+    [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, wm, wa);
+    float3 m = 1.0, a = 0.0;
+    bool const look = wx0.x > 2.5 || wm.x < 0.999 || dot(wa, 1.0) > 0.0005;
+    [branch] if (look) wxLine(sky, wm, wa, dist, rd, night, m, a);
+    float4 veil = 0;
+    weather(rd, dist, c2.w, night, veil);
+    if (!look && veil.a < 0.002) discard;
+    WxFreeOut o;
+    o.add = float4(max(a * (1.0 - veil.a) + veil.rgb + (ign(px.yx + 13.7) - 0.5) / 255.0, 0.0), 0.0);
+    o.mul = float4(m * (1.0 - veil.a), 1.0);
+    return o;
+}
+
 // ---- the soft overlay: Ambience's drifting lights and Weather's falling rain / snow / embers, on their own.
 // (Release audit 2026-12-29: at 4K the one full-rate pass cost 2.4 ms with Ambience and 3 ms with Weather - 165 FPS
 //  down to 118 / 110 - because every pixel walked the particle grid AND rewrote the whole frame.) These are light
@@ -2963,6 +3006,9 @@ float4 PSWorldFxAtmosSoft(VSOut i) : SV_Target {
     [branch] if (amb0.w > 0.0) A += ambience(rd, dist, night, t, px);
     [branch] if (wx1.w > 0.5)  A += weather(rd, dist, t, night, veil);
     if (dot(A, 1.0) <= 0.0 && veil.a < 0.002) discard;
+    // (release audit: "faint blue on the negative impact beat" - the impact frame is pure black and white, and the rain
+    //  laid over it afterwards brought its steel blue back. During the impact frame the rain is grey too.)
+    if (wx0.x > 2.5 && wxL.w >= 0.0 && wxL.w < 0.15 && wxL.z >= 0.6 && wx1.z >= 0.6) veil.rgb = lum3(veil.rgb).xxx;
     float3 c  = sceneAt(int2(px));
     float3 v  = c * (1.0 - veil.a) + veil.rgb;                 // the frame under the veil (rain / snow cover it)
     float3 dl = sqrt(v * v + A) - c * (1.0 - veil.a);           // what the blend adds to frame * (1 - a)
