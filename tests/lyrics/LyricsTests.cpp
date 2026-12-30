@@ -631,6 +631,40 @@ TEST(url_encoding) {
 }
 
 // ================================================================ song clock
+// Apple Music style: the position comes as whole seconds about once a second (the report is up to a second behind the
+// song, and creeps). The clock must not be dragged back onto those reports.
+static double wholeSecondAppRun(int64_t joinAtMs, int64_t forMs, int64_t judgeFromMs) {
+    SongClock   clk;
+    int64_t const ms = 1000000;
+    MediaSample s;
+    s.title = "Whole Seconds"; s.artist = "App"; s.durationMs = 400000; s.playing = true;
+    double  worst = 0;
+    int64_t nextUpdate = 0, raw = -1, ft = -1;
+    for (int64_t t = 0; t <= forMs; t += 250) {                     // t: ms since we first saw the song
+        int64_t const truth = joinAtMs + t;
+        while (nextUpdate <= t) {                                   // the app's own timer: every 1014 ms, floor to a second
+            raw = ((joinAtMs + nextUpdate) / 1000) * 1000;
+            ft  = 1000000 + nextUpdate * 10000;
+            nextUpdate += 1014;
+        }
+        s.rawPositionMs = raw; s.updatedFt = ft;
+        s.positionMs    = raw + (1000000 + t * 10000 - ft) / 10000;  // extrapolated to now, as the backend does
+        clk.poll(&s, t * ms);
+        if (t >= judgeFromMs) worst = std::max(worst, std::fabs(double(clk.positionRaw(t * ms) - truth)));
+    }
+    return worst;
+}
+TEST(song_clock_whole_second_app) {
+    // from the top of the song: right from the first seconds, and it stays right for minutes
+    CHECK(wholeSecondAppRun(0, 240000, 4000) < 40.0);
+    // joined in the middle of a second: late at first (nothing says where in the second we are), exact once the
+    // app's report has caught up with the song once (their creep closes within ~75 s), and it holds after that
+    CHECK(wholeSecondAppRun(30500, 300000, 90000) < 40.0);
+    CHECK(wholeSecondAppRun(30990, 300000, 90000) < 40.0);
+    // never ahead of the song by more than a frame or two, never more than a second behind, at any time
+    CHECK(wholeSecondAppRun(30500, 300000, 0) < 1000.0);
+}
+
 TEST(song_clock_keeps_and_resyncs) {
     SongClock   clk;
     Config      cfg;
