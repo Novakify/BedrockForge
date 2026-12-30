@@ -187,6 +187,7 @@ WAVEFORMATEX fmt(Snd const& s) {
     wf.nBlockAlign = WORD(2 * s.ch); wf.nAvgBytesPerSec = DWORD(s.rate * 2 * s.ch);
     return wf;
 }
+float gFadeStep = 0.03f;
 void loopLocked(int i, float level) {
     if (level <= 0.f && !gLoopV[i]) return;
     if (!init()) return;
@@ -201,7 +202,7 @@ void loopLocked(int i, float level) {
         if (FAILED(gLoopV[i]->SubmitSourceBuffer(&b))) { gLoopV[i]->DestroyVoice(); gLoopV[i] = nullptr; return; }
         gLoopVol[i] = 0.f; gLoopV[i]->SetVolume(0.f); gLoopV[i]->Start();
     }
-    gLoopVol[i] += std::clamp(level - gLoopVol[i], -0.03f, 0.03f);   // ~1.5 s fades at the tick rate
+    gLoopVol[i] += std::clamp(level - gLoopVol[i], -gFadeStep, gFadeStep);   // ~1.5 s fades (the worker sets the step from its own clock)
     if (gLoopV[i]) {
         gLoopV[i]->SetVolume(gLoopVol[i]);
         if (gLoopVol[i] <= 0.001f && level <= 0.f) { gLoopV[i]->Stop(); gLoopV[i]->DestroyVoice(); gLoopV[i] = nullptr; }
@@ -216,37 +217,18 @@ void releaseIdleLocked() {
     if (gMaster) { gMaster->DestroyVoice(); gMaster = nullptr; }
     gXa->Release(); gXa = nullptr; gTried = false;
 }
-std::atomic<bool> gWatching{false};
-} // namespace
-
-/// Where the sound files are (resources/client/sounds/weather). Call once before the first sound.
-void setDir(std::filesystem::path const& dir) { std::lock_guard l(gMu); if (gDir.empty()) gDir = dir; }
-
-/// Every atmos tick (in-world HUD frames): the two loops' target levels (0 = off), 0..1. They fade toward them.
-/// Leaving the world stops the ticks; a watchdog then fades the loops out so they never keep playing on the menus,
-/// and lets XAudio2 go entirely (a live audio engine at exit is a classic shutdown hang).
-void ambience(float rainLevel, float stormLevel) {
-    gLastCall = nowMs();
-    if ((rainLevel > 0.f || stormLevel > 0.f) && !gWatching.exchange(true)) {
-        std::thread([] {
-            for (;;) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                if (nowMs() - gLastCall.load() <= 600) continue;
-                std::lock_guard l(gMu);
-                if (gLoopV[0] || gLoopV[1]) { loopLocked(0, 0.f); loopLocked(1, 0.f); continue; }
-                if (nowMs() - gLastCall.load() > 3000) { releaseIdleLocked(); if (!gXa) { gWatching = false; return; } }
-            }
-        }).detach();
-    }
-    std::lock_guard l(gMu);
-    loopLocked(0, rainLevel);
-    loopLocked(1, stormLevel);
-}
-void rain(float level) { ambience(level, 0.f); }
-
-/// A thunderclap, now (near = the close strikes, louder).
-void thunder(float volume, float closeK) {
-    std::lock_guard l(gMu);
+// [No hitches from the sounds, release audit 2026-12-30] A 30 minute storm showed a 55 - 115 ms frame every two or
+// three minutes, each one at a thunderclap starting or one ending: the game's thread itself made and destroyed the
+// XAudio2 voices (DestroyVoice waits for the audio thread), and the rain loops the same way when they start and stop.
+// Now the game's thread only leaves a note (the two loop levels, a clap to play); one sound worker does every XAudio2
+// call. It starts with the first sound and ends ~3 s after the last, taking the audio engine with it (a live audio
+// engine at exit is a classic shutdown hang), so the loops still never keep playing on the menus.
+std::mutex        gNoteMu;
+float             gWantRain = 0.f, gWantStorm = 0.f;
+struct Clap { float volume, closeK; };
+std::vector<Clap> gClaps;
+std::atomic<bool> gWorker{false};
+void thunderLocked(float volume, float closeK) {
     if (volume <= 0.f || !init()) return;
     gOneShots.erase(std::remove_if(gOneShots.begin(), gOneShots.end(), [](IXAudio2SourceVoice* v) {
         XAUDIO2_VOICE_STATE st{}; v->GetState(&st, XAUDIO2_VOICE_NOSAMPLESPLAYED);
@@ -284,6 +266,50 @@ void thunder(float volume, float closeK) {
             }
         }
     } catch (...) {}
+}
+void workerMain() {
+    auto last = std::chrono::steady_clock::now();
+    for (;;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        float rain = 0.f, storm = 0.f;
+        std::vector<Clap> claps;
+        { std::lock_guard n(gNoteMu); rain = gWantRain; storm = gWantStorm; claps.swap(gClaps); }
+        bool const stale = nowMs() - gLastCall.load() > 600;   // the world's ticks stopped (a menu, the game closing): fade out
+        if (stale) { rain = 0.f; storm = 0.f; }
+        auto const now = std::chrono::steady_clock::now();
+        float const dt = std::chrono::duration<float>(now - last).count();
+        last = now;
+        std::lock_guard l(gMu);
+        gFadeStep = std::clamp(dt * 0.7f, 0.0005f, 0.1f);
+        loopLocked(0, rain);
+        loopLocked(1, storm);
+        if (!stale) for (auto const& c : claps) thunderLocked(c.volume, c.closeK);
+        if (stale && !gLoopV[0] && !gLoopV[1] && nowMs() - gLastCall.load() > 3000) {
+            releaseIdleLocked();
+            if (!gXa && gInitBusy.load() == 0) { gWorker = false; return; }
+        }
+    }
+}
+void wake() { if (!gWorker.exchange(true)) std::thread(workerMain).detach(); }
+} // namespace
+
+/// Where the sound files are (resources/client/sounds/weather). Call once before the first sound.
+void setDir(std::filesystem::path const& dir) { std::lock_guard l(gMu); if (gDir.empty()) gDir = dir; }
+
+/// Every atmos tick (in-world HUD frames): the two loops' target levels (0 = off), 0..1. They fade toward them.
+void ambience(float rainLevel, float stormLevel) {
+    gLastCall = nowMs();
+    { std::lock_guard n(gNoteMu); gWantRain = rainLevel; gWantStorm = stormLevel; }
+    if (rainLevel > 0.f || stormLevel > 0.f) wake();
+}
+void rain(float level) { ambience(level, 0.f); }
+
+/// A thunderclap, now (near = the close strikes, louder).
+void thunder(float volume, float closeK) {
+    if (volume <= 0.f) return;
+    gLastCall = nowMs();
+    { std::lock_guard n(gNoteMu); if (gClaps.size() < 4) gClaps.push_back({volume, closeK}); }
+    wake();
 }
 
 } // namespace bedrock_forge::client::weathersounds
