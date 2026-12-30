@@ -1,3 +1,57 @@
+# Next session handoff (2026-12-30 ~15:30 local, pass 4: effects cost, cosmetics tracking, freelook, lyrics clock) - READ FIRST
+- INSTALLED AND RUNNING: RF 0cd048b (worldfx-rf-builds; PRs 196, 197, 199), BF 09b1f52 (builds; PR 198). Older DLLs in
+  Videos\Captures\bf_demo_work. Game left in "My World", Weather module OFF (it was on, mode 3: switch it back on if he
+  asks why). His other modules are as in config\modules.json.bak-1230-audit. lyricsflow.json untouched (lyrics are
+  switched off with O: "enabled": false - that is HIS state, O turns them on).
+- NOVAK'S NEW ASKS (13:24): cosmetics shake when turning (cape worst), body clips through the cape, head clips through
+  the halo looking down, halo moves oddly in 3rd person; "freelook is completely broken"; every module needs testing
+  and refinement, "especially all of LyricsFlow (lyrics / timing / responsiveness / fx / advanced settings)".
+- DONE THIS PASS (all measured / captured in game, 4K, island, baseline 164):
+  - Mist / Haze ride in the one coarse draw (RF 196): Mist 124.5 -> 145, Haze 141 -> 148, Mist + Haze 143.5,
+    Mist + Thunderstorm 110 -> 137. Same picture as the full pass (A/B stills, WfxDev.txt "fog_full 1" forces the old
+    path). With snow / embers / Ambience or a picture-reshaping effect on, the full pass still draws them.
+  - Cyberspace's TV start-up is drawn at Present (RF 196): hand + hotbar squeeze into the line and go dark with the
+    world (burst of stills tv_*.jpg). Falls back to the world-only version if the post pass is not running.
+  - Cosmetics tracking (RF 197): the pose is the game's own blend - a hook on Timer::advanceTime reads mAlpha (plain
+    field; NO virtual calls: getFrameAlpha / getInterpolatedBodyRot crash on 1.26.51) and LyricsCamera.cpp blends the
+    last two tick states (feet, body yaw, head yaw / pitch). Nothing extrapolates or rebuilds the anchor from the
+    camera any more. 16 consecutive 60 fps frames while sprint-turning: cape / wings / halo sit still on the body.
+    Halo rides over the head (follows where the head turns), cape hangs 4 cm further back and clears the legs by
+    speed. NOT yet judged by Novak (video cosmetics_freelook.mp4 sent).
+  - Freelook (RF 197 + 199): the game's own turn (LocalPlayer::localPlayerTurn) is skipped while the key is held and
+    the orbit takes the mouse (scale / sign learned from the game while freelook is off). Before: Facing went N -> E
+    while held; after 197 it held but the whole turn came back on release; after 199 Facing stays N during and after.
+    STILL OPEN in freelook: far terrain that the player's own view is not facing is not drawn when the orbit looks
+    there (the world is culled for the real look), and the Living Sky's black void shows instead - on the floating
+    test island that is most of the lower half at big angles. Near blocks are fine. Needs the culling camera.
+    Also a one-frame ghosted double image as the camera pulls back (frame blend) - not looked into.
+  - LyricsForge clock (BF 198): Apple Music reports whole seconds about once a second (logs\lyrics_clock.txt: the report
+    creeps ~10 ms / s behind, then skips a second). The clock took every such report for a seek and re-synced onto it:
+    lyrics up to a second late, a different amount every half minute. Now a whole-second report is a bound (song is
+    at least here, under a second further). Unit test song_clock_whole_second_app (old code fails it). HIS
+    syncOffsetMs IS 1600 - set by hand against the old lateness; it will now be too early. Told him to re-tune.
+    Core tests: 2448 checks pass, also under ASan + UBSan.
+  - LyricsForge in game with the demo song (config\lyricsflow_demo.json, no music): O turns the lyrics on (top bar +
+    sky lyrics, word highlight, letter FX all draw), O again hides them. ~140 FPS with lyrics + sky (164 without).
+    NOT done: any setting-by-setting pass (208 settings), fonts, world / follow modes, falling letters, panel.
+  - 33 "More skies" toured one by one (the picker lists 33, not 34): all draw, 159-167 FPS, except lupine_sunset
+    141. event_horizon and deep_voyage look nearly empty standing still at noon (song-scene skies). Stills more_*.jpg.
+  - Module smoke pass: 72 modules on / off one by one (seq_smoke.json): no crash, no error or warning in the log,
+    every HUD module that has something to show showed it. Steady costs seen there: bokeh 110, cyberspace 114-120,
+    cute world 121, radiance 131, ambience 133, motion blur 140 standing still (Smooth style copies every frame),
+    post processing 144, trail / aura / halo / wings 145-148, cape 154.
+  - 3rd person check (/camera @s set minecraft:third_person - F5 is not bound to anything here): halo, wings, cape,
+    radiance clear; aura faint; trail showed nothing in a 1.6 s walk.
+- LESSONS: Esc on the TITLE screen quits the game (two "crashes" were that). A LAN world can appear first in the
+  Worlds list and shift "My World" right (seq_world.json clicks both spots). Launch the game as a direct child of the
+  Blender job (bf_boot.py), not from a nested subprocess. perf.txt attribution lags a window: use the second value.
+- MICROSOFT: sign-in was approved on his phone, then Microsoft showed "Help us secure your account" (verify + change
+  password). Left for him. Hive (Part 6) stays blocked on that.
+- STILL OPEN: freelook culling; Bokeh / Cute World / Cyberspace / Radiance cost; copy floor; sky fade rebuild; Cloud
+  Sea items; LyricsForge full settings pass; hand tests (menu sections, PvP Coach, main-menu module); main-menu
+  freeze; six packs; installer on real Windows; Blue Lock credits wording (waiting on Novak); puddles Mirror vs Fast
+  pick and Chroma verdict (waiting on Novak); Hive; final check.
+
 # Next session handoff (2026-12-30 ~05:45 local, STORM pass 3: Part 1 closed) - READ FIRST
 - INSTALLED AND RUNNING: RF 850b539 (worldfx-rf-builds, PRs 185, 189, 193), BF c976ca3 (builds, PRs 184, 188, 190, 191, 192, 194).
   Older DLLs are in Videos\Captures\bf_demo_work. Settings backup: config\modules.json.bak-1230-audit.
