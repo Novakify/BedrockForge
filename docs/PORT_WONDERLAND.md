@@ -1,6 +1,6 @@
 # The Wonderland 3.0.3 (Forge 1.20.1, MCreator + GeckoLib) -> Bedrock - port status
 
-Private personal use only. The mod file came from its creator for this conversion (Fernando, 2026-10-31);
+Private personal use only. The mod file came from its creator for this conversion (Novak, 2026-10-31);
 credits stay in the packs (CREDITS.txt + mods.toml authors). Ask the creator before sharing anything.
 
 Build: `python3 -I tools/GeckoBridge/build.py the_wonderland-3.0.3-1.20.1-forge-MIT-Novak.jar OUT --name Wonderland --tol 0.25`

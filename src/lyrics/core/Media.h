@@ -1,5 +1,5 @@
 // LyricsFlow port - now-playing state and the song clock. Ported from dev.lyricsflow.media.{Track, MediaManager}
-// (LyricsFlow v2.0 by 374m, MIT) for Fernando's personal build. Windows reports the media position in coarse,
+// (LyricsFlow v2.0 by 374m, MIT) for Novak's personal build. Windows reports the media position in coarse,
 // sometimes stale steps; LyricsFlow keeps its own clock (position + elapsed since the sample) and only re-syncs to
 // Windows when the difference is real (a seek, or a stable offset seen on 2+ polls). Pure logic: the SMTC poller
 // (lyrics/win/Smtc_win.cpp) feeds MediaSample values in, tests feed recorded ones.

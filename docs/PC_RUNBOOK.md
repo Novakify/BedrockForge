@@ -1,15 +1,15 @@
-# PC runbook - work that needs Fernando's PC (written 2026-10-27, cloud-only session)
+# PC runbook - work that needs Novak's PC (written 2026-10-27, cloud-only session)
 
 Follow this top to bottom. Nothing here is guessed from memory: each step says what to check first.
-Fernando checks the game himself; no screenshots unless he asks.
+Novak checks the game himself; no screenshots unless he asks.
 
 ## 0. PC file map (VERIFY FIRST - these come from older handoffs, never confirmed live)
 Run once at the start of every PC session (device shell), and fix this table if anything moved:
 ```
-dir "C:\Users\Fazzman175\AppData\Roaming\levilauncher.exe\versions\1.26.51.01\mods"
+dir "C:\Users\<you>\AppData\Roaming\levilauncher.exe\versions\1.26.51.01\mods"
 dir "C:\BedrockModding" /s /b /ad | findstr /i "BedrockForge Renderer ShaderForge shaderpacks Hysteria Insanity Dread"
 ```
-VERIFIED LIVE 2026-10-27 (session with device shell; `<instance>` = `C:\Users\Fazzman175\AppData\Roaming\levilauncher.exe\versions\1.26.51.01`):
+VERIFIED LIVE 2026-10-27 (session with device shell; `<instance>` = `C:\Users\<you>\AppData\Roaming\levilauncher.exe\versions\1.26.51.01`):
 | What | Location (verified) | In GitHub? |
 |---|---|---|
 | Game instance (1.26.51.01) | `<instance>` OK | no |
@@ -23,7 +23,7 @@ VERIFIED LIVE 2026-10-27 (session with device shell; `<instance>` = `C:\Users\Fa
 | Vanilla VV settings | packed in `<instance>\data\resource_packs\vanilla\__brarchive` (no loose lighting/atmospherics folders) | no |
 | **Game data (worlds, dev packs, content logs)** | **`<instance>\Minecraft Bedrock\Users\...`** - LeviLauncher keeps its OWN copy; `%APPDATA%\Minecraft Bedrock` is the Store game's, not this instance's | no |
 | Dread Atmosphere BP (live, edited) | `<instance>\Minecraft Bedrock\Users\Shared\games\com.mojang\development_behavior_packs\DreadAtmosphereBP\scripts\main.js` (has the `bf:amb` handler) | builder only |
-| Repo checkout on PC | **NONE.** `C:\BedrockModding\Source\BedrockForge` is an empty skeleton (Examples/SDK/Tools). git not installed. 2026-10-27 used a GitHub ZIP at `C:\Users\Fazzman175\Downloads\BedrockForge-main\BedrockForge-main` (no .git) | = GitHub |
+| Repo checkout on PC | **NONE.** `C:\BedrockModding\Source\BedrockForge` is an empty skeleton (Examples/SDK/Tools). git not installed. 2026-10-27 used a GitHub ZIP at `C:\Users\<you>\Downloads\BedrockForge-main\BedrockForge-main` (no .git) | = GitHub |
 | GeckoBridge research | branch `geckobridge/compat-audit-20261025` (deferred, do not merge; test JARs stay off GitHub) | yes |
 
 Device-shell toolchain (Linux sandbox on the PC, rebuilt each session): `pip3 install lazurite`; dxc **v1.8.2505.1** linux tarball
@@ -40,7 +40,7 @@ Leftover `.tar` files in `mods\BedrockForgeCore` still there (no delete permissi
 5. Read logs, not screenshots: `logs\shaderpacks.txt`, `logs\diag.txt`, `<instance>\logs\latest.log`, `logs\crash\`,
    and the newest `ContentLog*.txt` for add-on errors. Crash guard: if `config\shaderpack.crashed` exists, the pack
    crashed and BF fell back to Dread.
-6. Tell Fernando exactly what to look at (list per goal below). He reports back.
+6. Tell Novak exactly what to look at (list per goal below). He reports back.
 7. Rollback = rename the `.oldhash.dll` back. Never delete files (no delete permission; move to `_to_delete\`).
 8. Update `docs/NEXT_SESSION.md` (installed hashes + what's verified) and push before stopping.
 Approvals for computer use expire after 30 min idle and a re-request blocks: ask in chat first, never unattended.
@@ -68,7 +68,7 @@ Steps:
    Build: `python tools/ShaderForge/build.py <vanilla materials> <HysteriaVV src> -o <out>/HysteriaVV`.
    ShaderForge keeps any variant vanilla if the signature doesn't match, so a bad build can't break the pipeline.
    Check its report for "kept vanilla" lines - if every variant stayed vanilla, the grade isn't active.
-5. postfx.json for HysteriaVV: copy Hysteria's (bloom), no motion blur unless Fernando wants it.
+5. postfx.json for HysteriaVV: copy Hysteria's (bloom), no motion blur unless Novak wants it.
 6. Install: `shaderpacks\HysteriaVV\` next to Hysteria; RP "Hysteria VV" into My World; `config\shaderpack.txt` =
    HysteriaVV; `config\command.txt` = `vibrant on`. Restart.
 7. Logs: shaderpacks.txt must show `ColorPostProcessing <- HysteriaVV` served; ContentLog 0 errors for the RP.
@@ -90,7 +90,7 @@ Steps:
 - Startup gotcha: `command.txt = vibrant on` is only applied on a change after BF's first tick, so it can do nothing
   at launch. Instead set options.txt `graphics_mode:2` (CRLF file!) + modules.json `shaderpacks.settings.vibrant = true`.
 
-**What Fernando checks:** settings say Vibrant Visuals; trees/players cast sun shadows that move with the time of day;
+**What Novak checks:** settings say Vibrant Visuals; trees/players cast sun shadows that move with the time of day;
 colours look like Hysteria (not plain VV); no crash when switching back (`vibrant off` + shaderpack Hysteria);
 FPS with F3 vs Fancy Hysteria (~42-47 before / 15-18 in the last test).
 
@@ -111,11 +111,11 @@ Steps:
 4. Known defect to fix in the same pass: post-FX run on the swapchain image, so the HUD/hotbar also smears while
    turning. Fix plan: copy the backbuffer at the first UI draw instead of at Present (same UI-PSO marker as
    Spatial GUI M0) - if that's too big for this goal, record it in NEXT_SESSION.md as open.
-5. Add `"motion_blur"` to Hysteria's postfx.json only if Fernando wants it there.
-**What Fernando checks:** turning left/right and up/down quickly gives streaks in the turn direction; standing still
+5. Add `"motion_blur"` to Hysteria's postfx.json only if Novak wants it there.
+**What Novak checks:** turning left/right and up/down quickly gives streaks in the turn direction; standing still
 or walking straight = sharp image; no streaks in menus; note if the hotbar smears.
 
-**Status 2026-10-28:** motion blur is OFF on purpose - Fernando asked for 0 (felt laggy) in the "PC runbook section 0" chat;
+**Status 2026-10-28:** motion blur is OFF on purpose - Novak asked for 0 (felt laggy) in the "PC runbook section 0" chat;
 every PC postfx.json has `"motion_blur": 0` (backups `postfx.json.pre-noblur`), repo CursedFog too. RF's F6 override
 sliders are memory-only (ImGui ini off) and default to 0, so nothing can turn it back on. Don't re-enable unless he asks.
 Still open if blur ever comes back: yaw source per tick vs per frame (step 3), HUD smear (step 4).
@@ -136,9 +136,9 @@ Still open if blur ever comes back: yaw source per tick vs per frame (step 3), H
 writes the same script + the particles/textures (byte-identical to the live pack). Versions stay 1.0.0 on purpose: three
 worlds pin [1,0,0] and development packs are re-read every world load. Note: the BP is in My World `AWJgm+UJIEM=`,
 From The Fog Test and "test" - NOT in the My World played on 10-28 (`+A1sY8g-qtk=`).
-**What Fernando checks:** leaves + dust still fall; `/scriptevent bf:amb x` no longer prints; ContentLog 0 errors.
+**What Novak checks:** leaves + dust still fall; `/scriptevent bf:amb x` no longer prints; ContentLog 0 errors.
 
-## 4. Sky bug from Fernando's 2026-10-27 test (top priority per his note: "perfect before any other mod")
+## 4. Sky bug from Novak's 2026-10-27 test (top priority per his note: "perfect before any other mod")
 Symptom: in a flat world, flying up: upper half of the sky = shader sky but **stationary**, lower half = **vanilla**.
 Both shader skies. Cloud findings:
 - Packs replace only the `Sky` material (+Clouds for Dread). Sun, moon, stars and the other sky/horizon materials are
@@ -175,4 +175,4 @@ Steps:
 - RISKS to check in game: if terrain below the horizon disappears/gets covered (sky writes depth at the folded distance) or the
   lower sky has visible seams (coarse sky mesh), lower SKY_FOLD_BELOW (e.g. 20) or make the fold depth-safe.
 
-**What Fernando checks:** no vanilla half; sky colour changes with time; sun/moon/stars match the pack.
+**What Novak checks:** no vanilla half; sky colour changes with time; sun/moon/stars match the pack.

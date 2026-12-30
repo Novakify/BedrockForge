@@ -53,7 +53,7 @@ float4 main(PSIn i) : SV_Target {
     col += float3(0.22, 0.10, 0.45) * pow(1.0 - saturate(dot(nv, V)), 3.0) * nether * 0.8;   // netherite's violet sheen
     // in the dark (caves, night) the item follows the game's light level instead of glowing
     col *= lerp(0.25, 1.0, lv);
-    // ---- the item in your hand in FIRST person is the same glass as in third person (Fernando, Nov 15: first person
+    // ---- the item in your hand in FIRST person is the same glass as in third person (Novak, Nov 15: first person
     //      still had the old Aero / neon item while the third-person sword was the crystal one). Same function, same
     //      inputs: world-space normal and view, a facet per texel, the match phase from the fog.
     {

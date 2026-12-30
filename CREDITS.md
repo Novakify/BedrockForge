@@ -37,5 +37,14 @@ Minecraft is a trademark of Mojang AB / Microsoft. Bedrock Forge is not affiliat
 
 ## Weather sounds
 The rain loop, the thunderstorm loop and the thunder claps in `resources/client/sounds/weather` were generated with
-ElevenLabs Sound Effects (eleven_text_to_sound_v3) from Fernando's ElevenLabs account on 2026-12-29. Check that the
-plan the account is on covers commercial / redistributed use before the public release.
+ElevenLabs Sound Effects (eleven_text_to_sound_v3) from Novak's ElevenLabs account on 2026-12-29.
+
+Checked on 2026-12-30:
+- the account is on the paid Creator plan (active). ElevenLabs' publishing rules give every paid plan a commercial
+  licence for what is generated while the plan is paid; the free plan has none.
+- the Sound Effects terms (elevenlabs.io/sound-effects-terms, Exhibit 4) allow the output inside "games, applications,
+  and other productions", combined with other material, and forbid handing it out on its own as "isolated audio files
+  or samples". So: the sounds ship inside the mod only - never as a separate sound pack or download.
+- not settled: ElevenLabs excludes "Beta Services" from commercial use, and their pages do not say whether the sound
+  model used here counts as one. Ask ElevenLabs support (or check the model's page) before a PAID public release; a
+  free closed beta is not a commercial use.

@@ -197,6 +197,6 @@ properties GeckoBridge already uses, so behaviour and animation stay in sync.
 - All ports private / personal use. Single-player first.
 - Research branch only, never push to main.
 
-## Open questions for Fernando
+## Open questions for Novak
 1. OK with Cave Dweller Evolved as the first full-AI test mob? (Or name the horror mod you want most.)
 2. Start M1 (the cheap ModPorter fix) right away in parallel with GeckoBridge, or strictly after it?

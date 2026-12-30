@@ -509,7 +509,7 @@ void atmosTick() {
                     // dated "now" could reach it late (the flash then started part-way in, and its sound never lined up).
                     // Both sides now wait for the same wall-clock moment: RF flashes at it, the thunder starts at it.
                     lastStrike = wall + 1500; az = rnd() * 6.2831853f; nearK = rnd();
-                    // (Fernando on capture 3: far strikes get no impact frame, close ones do - Renderer Foundation draws
+                    // (Novak on capture 3: far strikes get no impact frame, close ones do - Renderer Foundation draws
                     //  the impact frame from 0.6 up; a storm has about as many close as far)
                     if (stormOn) nearK = rnd() < 0.5f ? 0.62f + 0.38f * rnd() : 0.10f + 0.45f * rnd();
                     thunderAt = lastStrike - 25;   // (the audio engine needs a few ms to start a voice)
@@ -1472,7 +1472,7 @@ void registerBuiltins() {
         .slider("multiplier", "Multiplier", 1.0f, 0.1f, 4.0f, 0.05f);
     r.plan("snap_look", "Snap Look", Category::Camera, "Hold a key for third-person front view");
     r.add("view_bobbing", "No View Bobbing", Category::Camera, "Turn off the walking camera bob");
-    // [No Hands] (Fernando 2026-12-25: "make my hands appear invisible and only my weapons and blocks etc visible")
+    // [No Hands] (Novak 2026-12-25: "make my hands appear invisible and only my weapons and blocks etc visible")
     // The first-person arm is the game's own render controller (controller.render.player.first_person: the arms show
     // with an empty hand or a map). The BF Cosmetics pack carries that controller with one more term,
     // !(v.bf_nohands ?? 0); this module writes the variable on our player. Held items are drawn by the item renderer and
@@ -1600,7 +1600,7 @@ void registerBuiltins() {
         auto& hh = r.add("hud_hider", "HUD Hider", Category::Hud, "Choose which Minecraft HUD elements to hide", false);
         for (auto const& g : hideGroups()) hh.toggleSetting(g.id, g.label, false);
     }
-    // (2026-11-23, Fernando: "two versions of the mini player with LyricsForge on - remove the second, keep LyricsForge's
+    // (2026-11-23, Novak: "two versions of the mini player with LyricsForge on - remove the second, keep LyricsForge's
     //  own") The separate "LyricsForge Player" HUD module (player card bottom-right + lyrics top-middle) is gone; the
     //  player, lyrics and top bar of LyricsForge itself (toggles in its panel) are the only ones.
     r.add("creamy_keys", "Keyboard Sounds", Category::Misc, "Your keyboard, with a sound of its own", false)
@@ -1879,7 +1879,7 @@ void installRuntime() {
                 // The game ticks every 50 ms on its own clock and draws you at prev + (cur - prev) * (time since that tick
                 // / 50 ms). We only SEE a tick at the first frame after it - up to a whole frame late, a different
                 // lateness every tick - and timing the blend from that sighting made the wings / cape / halo / trail
-                // shake against the body (Fernando 2026-11-19: "still stutter while moving"). The ticks' true phase is
+                // shake against the body (Novak 2026-11-19: "still stutter while moving"). The ticks' true phase is
                 // the EARLIEST sighting within the 50 ms cycle over the last couple of seconds: lock to that.
                 constexpr double kTick = 50.0;
                 static double  phase = 0.0;            // tick boundaries are at times == phase (mod 50 ms)

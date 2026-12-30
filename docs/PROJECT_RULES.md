@@ -1,7 +1,7 @@
-# Bedrock Forge - rules for every session
+# Bedrock Forge - project rules (read before any work on the repository)
 
 ## One live version: `main`
-- `main` is THE Bedrock Forge build Fernando plays. Every finished feature (client UI, LyricsForge, Loadouts,
+- `main` is THE Bedrock Forge build Novak plays. Every finished feature (client UI, LyricsForge, Loadouts,
   Cinematic, ports...) must end up on `main`. No feature lives only on a side branch.
 - Work on a short branch made FROM CURRENT `main` (`git fetch origin main` first), then merge it back into `main`
   as soon as it builds. Don't base new work on another feature branch.

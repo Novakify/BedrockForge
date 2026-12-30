@@ -367,7 +367,7 @@ float3 csLight(float3 alb, float3 n, float3 ng, float sunVis, float sky, float l
     // obsidian: a cold violet sheen at grazing angles
     c += float3(0.22, 0.10, 0.42) * fres * 0.5 * m.violet * lerp(0.3, 1.0, sky);
 #if !defined(CS_NOVAK)
-    // open ground facing up takes the sky's own light (Fernando, Nov 14: big flat Cloud Sea floors read flat grey under
+    // open ground facing up takes the sky's own light (Novak, Nov 14: big flat Cloud Sea floors read flat grey under
     // the sunset): a warm wash from the low sun's half of the sky, and at grazing angles the sky lies faintly in the
     // surface - far floor goes toward the sunset's colour, near floor keeps its texture
     {
@@ -452,7 +452,7 @@ bool bfDitherKill(float3 worldPos, float3 cam, float3 fwd, float4 clip, float4 p
 static float CS_ITEM_FP = 0.0;   // 1: the item in your own hand (flat faces seen head-on: no fresnel, no rim - it needs its own glass cues)
 // a smooth field through an item's volume (the light inside it - both atmospheres)
 // a flat card turned square to the screen, away from you: a server's floating marker (the Hive's bed / flag / letter
-// icons over each island), not an item. Its texture is item-sized, so the item looks caught it - Fernando, Nov 15: the
+// icons over each island), not an item. Its texture is item-sized, so the item looks caught it - Novak, Nov 15: the
 // bed marker came out cream porcelain with grey blotches instead of its team colour. Markers keep their own colours.
 bool csScreenCard(float3 n, float3 fwd, float dist) { return abs(dot(n, normalize(fwd))) > 0.992 && dist > 3.0; }
 float csH3(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }
@@ -527,7 +527,7 @@ float3 ngItemGlass(float3 c, float3 n, float3 V, float3 gn, float sky, float T, 
     float  flow = csN3(q + float3(T * 0.10, -T * 0.22, T * 0.06)) * 0.62 + csN3(q * 2.3 + float3(-T * 0.15, T * 0.30, 0.0)) * 0.38;
     float  caust = smoothstep(0.52, 0.88, flow);
     aero = aero * (0.82 + 0.34 * flow) + lerp(float3(1.0, 1.0, 1.0), aeroTint, 0.45) * caust * 0.30;
-    // in your own hand (Fernando, Nov 15: "still looks vanilla" - it was the sprite's own colours, lit): the body goes
+    // in your own hand (Novak, Nov 15: "still looks vanilla" - it was the sprite's own colours, lit): the body goes
     // pale and clear like the third-person crystal, each texel a facet, the sprite's dark outline becomes the glass's
     // bright cut edge, and a gloss slides across it now and then
     float  fid   = CS_ITEM_FP > 0.5 ? csH3(floor(c * 255.0 + 0.5)) : frac(sin(dot(gn, float3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -557,7 +557,7 @@ float3 ngItemGlass(float3 c, float3 n, float3 V, float3 gn, float sky, float T, 
 }
 #endif
 #if !defined(CS_NOVAK)
-// 15 Cloud Sea items: SUN BY DAY, MOON BY NIGHT (Fernando, Nov 15: porcelain + sunstone, "every tool and weapon glows
+// 15 Cloud Sea items: SUN BY DAY, MOON BY NIGHT (Novak, Nov 15: porcelain + sunstone, "every tool and weapon glows
 // like the sun by day and like the moon at night"). The item is glazed porcelain in its OWN colour (an emerald stays
 // green, iron stays grey - Novak's lesson); the sprite's dark outline texels are metal inlay; its bright coloured
 // texels are the stone set in it.

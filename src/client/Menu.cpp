@@ -532,7 +532,7 @@ void slider(UiFrame& f, std::string const& id, float x, float y, float w, std::s
     if (gDrag == id && gHeld) set(f.mx); // dragging
 }
 
-// [BF] Custom colour picker (Fernando 2026-11-20: "every custom colour only shows a slider with numbers and adjusting it
+// [BF] Custom colour picker (Novak 2026-11-20: "every custom colour only shows a slider with numbers and adjusting it
 // does nothing - we need a colour wheel"). One widget for the three custom_* settings: a saturation x brightness field
 // in the chosen hue, a rainbow hue bar under it, and a swatch. Touching it also switches the module's Palette / Colour
 // choice to "Custom" (the sliders did nothing before because the palette was still on Accent).

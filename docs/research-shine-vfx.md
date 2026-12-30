@@ -1,10 +1,10 @@
 # Shine: VFX (tapeQ) -> Bedrock feasibility (2026-10-21)
 
 Source looked at: public repo github.com/tapeQz/Shine (main = 1.0.0, Fabric 1.21.11) + its release jar, analysed with
-JavaModAnalyzer. The CurseForge file Fernando linked (26.x, >30 MB) is newer and adds atmosphere/weather/particle effects.
+JavaModAnalyzer. The CurseForge file Novak linked (26.x, >30 MB) is newer and adds atmosphere/weather/particle effects.
 **Licence: All Rights Reserved / proprietary** ("may not modify ... without prior written permission"; 1.0.0's
 fabric.mod.json said PolyForm Shield). So: NO code, shaders or textures from Shine are copied or translated. Bedrock
-versions of the *effects* are written from scratch (ideas/techniques aren't copyrightable). If Fernando wants a faithful
+versions of the *effects* are written from scratch (ideas/techniques aren't copyrightable). If Novak wants a faithful
 port, ask tapeQ for written permission first (Discord linked in their README).
 
 ## What Shine does (1.0.0) and how

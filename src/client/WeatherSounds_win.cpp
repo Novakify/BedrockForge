@@ -1,7 +1,7 @@
 // Bedrock Forge client - Weather sounds (for the Renderer Foundation Weather module), played through XAudio2.
-// (Fernando 2026-12-29: the synthesised rain and thunder "sound nowhere near a realistic thunderstorm" - use real
+// (Novak 2026-12-29: the synthesised rain and thunder "sound nowhere near a realistic thunderstorm" - use real
 //  recordings-quality sounds.) The sounds are files now, in resources/client/sounds/weather (generated with ElevenLabs
-//  Sound Effects from Fernando's account, see CREDITS.md):
+//  Sound Effects from Novak's account, see CREDITS.md):
 //   rain_loop.wav    steady rain, a seamless loop                    -> Weather: Rain
 //   storm_loop.wav   a downpour in gusting wind, a seamless loop    -> Weather: Thunderstorm
 //   thunder_close_N  a strike right by you: the crack is at the file's first sample, the thunder rolls on after it
@@ -70,7 +70,7 @@ Snd loadWav(std::filesystem::path const& p) {
     }
     return Snd{};
 }
-// Thunder, rebuilt (Fernando 2026-12-29: "realistic lightning / thunder noises"). The old clap was one click and one
+// Thunder, rebuilt (Novak 2026-12-29: "realistic lightning / thunder noises"). The old clap was one click and one
 // even hiss of low noise. Real thunder is four things on top of each other, and each is built here:
 //   * the crack: the channel tearing - a handful of sharp bright bursts in the first third of a second, not one
 //   * the boom: the pressure wave - a low thump that drops in pitch as it dies

@@ -76,7 +76,7 @@ RC = {"format_version": "1.8.0", "render_controllers": {"controller.render.bfk_k
 
 
 # afterimage: the ghost copies of the knife (anims.GHOSTS, see anims.build), drawn see-through over the knife
-# (Fernando 2026-11-19: "ours is just grey - theirs keeps the weapon's colour, and it should be a lot more noticeable")
+# (Novak 2026-11-19: "ours is just grey - theirs keeps the weapon's colour, and it should be a lot more noticeable")
 # each copy now wears the knife's own texture (its finish), from a stack of fading copies of it
 RC["render_controllers"]["controller.render.bfk_ghost"] = {
     "arrays": {"geometries": {"Array.ggeo": [f"Geometry.{n}_ghost" for n, _ in KNIVES]},
@@ -123,7 +123,7 @@ def ghost_stack(img):
     h, w = img.shape[:2]
     small = np.asarray(Image.fromarray(img, "RGBA").resize((w // 2, h // 2), Image.LANCZOS))   # half size: 12 copies stay light
     for k in range(N):
-        a = 0.95 * (1 - k / N) ** 0.75   # (Fernando 2026-11-20: "still barely noticeable" - near solid, slow fade)
+        a = 0.95 * (1 - k / N) ** 0.75   # (Novak 2026-11-20: "still barely noticeable" - near solid, slow fade)
         c = small.astype(np.float32).copy()
         lum = c[..., :3].mean(axis=-1, keepdims=True)
         c[..., :3] = np.minimum(255.0, (lum + (c[..., :3] - lum) * 1.45) * 1.30 + 34.0)   # its own colours, saturated, glowing

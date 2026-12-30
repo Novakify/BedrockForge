@@ -1,6 +1,6 @@
 # Reference client analysis: Blueberry Client (static, read-only)
 
-Source: two folders Fernando dropped in Downloads (2026-10-21):
+Source: two folders Novak dropped in Downloads (2026-10-21):
 
 | Folder | What it is |
 |---|---|
@@ -11,7 +11,7 @@ Source: two folders Fernando dropped in Downloads (2026-10-21):
 "Copyright © 2026 Mystic Systems LLC. All rights reserved."* It's proprietary. We **do not copy, decompile into, or link
 any of its code or assets**, and we never load or inject it. What we take is public-level knowledge only: its
 architecture choices and the *kind* of features a client like this offers, re-implemented from scratch on LeviLamina.
-Analysis was static (PE headers, version resources, import tables, readable strings) on Fernando's PC.
+Analysis was static (PE headers, version resources, import tables, readable strings) on Novak's PC.
 
 ## What the binaries show
 

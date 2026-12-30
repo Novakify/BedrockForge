@@ -1,7 +1,7 @@
 # Cloud Sea (standalone Hive atmosphere): status
 
 Branches: BF `worldfx-cloudsea/bf` (pack generator, shaders, pack), RF `worldfx/rf` (sky, cloud sea, world pass).
-Nothing is merged into LyricsForge or main until every standalone look is finished (Fernando, 2026-11-10).
+Nothing is merged into LyricsForge or main until every standalone look is finished (Novak, 2026-11-10).
 
 ## What the atmosphere is made of
 | part | where | state |

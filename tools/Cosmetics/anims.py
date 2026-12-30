@@ -15,7 +15,7 @@ from __future__ import annotations
 
 KNIVES = ("karambit", "balisong", "dagger")
 FP_SCALE = {"karambit": 0.98, "balisong": 0.72, "dagger": 0.78}   # first-person size (bfk_fix)
-# third person: the knives were ~70% of a vanilla sword in the hand (Fernando: "karambit way too small"); the karambit
+# third person: the knives were ~70% of a vanilla sword in the hand (Novak: "karambit way too small"); the karambit
 # is short and curled (14 px tip to ring vs 17-18 for the others), so it gets the biggest boost to read the same size
 TP_SCALE = {"karambit": 1.30, "balisong": 1.10, "dagger": 1.10}
 # the effect colour Bedrock Forge picked (random per swing, or the fixed one) handed to the particle emitter

@@ -1,7 +1,7 @@
 # LyricsFlow kickoff on the PC - exact steps (written 2026-10-30, prep session)
 
-> **Update 2026-10-30 ~19:00 local: foundation is now LyricsFlow 2.1** (Fernando got it from 374m, MIT, authorised
-> for Novak; jar not committed). Priority (Fernando): lyrics + UI first, then glass hotbar + FPS profiles, sky last.
+> **Update 2026-10-30 ~19:00 local: foundation is now LyricsFlow 2.1** (Novak got it from 374m, MIT, authorised
+> for Novak; jar not committed). Priority (Novak): lyrics + UI first, then glass hotbar + FPS profiles, sky last.
 > - **World panel** = port of 2.1 `app.cosmetic.WorldPanel` (`src/lyrics/core/Panel.*`): **L** opens/closes it
 >   (Java K is BF's), it stands 3.2 blocks in front of you, aim with the **crosshair**, left click. Clicks on it are
 >   swallowed (no punching / placing). Tabs Sky / Lyrics / Look / **FPS** / More (2.1's Cosmetics slot = FPS page:
@@ -35,7 +35,7 @@
 >   tag those PSOs (UiCapture's hook set), and draw `VSSky/PSSky` right after the game's sky draw on the same list
 >   (restoring the game's PSO / root signature / heaps / root args). Then stars as tiny quads in the same pass.
 
-> **Update 2026-10-30 ~11:30 local (cloud session while Fernando was out, no PC access):**
+> **Update 2026-10-30 ~11:30 local (cloud session while Novak was out, no PC access):**
 > - RF branch is now **`lyricsflow/rf-on-cinematic-v2`** = `cinematic` 22bee91 + lyrics pass (the force-push of
 >   the old branch was blocked; the workflow publishes `lyricsflow-rf-builds` from both names).
 > - Install is two scripts: cloud `tools/lyricsflow/prepare_incoming.sh <repo> /mnt/user-data/outputs/lf <stamp>`,
@@ -46,11 +46,11 @@
 > - Pre-kickoff review fixes: RF camera hook idle unless lyrics draw / no game calls under its lock; stale frames
 >   dropped after 30 Presents (no frozen lyrics on menus); atlas index guard + BF loads max 8 fonts (config fonts
 >   first); S2 resize leak; O / [ / ] do nothing while the module is off; fetch thread can't std::terminate.
-> - **Source now defaults to ANY** (Fernando uses **Apple Music**, Windows app, which publishes SMTC). New
+> - **Source now defaults to ANY** (Novak uses **Apple Music**, Windows app, which publishes SMTC). New
 >   `APPLE_MUSIC` source + clean-up of Apple Music's SMTC fields (artist can be empty -> album artist; or
 >   "Artist — Album" in one field -> split), and no YouTube-style title split for it. F6 status / top bar show the
 >   source app. Unverified on the real app: check what title/artist the top bar shows on the first song.
-> - **Host access needed:** this session's folder-access requests were auto-blocked; Fernando adds
+> - **Host access needed:** this session's folder-access requests were auto-blocked; Novak adds
 >   `C:\BedrockModding` + the `1.26.51.01` instance folder in the desktop app (+ -> Add folder).
 
 Goes with `docs/LYRICSFLOW_SPEC.md` §7. Do NOT start while the Cinematic chat still drives the game (check its last
@@ -72,7 +72,7 @@ If Cinematic moved on since `e076e8f`: rebase `lyricsflow/rf-on-cinematic` onto 
 `Overlay.cpp`, `GUI.cpp`, `Entry.cpp`, `UiCapture.cpp` are touched, + new `Lyrics*` files, `glyph.hlsl`,
 `gen_glyph.py`, `BfLyrics.h`, the workflow) and push, wait for CI.
 
-## 1. Install (mods folder = `C:\Users\Fazzman175\AppData\Roaming\levilauncher.exe\versions\1.26.51.01\mods`)
+## 1. Install (mods folder = `C:\Users\<you>\AppData\Roaming\levilauncher.exe\versions\1.26.51.01\mods`)
 1. Game closed (Save & Quit with mouse down/up, window X).
 2. Back up: `BedrockForgeCore\BedrockForgeCore.dll` -> `BedrockForgeCore.pre-lyrics.dll`,
    `RendererFoundation\RendererFoundation.dll` -> `RendererFoundation.pre-lyrics-<cine sha>.dll`.

@@ -1,5 +1,5 @@
 # Next session handoff (2026-12-29 night, THUNDERSTORM pass) - READ FIRST
-- State: Thunderstorm (Weather mode 3) is approved by Fernando for looks ("amazing"); what is left is PERFORMANCE.
+- State: Thunderstorm (Weather mode 3) is approved by Novak for looks ("amazing"); what is left is PERFORMANCE.
   His target: 170+ FPS, as close to vanilla as possible, without losing the look. He plays at 4K.
 - Merged: BF main 07eb24f (PRs 170, 171, 174), RF worldfx/rf through PR 176 (166, 167, 169, 172, 173, 175, 176).
   Check both installed DLLs against BUILD_INFO (builds / worldfx-rf-builds) before testing.
@@ -30,7 +30,7 @@
      able to run without the colour grab (depth is still read - check whether the depth copy can go too).
   2. Wet ground is the one part that reads the frame (screen-space reflections). Options to test IN GAME side by
      side: (a) copy-free wet (analytic sky colour, darkening, ripples - no block / player reflections) under the storm,
-     where the sky is nearly black anyway; (b) keep the reflections but only grab when wet > 0. Fernando decides by eye.
+     where the sky is nearly black anyway; (b) keep the reflections but only grab when wet > 0. Novak decides by eye.
   3. Prewarm pipeline 19 (the full atmos pass) so the storm does not wait ~10 s for it on first use (the same wait
      delays Cyberspace's first start by ~13 s).
   4. Then the same treatment for plain rain (wet 1 costs more than the storm) and re-measure every state above.
@@ -57,7 +57,7 @@
     4K, 165 FPS cap, test island: Ambience 118 -> 143, Weather 110 -> 138.
   - Weather rebuilt (rain / snow are a veil laid over the frame, embers fall as streaks). Seen in game: embers only.
   - Chroma round 4: one flowing field, point 0 = the player every frame (chP.w = floor(grow*1000) + fade*0.999).
-    Seen in game as stills (grey beyond, colour round the player); the motion is NOT judged yet - Fernando has to.
+    Seen in game as stills (grey beyond, colour round the player); the motion is NOT judged yet - Novak has to.
   - Cute World: candy grade. Haze: denser, carries its own colour. Seen in the lab; Cute World also in game.
   - Storm + Mirror Sky rebuilt (lab frames only, not yet seen in game).
 - FPS with each effect on (4K, baseline 162): ambience 143, weather 138, haze 139, chroma 139, radiance 142,
@@ -78,7 +78,7 @@
   floor, ~34 LyricsForge skies, module smoke pass, packs, Hive (needs his Microsoft sign-in), sky-fade rebuild,
   main-menu freeze, installer end-to-end, credits wording.
 
-# Next session handoff (2026-11-19 overnight, Fernando asleep) - READ FIRST
+# Next session handoff (2026-11-19 overnight, Novak asleep) - READ FIRST
 - BUILT, STAGED, NOT INSTALLED (the game was left running and computer use had no grant, so the DLLs stayed locked):
   RF 3436278 (worldfx-rf-builds) + BF ff11b78 (builds) are in mods/BedrockForgeCore/_stage_1118. With the game CLOSED,
   run INSTALL_OVERNIGHT.bat in the version folder (backs both DLLs up to _backups, then copies). The BF Cosmetics dev
@@ -127,7 +127,7 @@
   mods/RendererFoundation: RendererFoundation.<hash>.dll for de01230, 3c354ae, b6ccc87, fd01052, cf0cf48.
 - Game graphics mode was switched Vibrant Visuals -> Fancy: in VV the world target is R11G11B10 at 68% scale and the
   World FX pass (sky + EVERY cosmetic: wings, cape, aura, halo, trail...) cannot draw ("colour target is not 8-bit").
-  Hive doesn't allow VV anyway. Tell Fernando; switch back only if he wants VV in single-player.
+  Hive doesn't allow VV anyway. Tell Novak; switch back only if he wants VV in single-player.
 - Crash hunt (nvoglv64.dll, same game call +23C6, also seen 11-13/11-14/11-17): the driver falls over a GPU fault from
   earlier. Today's cause = Glass Items' atlas GPU copy through a texture pointer tracked from descriptor writes
   (stale after texture reloads/teleport): DRED said device removed DXGI_ERROR_INVALID_CALL. Fixed in cf0cf48: the item
@@ -156,7 +156,7 @@
 - First person: `bfk_fix` bone (scale 0.75, +7 y) via `animation.bfk.knife_fp`.
 - BF: vars always written (rest values when off - swords no longer vanish), draw also on sword->sword slot change.
   Needs the new DLL installed (game closed).
-- Open: strong blue tint in that world (world grading / shader, not the textures); inspect key = I (Fernando's pick, setting
+- Open: strong blue tint in that world (world grading / shader, not the textures); inspect key = I (Novak's pick, setting
   inspect_vk = 73; renamed from inspect_key so the old saved 0 doesn't override it); Knives gear button in the menu did not open settings via computer-use clicks.
 - Offline polish (2026-11-18, not yet seen in game): swings bigger (karambit slashes no longer cancel against the
   ring roll; balisong/dagger thrusts ~2x reach with a wrist snap), balisong held 10% smaller in first person
@@ -168,13 +168,13 @@
   (rollback = rename back). Caveat: the game was on the title screen and would not close (window X ignored, Alt+F4
   not granted); the DLL was swapped by rename, so the running game still had the old one loaded. Restart needed.
 - Pack "BF Cosmetics" copied to development_resource_packs; test world "Knives Test" (folder BFKnivesTest, copy of
-  the "test" world, only BF Cosmetics active, no behaviour packs). Fernando is away: NO in-game test yet.
+  the "test" world, only BF Cosmetics active, no behaviour packs). Novak is away: NO in-game test yet.
 - To test: launch, open Knives Test, Right Shift -> COSMETICS -> Knives ON, hold a sword: first + third person,
   draw flip, ContentLog for Molang errors (c.owning_entity->v.bfknife), neon (entity_emissive_alpha alpha 0).
-  Inspect key is unbound: ASK Fernando which key before binding.
+  Inspect key is unbound: ASK Novak which key before binding.
 - Newer main (v4 realistic Karambit/Balisong/Dagger, design choice 0-2, Cosmetics.cpp only touches other players
   while Knives is on) is NOT installed as a DLL yet; the dev pack copy on the PC is refreshed to v4.
-- Animation/effects proposal waiting for Fernando: docs/COSMETICS_REFERENCE.md.
+- Animation/effects proposal waiting for Novak: docs/COSMETICS_REFERENCE.md.
 
 # Next session handoff (updated 2026-10-31 ~12:30 local, cloud + PC computer use) - GLASS CLIENT MENU - READ FIRST
 - 10-31 later: wheel camera swing (front view of the player, render origin moved too) + smooth clipped scrolling,
@@ -189,7 +189,7 @@
   LyricsFlow page -> "Open the LyricsFlow panel" works, and the LyricsFlow panel is glass with a neon glow.
 - LyricsFlow panel bug fixed: Ctx::round never set uv -> every rounded box drew nothing (the "transparent box").
 - Branches: BF clientui/bf (= lyricsflow/scaffold 6542d0b + menu), RF clientui/rf (= cinematic aa98552 + glass).
-  CI -> clientui-builds / clientui-rf-builds. Merge into lyricsflow/scaffold and cinematic when Fernando signs off.
+  CI -> clientui-builds / clientui-rf-builds. Merge into lyricsflow/scaffold and cinematic when Novak signs off.
   Another session was pushing LyricsFlow physics to lyricsflow/scaffold on 10-31: merge it into clientui/bf first.
 - PC: BedrockForgeCore.dll = clientui build (old: BedrockForgeCore.lyr-2e670f5.dll), RendererFoundation.dll =
   clientui build (old: RendererFoundation.cine-aa98552.dll). resources/client/icons.* added; presets/ground_drop.json
@@ -210,7 +210,7 @@
   backups world_*_packs.json.bak_gl5). Needs a game restart, then /summon santa_dweller:santa_dweller and
   /summon mochipets:mochi.
 - Computer-use lesson: the world list re-sorts after Save & Quit; hover + zoom on the name before clicking. A
-  misclick landed in Fernando's "My World" (AWJgm..., Dweller/Dread) where `/kill @e[type=!player]` was run (told him).
+  misclick landed in Novak's "My World" (AWJgm..., Dweller/Dread) where `/kill @e[type=!player]` was run (told him).
 - Builds: batched javap (uncached Wonderland ~10 min, cached ~3 min), deterministic output (PYTHONHASHSEED=0 re-exec).
 
 # Next session handoff (updated 2026-10-31 ~19:20 local / 00:20 UTC, Wonderland full port) - READ FIRST
@@ -218,7 +218,7 @@
   ask before sharing) converts end to end: 129/129 mobs, 87 blocks, items, recipes, 44 effects, 44 dimensions with
   structure world-gen + portals, overlays (jumpscares), procedures/events via JavaBridge. Seen in game at ~60 fps,
   ContentLog clean for Wonderland. Status + gaps: PORT_GECKOBRIDGE.md "M2/M3 + full-mod pipeline status".
-- FRESH TEST WORLD for Fernando: "Wonderland Test" (folder Hw+zI-keu9c=, creative, only the Wonderland packs
+- FRESH TEST WORLD for Novak: "Wonderland Test" (folder Hw+zI-keu9c=, creative, only the Wonderland packs
   = GeckoBridgeProof BP/RP UUIDs). "GeckoBridge Test" is the messy all-mods test world (ERR66 state, leftovers).
 - TEST INSTALL IS A HACK: Wonderland is deployed INTO development_*_packs/GeckoBridgeProofBP|RP with the Proof pack
   UUIDs (mods/the_wonderland.json "pack_uuids") because new dev packs weren't picked up without a game restart.
@@ -242,7 +242,7 @@
   + GeckoBridge Proof RP/BP, all enabled in GeckoBridge Test (world MKKrqc0qT1g=, backups *.pre-gb.bak / *.pre-m1.bak).
   Test functions in GB Cave Dweller BP/functions (gbp, gbn, gbs, gbc, gbe, gbf, gbu, gbk, gbd, gbm) - they register on
   world load. Converted packs are NOT in git (auto-mode guard: no converted mod assets in this repo).
-- Computer use on this PC: game app = path c:\users\fazzman175\appdata\roaming\levilauncher.exe\versions\1.26.51.01\minecraft.windows.exe;
+- Computer use on this PC: game app = path c:\users\<you>\appdata\roaming\levilauncher.exe\versions\1.26.51.01\minecraft.windows.exe;
   menus need mouse_down/up with a 0.15 s hold; Esc and "/" via hold_key 0.2 s; the world list reorders by last played
   (screenshot before clicking a tile); click the title bar (y=6) when the Claude window steals focus.
 - NEXT (M2): runtime for the reserved v.gb_* conditions + triggered animations (Script API + entity properties), custom
@@ -257,13 +257,13 @@
 - IN-GAME CHECK BLOCKED: another Claude session held the computer-use lock (game open in My World, 13:22 local).
   To do: open GeckoBridge Test, `/summon gb:sculk_enderman ~ ~ ~3`, `/summon gb:sculk_enderman_alphaglow ~3 ~ ~3`,
   noon + `/time set midnight`, Fancy first, then VV; grep newest ContentLog for errors.
-  Computer use: game resolves as the path `c:\users\fazzman175\appdata\roaming\levilauncher.exe\versions\1.26.51.01\minecraft.windows.exe`
+  Computer use: game resolves as the path `c:\users\<you>\appdata\roaming\levilauncher.exe\versions\1.26.51.01\minecraft.windows.exe`
   (name "Minecraft.windows" only resolves via that path). TikTok Live Studio was running - ask before taking the screen.
-- M1 PLAN WRITTEN (PORT_GECKOBRIDGE.md "M1 plan"), ModelCore-aware per PORT_FIGURA.md. Waiting for Fernando's OK
+- M1 PLAN WRITTEN (PORT_GECKOBRIDGE.md "M1 plan"), ModelCore-aware per PORT_FIGURA.md. Waiting for Novak's OK
   before starting.
 
 # Next session handoff (updated 2026-10-30 ~17:15 UTC, cloud session, GeckoBridge research) - READ FIRST
-- BRANCH `research/geckobridge` (from main; never merge without Fernando). Newer Cinematic/LyricsFlow handoff
+- BRANCH `research/geckobridge` (from main; never merge without Novak). Newer Cinematic/LyricsFlow handoff
   blocks live on branch `handoff/v0.9-status-2026-10-29` (not merged into main) - read that file there too.
 - GECKOBRIDGE RESEARCH DONE (M0): docs/PORT_GECKOBRIDGE.md = format mapping, 1:1/bake/approx/RT/no tables,
   converter + runtime design, milestones M1-M5, risks, licence questions. Verdict: GeckoLib assets ARE Bedrock
@@ -271,21 +271,21 @@
   the hard part is Java-side controllers/triggers -> pattern extraction + Script API/property runtime.
 - TOOLS: tools/GeckoBridge/ (scan.py, gbanim.py baker + error meter, convert.py M0 converter, preview.py/js).
   Test mods (Modrinth, NOT in repo): Cave Dweller Evolved 1.7.0 (MIT), Naturalist 5.0pre4 (licence unclear),
-  Sculk Horde 0.12.7 (Apache-2.0). GeckoLib 5.5.7 jars came from Fernando's upload.
+  Sculk Horde 0.12.7 (Apache-2.0). GeckoLib 5.5.7 jars came from Novak's upload.
 - PROOF BUILT, NOT YET SEEN IN GAME: Sculk Enderman (Sculk Horde, Apache-2.0) model + `idle` + `idle.tendrils`
   (concurrent) + glowmask, two entities to compare glow methods: `gb:sculk_enderman` (overlay render controller,
   entity_alphatest + ignore_lighting) and `gb:sculk_enderman_alphaglow` (glowmask baked into alpha,
   entity_emissive_alpha - may show the tendril cutouts wrongly, that's what the test is for). validate.py 0 errors;
-  preview render Bedrock == GeckoLib. Packs were sent to Fernando in chat as GeckoBridgeProof.zip.
+  preview render Bedrock == GeckoLib. Packs were sent to Novak in chat as GeckoBridgeProof.zip.
   BLOCKER: folder access to the game instance was refused this session (auto-mode classifier), so nothing was
-  installed and computer use was not started. Next: Fernando grants access (or copies the two folders himself) ->
+  installed and computer use was not started. Next: Novak grants access (or copies the two folders himself) ->
   install as dev packs (game CLOSED), add to a test world, `/summon gb:sculk_enderman ~ ~ ~3` and
   `/summon gb:sculk_enderman_alphaglow ~3 ~ ~3`, check day + night, ContentLog 0 errors. Steps: PORT_GECKOBRIDGE.md end.
   Rebuild: python -I tools/GeckoBridge/convert.py tools/GeckoBridge/specs/proof_sculk_enderman.json OUT (fix "jar" path).
-- REPO IS PRIVATE since 2026-10-30 18:30 UTC (Fernando switched it). Converted proof packs + previews now committed in ports/geckobridge/proof (private personal use only, never share). Test jars stay out (tools/GeckoBridge/fetch_testmods.py re-downloads them). NEXT: pull the PC-only code (private shader src, Downloads ZIP changes, DreadAtmos main.js) into the repo - needs folder access.
+- REPO IS PRIVATE since 2026-10-30 18:30 UTC (Novak switched it). Converted proof packs + previews now committed in ports/geckobridge/proof (private personal use only, never share). Test jars stay out (tools/GeckoBridge/fetch_testmods.py re-downloads them). NEXT: pull the PC-only code (private shader src, Downloads ZIP changes, DreadAtmos main.js) into the repo - needs folder access.
 - FERNANDO 2026-10-30: glow = whatever is closest to the mod -> overlay (GeckoLib translucent fullbright pass, checked in GL4+GL5 source), alpha mode = fallback. Ports are private personal use only (he has permission), never shared. Repo going PRIVATE -> then all code (incl. PC-only sources) goes on GitHub.
 
-# Next session handoff (updated 2026-10-28 ~18:35 local, cloud session + PC computer use, Fernando away) - READ FIRST
+# Next session handoff (updated 2026-10-28 ~18:35 local, cloud session + PC computer use, Novak away) - READ FIRST
 - GOAL 1 DONE - Spatial GUI M0.5 -> **VERDICT: METHOD 1 VIABLE**. UI draws straight into the swap-chain back buffer.
   The "unknown" RTV handles were the 3 swap-chain RTVs created before RF hooked; M0.5b learns them at Present. Details:
   PORT_SPATIALGUI.md "M0.5 result". RF branch `spatialgui-m0` b4d9037 -> 2d5ac7a.
@@ -367,7 +367,7 @@
 - Game left on FANCY, shaderpack.txt = Hysteria, in the "other" My World (+A1sY8g), fog removed.
 - Typing via computer use: commands longer than ~16 chars go through the clipboard and paste the user's clipboard ->
   keep function names short (bfion, bfioff, bfivv, bfitest, bfiref). New .mcfunction files only register on world load.
-- Port order decided with Fernando (after the regression + VV pack check): 1 Spatial GUI (M0 spike: install + test),
+- Port order decided with Novak (after the regression + VV pack check): 1 Spatial GUI (M0 spike: install + test),
   2 Cinematic Interactions (blocked on Spatial GUI M1), 3 GeckoBridge (research branch, last).
 
 # Next session handoff (updated 2026-10-28 ~13:00 local, PC session, computer use)
@@ -381,12 +381,12 @@
   now opaque red too (Fancy detection still keys on red OverlayColor - unchanged, but re-verify on Fancy).
   BP: VV marker held 4 ticks past the fog (VV_EXTRA_TICKS; grading overrides fade in) + no double loops on repeat hits.
   Robust alternative if false positives annoy: replace ActorPrepass GeometryPrepass (3 MRT outputs, 36 variants/pass).
-- HYSTERIA VV SKY (Fernando: "still milky"): measured Fancy sky 90-125 grey vs VV 120-160 cyan. Cause = VV auto exposure
+- HYSTERIA VV SKY (Novak: "still milky"): measured Fancy sky 90-125 grey vs VV 120-160 cyan. Cause = VV auto exposure
   re-brightening + cyan scatter. Fixed in the VV post pass (new per-pack knobs in ColorPostVV: VV_WHITE_BALANCE,
   VV_SATURATION, VV_DEHAZE; Hysteria: bias 0.32, dehaze 0.45, sat 0.7, WB 1.06/1/0.90) + grey atmosphere (sat 0).
   Now VV sky ~100-130 neutral grey. NOT POSSIBLE with settings: Hysteria's own clouds + sun glow on VV - tested: VV does
   not draw the Sky material on screen (red test sky invisible), and post has no sky mask (scene alpha = 1 everywhere).
-  Would need replacing VV's deferred lighting materials (DeferredMixedResolution*) - parked, ask Fernando first.
+  Would need replacing VV's deferred lighting materials (DeferredMixedResolution*) - parked, ask Novak first.
 - /function bfiref = noon, clear, fixed camera (6.35 72 -199.87, yaw 161, pitch 8) for Fancy-vs-VV comparison shots.
 - Leftover client-biome files for legacy names in the 5 VV RPs (mega_spruce_taiga, mesa_mutated...) log harmless
   BiomeRegistry errors; VVPackGen no longer writes them - delete them when delete permission is granted.
@@ -430,7 +430,7 @@
   shaderpack.txt is now "Hysteria" (works on Fancy AND VV). DebugVV + DebugFog are debug packs only.
 
 > (Merged 2026-10-28: the two UTC blocks below came from the cloud/GitHub side; items 1 and 5 of that checklist are done - see the blocks above.)
-# Next session handoff (updated 2026-10-28 ~07:45 UTC, PC connected, Fernando away - nothing tested in game)
+# Next session handoff (updated 2026-10-28 ~07:45 UTC, PC connected, Novak away - nothing tested in game)
 TOMORROW'S CHECKLIST (one at a time, in this order; each line says how to undo it):
 1. Hysteria VV (runbook section 2, installed): launch -> settings say Vibrant Visuals; soft sun shadows that move;
    Hysteria colours; amber moon; UI not graded; switch back to Fancy/Hysteria without crash; F3 FPS.
@@ -438,7 +438,7 @@ TOMORROW'S CHECKLIST (one at a time, in this order; each line says how to undo i
    modules.json vibrant false (all have .bak-20261028).
 2. Dread Atmosphere script (runbook 3b, installed): only in worlds My World AWJgm+UJIEM= / From The Fog Test / test.
    Leaves + dust still fall; /scriptevent bf:amb x prints nothing; ContentLog 0 errors. Undo: rename main.js.debug-bak back.
-3. Motion blur (runbook 3a): nothing changed on the PC - stays OFF as Fernando asked (all postfx.json 0). Repo CursedFog 0 too.
+3. Motion blur (runbook 3a): nothing changed on the PC - stays OFF as Novak asked (all postfx.json 0). Repo CursedFog 0 too.
 4. Spatial GUI M0 spike (RF branch spatialgui-m0, commit cb579bb, CI run 40648827763 green, artifact
    RendererFoundation-client-windows-x64-cb579bb... kept until 2027-01-26). NOT installed: this session had no way to
    copy a DLL to the PC. Install = rename RendererFoundation.dll -> RendererFoundation.5246159.dll, copy the artifact's
@@ -447,7 +447,7 @@ TOMORROW'S CHECKLIST (one at a time, in this order; each line says how to undo i
    Undo: rename the 5246159 DLL back (uiCaptureSpike false also makes the new DLL behave like the old one).
 5. ZIP-copy sync (from the "PC runbook section 0" chat): Downloads\BedrockForge-main holds VERIFIED sky fix v2
    (shaders/src/_shared/SkyFull.vertex.hlsli) + ShaderForge --impact + Anime/Dread Actor+Sky + Dread/CursedFog Clouds
-   (FogColor) - never committed. Folder access was refused while Fernando was away -> approve access to
+   (FogColor) - never committed. Folder access was refused while Novak was away -> approve access to
    ~\Downloads\BedrockForge-main next session, then diff those files against main and commit.
 6. Cinematic Interactions M1: BLOCKED - needs Spatial GUI M1, which needs the M0 result (item 4). Not started.
 Other: impact-frame white/black work from the section-0 chat is still open (DebugFog pack installed for it).
@@ -461,7 +461,7 @@ INSTALLED, NOT YET SEEN IN GAME: GOAL 1 Hysteria-VV real shadows (runbook sectio
 - config\shaderpack.txt = HysteriaVV (old: shaderpack.txt.hysteria.bak). modules.json shaderpacks.settings.vibrant = true
   (backup .bak-20261028). options.txt graphics_mode:2 = Vibrant Visuals (backup options.txt.bak-20261028).
 - Rollback: shaderpack.txt = Hysteria, options graphics_mode:1, vibrant false (or restore the .bak-20261028 files).
-- FIRST THING after Fernando's test: logs\shaderpacks.txt must list "ColorPostProcessing <- HysteriaVV"; ContentLog 0 errors for
+- FIRST THING after Novak's test: logs\shaderpacks.txt must list "ColorPostProcessing <- HysteriaVV"; ContentLog 0 errors for
   Hysteria VV; check config\shaderpack.crashed (crash guard). Tunables: orbital_offset_degrees sign (40) and moon brightness.
 - Not in repo/handoff before: someone installed a Hysteria SKY FIX on 2026-10-28 02:38 UTC (src Sky/Vertex.hlsl, Stars, SunMoon,
   _shared/SkyFull.vertex.hlsli; Sky.material.bin.pre-skyfix kept; BUILD_REPORT.skyfix.txt). Its source is only on the PC.
@@ -484,7 +484,7 @@ STILL OPEN: runbook section 3 (motion blur, Dread counters), section 4 sky (chec
 - Game left on FANCY graphics (VV -> Fancy for testing). My World.
 
 # Next session handoff (updated 2026-10-28 ~01:35 local, PC session, computer use)
-Fernando's 2026-10-28 report -> status:
+Novak's 2026-10-28 report -> status:
 - SKY half missing / grey / no clouds: CAUSE = sky fix v1 folded LOCAL space (sky plane local y=0, height is in u_model)
   -> fold never ran + vertical direction lost. FIXED v2 (_shared/SkyFull.vertex.hlsli folds world space). VERIFIED in game
   (Hysteria, Fancy, y200: one continuous shader sky to the horizon, Hysteria clouds visible, sun drawn).
@@ -507,7 +507,7 @@ Fernando's 2026-10-28 report -> status:
   = runbook section 2 (Hysteria-VV mode), a project of its own.
 - Computer use notes: typing ":" "@" "~" goes via clipboard and pastes the USER's clipboard -> put commands in .mcfunction
   files and run /function <name>. Game X button closes the window but the process lingers; LeviLauncher then ignores
-  Launch (stuck "waiting for game window") - Fernando must end Minecraft.Windows.exe in Task Manager.
+  Launch (stuck "waiting for game window") - Novak must end Minecraft.Windows.exe in Task Manager.
 Repo copy (Downloads ZIP, no git): tools/ShaderForge/build.py (--impact), shaders/src/_shared/SkyFull.vertex.hlsli v2,
   Anime/Dread Actor+Sky, Dread/CursedFog Clouds (FogColor), postfx.json motion_blur 0. Commit these.
 
@@ -533,7 +533,7 @@ shader but stationary, lower half vanilla). His rule: get this mod perfect befor
 Cloud findings: only Sky (+Clouds) material replaced -> sun/moon/stars/lower sky vanilla; no sun-dir/time uniform.
 Motion blur: RF math OK; only CursedFog's postfx.json enables it (1.25) -> likely why it was never seen.
 Dread Atmosphere: leaves/dust/counters script exists only on the PC (repo builder still fog-only) -> sync back.
-GeckoBridge: deferred by Fernando; branch geckobridge/compat-audit-20261025, do not merge, test JARs off GitHub.
+GeckoBridge: deferred by Novak; branch geckobridge/compat-audit-20261025, do not merge, test JARs off GitHub.
 
 # Next session handoff (updated 2026-10-23, stopped early: user near weekly usage limit)
 INSTALLED + VERIFIED IN GAME: BF 361836d (prev .d3a2759.dll), RF 5246159 (prev .a0f4909 / .ec06850). Active pack Hysteria.
@@ -588,7 +588,7 @@ STATE ON THE PC (1.26.51.01 instance):
   adding DebugRed shifted Dread 2->3 so slot 2 = DebugRed; (2) with Renderer Foundation loaded BF stopped redirecting
   (yield) and RF's loader served nothing. 9461ee7 fixes both: shaderpack.txt is authoritative + WATCHED (write a name into
   it -> switch + reload), config/command.txt = reload | vibrant on|off | rescan, BF keeps serving with RF loaded.
-- Game left RUNNING in My World with DebugRed (red terrain) when Fernando left; screen locked -> computer use blocked
+- Game left RUNNING in My World with DebugRed (red terrain) when Novak left; screen locked -> computer use blocked
   ("desktop shell is frontmost"). Don't call request_access unattended.
 - To finish: install the 9461ee7+ DLL (rename the loaded DLL first - renaming works while the game runs), shaderpack.txt=Dread,
   next launch -> verify Dread on Fancy, then test live switching by writing shaderpack.txt / command.txt=reload and reading
@@ -596,7 +596,7 @@ STATE ON THE PC (1.26.51.01 instance):
 - Dread Atmosphere RP+BP (VV grade + fog) on in My World + From The Fog Test. Content logs: ZERO errors in both worlds.
 - Renderer Foundation: manifest.json.disabled; DLL = 843e0cf (init step logging). Overlay init failed on 0b01034 (reason
   truncated in log). Keep disabled until the overlay works.
-GOAL (Fernando): shaders must look 1:1 like the Java shaderpack, not similar. Assumed Cursed Fog (LoLip_p, CC-BY-4.0, Modrinth);
+GOAL (Novak): shaders must look 1:1 like the Java shaderpack, not similar. Assumed Cursed Fog (LoLip_p, CC-BY-4.0, Modrinth);
 asked him to confirm + allow modrinth.com / api.modrinth.com / cdn.modrinth.com (blocked in cloud AND on the PC sandbox).
 Port plan: gbuffers_* -> RenderDragon materials (RenderChunk/Actor/Sky/Clouds/Weather...), composite/final -> needs a
 post-process pass (Fancy has none: inject a full-screen pass at Present or use VV's ColorPostProcessing material).
@@ -618,7 +618,7 @@ STATE ON THE PC (1.26.51.01 instance; folder access granted):
 
 # Next session handoff (written 2026-10-21 ~20:30 UTC)
 State: all work committed + pushed to github.com/Novakify/BedrockForge (main). CI build #39 (commit ec1ab0a) green -> DLL on `builds`.
-PC instance: C:\Users\Fazzman175\AppData\Roaming\levilauncher.exe\versions\1.26.51.01\mods\BedrockForgeCore
+PC instance: C:\Users\<you>\AppData\Roaming\levilauncher.exe\versions\1.26.51.01\mods\BedrockForgeCore
 (installed = b9 / commit abd455a, md5 1f9783e6..., backup BedrockForgeCore.b8.dll). Logs: mods/BedrockForgeCore/logs/diag.txt + shaderpacks.txt (rewritten every ~10 s).
 Folder access to the instance is now granted (persists for later runs).
 See docs/EXPERIMENT_LOG.md E-020.
@@ -627,19 +627,19 @@ First thing next session:
 0. Get folder access to the instance folder (one prompt), back up BedrockForgeCore.dll (rename to .b8.bak), install the ec1ab0a+ DLL
    from the `builds` branch (unique staged filename), launch once from LeviLauncher.
 
-Renderer Foundation (separate AGPL-3.0 project, Fernando's call: private fork, kept separate from Bedrock Forge):
+Renderer Foundation (separate AGPL-3.0 project, Novak's call: private fork, kept separate from Bedrock Forge):
 - Branch `renderer-foundation` of this repo (upstream BetterRenderDragon history kept), built DLL -> branch `rf-builds`.
-  Cloud worktree: /home/claude/rf (git worktree of this clone). Move to Novakify/RendererFoundation once Fernando creates it.
+  Cloud worktree: /home/claude/rf (git worktree of this clone). Move to Novakify/RendererFoundation once Novak creates it.
 - Install: copy rf-builds/RendererFoundation into <instance>/mods/ next to BedrockForgeCore. Bedrock Forge's ForgeRender then
   stops redirecting materials (it detects RendererFoundation.dll). F6 = overlay (free the mouse first with Esc).
 - Test: overlay shows (D3D12 + GPU name), shaderpack combo serves Anime, "Served materials" window, resource-pack shader,
   Reload shaders, Vibrant Visuals toggle. Never copy RF code into Bedrock Forge (licence) - only coexist.
 
-Shine 3.0 -> Bedrock conversion (tapeQ's mod, Fernando has permission; credit tapeQ, nothing is ours, keep private):
+Shine 3.0 -> Bedrock conversion (tapeQ's mod, Novak has permission; credit tapeQ, nothing is ours, keep private):
 - Branch `shine-bedrock` (worktree /home/claude/shine): README, PERMISSION.md, CONVERSION.md (133 features -> routes),
   tools/convert_assets.py (jar -> Bedrock RP: 81 particles, 49 sound events, 34 textures; output in build/, gitignored).
 - Jar: CurseForge file 8659331 (curseforge/forgecdn domains now allowed in the cloud). Decompiling was blocked by the
-  session classifier -> waiting for tapeQ's 3.0 source (Fernando asked on Discord). Then: particle motion/spawn rules,
+  session classifier -> waiting for tapeQ's 3.0 source (Novak asked on Discord). Then: particle motion/spawn rules,
   shaders (bloom/rim/no-shading/post first), config -> RF overlay.
 
 Priority order:
@@ -668,7 +668,7 @@ world card -> mouse down/up; hold_key rshift or key rshift opens the menu. Game 
 - options.txt: inventory rebound -94 -> 73 (I). Backup options.txt.bak-before-I-20261028.
 - Game launched via LeviLauncher (Launch on 1.26.51.01). The game window never came forward: the desktop shell and taskbar block clicks, and alt+tab needs systemKeyCombos. The DLL is locked while the game runs, so the stable restore failed.
 - NOT DONE: in-world mouse test (panel_diag.txt still shows last session's data), screen detection, inventory/chest/crafting capture.
-- Next run: close the game (or have Fernando close it), restore the stable DLL and uiCaptureSpike false if needed, then relaunch and read logs\uicapture\panel_diag.txt.
+- Next run: close the game (or have Novak close it), restore the stable DLL and uiCaptureSpike false if needed, then relaunch and read logs\uicapture\panel_diag.txt.
 
 ## Status update 2 (remote run, after computer access re-approved)
 - Game ran, I key opens inventory (rebind works). F8 puts the inventory on the 3D panel: frame, zoom, dim all render. No crash.

@@ -20,7 +20,7 @@ let R = null;
 
 // which bot + settings each drill uses, at the player's current drill level (trainer.js LADDER)
 // do = the one thing to do, shown big when the drill starts and kept on screen the whole set
-// (Fernando 2026-12-21: "very hard to tell what I'm supposed to be doing, there's no indicator like 'Jump reset'")
+// (Novak 2026-12-21: "very hard to tell what I'm supposed to be doing, there's no indicator like 'Jump reset'")
 const DRILLS = {
     jr:     { bot: "metronome", label: "Jump reset",           do: "Let it hit you. Press JUMP the instant you get hit", short: "JUMP the moment it hits you" },
     hs:     { bot: "firsthit",  label: "Hit select",           do: "Don't swing first. Let it hit you, then hit back fast", short: "WAIT for its hit, then hit back" },

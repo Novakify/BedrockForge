@@ -117,7 +117,7 @@ coordinates from the ray-pick (exactly what the Java mod does).
 - Not captured yet: inventory + chest. Computer use can't open them: inventory is on a mouse side button (-94) and
   injected right clicks never reach the game (CPS counter stays R0). Adding keyboard binds in options.txt
   (`inventory:-94,69` / `use:-98,85`, either order) did NOT work - the game kept them in the file but ignored them.
-  Fernando has to add E in Settings > Keyboard & Mouse (or open the chest himself).
+  Novak has to add E in Settings > Keyboard & Mouse (or open the chest himself).
 - Decision for M1: build on the known back-buffer handles with **method 2 (redirect)** rather than diffing - clean
   alpha, and the flat 2D screen disappears from the back buffer for free.
 
@@ -143,7 +143,7 @@ coordinates from the ray-pick (exactly what the Java mod does).
   `Alpha boost` / try sqrt alpha once the inventory is visible.
 - Known v0 limits: HUD goes onto the panel too (needs BF screen detection: export the current screen name so the panel
   only opens for inventory/containers); bloom/post FX skipped while the panel is shown.
-- Inventory/chest still not opened by computer use (see M0.5 result) - Fernando should bind E (Settings > Keyboard &
+- Inventory/chest still not opened by computer use (see M0.5 result) - Novak should bind E (Settings > Keyboard &
   Mouse) so a session can test the real target screens.
 
 ## Milestones

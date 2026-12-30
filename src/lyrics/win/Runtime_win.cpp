@@ -1,5 +1,5 @@
 // LyricsFlow port - Bedrock Forge module: wires the core (lyrics/core) to the game and Windows.
-// Original code for Bedrock Forge; behaviour follows LyricsFlow v2.0 (374m, MIT) for Fernando's personal build.
+// Original code for Bedrock Forge; behaviour follows LyricsFlow v2.0 (374m, MIT) for Novak's personal build.
 //
 // STAGED, NOT RUN IN GAME YET. Compile-verified by CI only. Off by default: the "lyricsflow" module (Visual) must be
 // switched on in the ClickGUI, and nothing is drawn unless Renderer Foundation's lyrics pass (rf-scaffold branch)
@@ -1038,7 +1038,7 @@ void pollKeys(bedrock_forge::client::Frame& f) {
             std::lock_guard l(gS->mutex);
             togglePanel();
         } else if (i == 1) {
-            // O = lyrics in the sky on / off, from whatever state LyricsForge was left in (Fernando 2026-12-25: "make
+            // O = lyrics in the sky on / off, from whatever state LyricsForge was left in (Novak 2026-12-25: "make
             // sure its very easy for me to turn on and off the lyrics in sky"; that day they were gone because the module
             // was off and Player only was on - O only flipped a flag nothing was reading). On: the module on, Player
             // only off, lyrics shown. Off: lyrics hidden, the sky and the player stay. A Notifications card says which.
@@ -1125,7 +1125,7 @@ void publishDirector(MusicState const& m, CinemaOut const& c) {
         for (int k = 0; k < 3; ++k) d.sky[k] = f[k] / mx;
         d.skyAmount = std::clamp(gS->sky.frame().visible, 0.0f, 1.0f);
     }
-    if (gS->playerOnly) {   // (Fernando 2026-11-20: "Player only, and the sky director still changes the colour of the skies")
+    if (gS->playerOnly) {   // (Novak 2026-11-20: "Player only, and the sky director still changes the colour of the skies")
         d.active = 0u; d.gradeAmount = 0; d.flash = 0; d.letterbox = 0; d.bloomBoost = 0; d.caBoost = 0; d.showcase = 0;
         d.saturation = 1; d.contrast = 1; d.vignette = 0;
         for (int k = 0; k < 3; ++k) d.tint[k] = 1.0f, d.worldTint[k] = 1.0f;
@@ -1558,7 +1558,7 @@ void autoDirect(SceneInput const& in) {
     if (gS->recentScenes.size() > 4) gS->recentScenes.erase(gS->recentScenes.begin());
     if (auto sc = findScene(id); sc && cfg.scene != sc->id) {
         LyricsStyle const keepStyle = cfg.lyricsStyle;
-        // [LyricsForge] the letter effect is yours: Auto Scene never changes it (Fernando 2026-11-09 - the random
+        // [LyricsForge] the letter effect is yours: Auto Scene never changes it (Novak 2026-11-09 - the random
         // per-song effects looked ugly; he picks the effect in the panel himself)
         int const   keepFx = cfg.letterFx, keepFxColor = cfg.letterFxColor;
         bool const  keepRainbow = cfg.fxRainbow;
@@ -2233,7 +2233,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
         auto& reg = bedrock_forge::client::Registry::get();
         auto* me  = reg.find("sky");
         if (!me || !gS) return;
-        // (Fernando 2026-12-29: "whenever thunderstorm is active automatically switch to the moving dark grey clouds living
+        // (Novak 2026-12-29: "whenever thunderstorm is active automatically switch to the moving dark grey clouds living
         //  sky, so it matches - a living sky that doesn't match the thunderstorm looks really off".) While Weather is on
         //  Thunderstorm and this module is on Living Skies, the sky is Storm - whatever is picked, also in the middle of a
         //  Shuffle turn; switching the storm off brings the picked sky (or the shuffle) back.
@@ -2283,7 +2283,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                         if (std::string_view id = p.id; id != "custom" && std::find(kSkyIds.begin(), kSkyIds.end(), id) == kSkyIds.end()) v.push_back(std::string(id));
                     return v;
                 }();
-                // (Fernando 2026-12-25: "make cloud sea show up as a living sky when i have random living skies enabled?
+                // (Novak 2026-12-25: "make cloud sea show up as a living sky when i have random living skies enabled?
                 //  i dont want novak glass just cloud sea" - the two used to be one switch)
                 int           wf[2]; int wfN = 0;   // Renderer Foundation's skies in the pool: 1 Cloud Sea, 2 Novak Glass
                 if (me->flag("pool_worldfx", true)) wf[wfN++] = 1;
@@ -2369,7 +2369,7 @@ void setPlayerOnly(bool on) {
         gS->engine.reset();
         gS->engine.publish(false, 70.0f);
     }
-    // (2026-11-19, Fernando: "turned Player only off and the lyrics never came back". With Player only on, Show lyrics
+    // (2026-11-19, Novak: "turned Player only off and the lyrics never came back". With Player only on, Show lyrics
     //  (O / the menu row right under it) also got switched off - and stayed off, saved. Leaving Player only means you
     //  want your lyrics back: switch them on.)
     if (!on && was) {

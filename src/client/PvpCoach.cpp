@@ -249,7 +249,7 @@ void setClean(bool on) {
         if (on ? holdOff(*m) : m->suppressed) reg.suppress(*m, on);
 }
 // ---- hitbox overlay: the lab bots' real hitbox (white) and the sweet spot inside it (green), drawn on screen ----
-// Fernando 2026-12-21: "the hitboxes on the body are not visible so I don't know if I'm hitting the sweet spot".
+// Novak 2026-12-21: "the hitboxes on the body are not visible so I don't know if I'm hitting the sweet spot".
 // Practice only: draws only in the PvP Lab and only on its own bots ("Bot Metronome", "Bot Balanced(2)" ...).
 bool isLabBotName(std::string n) {
     if (auto nl = n.find('\n'); nl != std::string::npos) n.resize(nl);
@@ -370,7 +370,7 @@ void tickClean() {
     setClean(want);
 }
 
-// ---- knockback reference (Fernando 2026-12-21: "knockback is still not like hive"). Hive publishes no numbers, so
+// ---- knockback reference (Novak 2026-12-21: "knockback is still not like hive"). Hive publishes no numbers, so
 // measure them: his own position every tick around each hit he takes, on whatever server he is on. ----
 namespace {
 std::mutex gHurtMx;

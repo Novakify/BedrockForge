@@ -215,7 +215,7 @@ Done when: 3 private pack pairs installed in `GeckoBridge Test`, every mob summo
 ContentLog 0 errors, FPS noted, docs + NEXT_SESSION updated. Not in M1: triggered animations / real AI (M2),
 items/armor/blocks (M3), GeckoLib 5 Java side (M4), the native evaluator (FiguraBridge F2).
 
-### M1 status (2026-10-31, in game on Fernando's PC)
+### M1 status (2026-10-31, in game on Novak's PC)
 - **Built offline, 0 validation errors:** Naturalist 31 mobs, Sculk Horde 38 mobs (12 skipped: 3 block entities + 9
   projectiles = M3), Cave Dweller 1 = **70 mobs**. Tools: `discover.py` -> `controllers.py` -> `build.py` -> `validate.py`
   (+ `sheet.py` contact sheet). Run: `python -I tools/GeckoBridge/build.py mod.jar OUT --name "Mod"` (~2-10 min, javap bound).
@@ -323,9 +323,9 @@ over-sized baked GeckoLib anims), one RF draw path for shaders/VV, one owner per
 - **Bedrock behaviour differences** for keys GeckoLib ignores (`anim_time_update`, `blend_weight`...): dropped for Java parity (M1).
 - **Entity properties limit** for the trigger bridge; property changes are server->client synced (fine single-player).
 - **Licences**: most GeckoLib mods are ARR; even permissive ones need credit (Apache NOTICE, MIT notice).
-- Repo visibility flips between public and private (Fernando's call, to save Actions minutes). Converted packs in `ports/` are private personal use only, never shared.
+- Repo visibility flips between public and private (Novak's call, to save Actions minutes). Converted packs in `ports/` are private personal use only, never shared.
 
-## Licences / permissions - questions for Fernando before anything is shared
+## Licences / permissions - questions for Novak before anything is shared
 - Sculk Horde (proof): Apache-2.0 -> sharing allowed with credit + licence + "changes" note (CREDITS.txt in the
   packs has it). Still your call before it leaves your PC.
 - Cave Dweller Evolved: MIT (credit + notice). Naturalist: mods.toml MIT but Modrinth lists a custom licence ->

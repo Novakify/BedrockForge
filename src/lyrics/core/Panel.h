@@ -1,4 +1,4 @@
-// LyricsFlow port - the world panel (LyricsFlow 2.1 app.cosmetic.WorldPanel, 374m, MIT; ported for Fernando's personal
+// LyricsFlow port - the world panel (LyricsFlow 2.1 app.cosmetic.WorldPanel, 374m, MIT; ported for Novak's personal
 // build). A 380 x 222 px card (0.0105 blocks per px) that stands 3.2 blocks in front of the player, facing them; you
 // aim at it with the crosshair and click. Opening: a record card flies up from in front of you, settles at the panel's
 // left, then the panel unfolds sideways out of it and the content fades in. Pages: Sky / Lyrics / Look / Cosmetics /

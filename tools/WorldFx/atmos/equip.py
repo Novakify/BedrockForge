@@ -188,7 +188,7 @@ def geometry_trident(parts, uvs, tex_w, tex_h, ident, grip_y=24.0):
 
 
 HOLD_ANIM = {"format_version": "1.10.0", "animations": {
-    # first person: "classic, smaller" - picked by Fernando in game 2026-11-11 from 6 holds (Java-style diagonal,
+    # first person: "classic, smaller" - picked by Novak in game 2026-11-11 from 6 holds (Java-style diagonal,
     # whole sword in view, hilt in the corner)
     "animation.wfx.hold_first_person": {"loop": True, "bones": {"wfx_item": {
         "position": [-4.65, 0.8, -1.0], "rotation": [150.0, 0.0, -12.0], "scale": 0.55}}},

@@ -1,6 +1,6 @@
 # Hive knockback, measured (2026-12-21 23:00-23:59)
 
-Source: `logs/pvplab/kb_ref.jsonl`, Fernando's own movement around 201 usable hits he took on Hive BedWars.
+Source: `logs/pvplab/kb_ref.jsonl`, Novak's own movement around 201 usable hits he took on Hive BedWars.
 
 **Rule: every hit sets your velocity to 0.40 blocks/tick away from the attacker and 0.40 up.**
 - Same on the ground and in the air. No sprint bonus (one tight cluster at 0.40), no carry-over of your own speed

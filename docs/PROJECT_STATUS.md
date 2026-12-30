@@ -1,6 +1,6 @@
 # Project Status - 2026-10-20 (night)
 
-**Current phase:** Prototypes 1-3 built. Waiting on Fernando at the PC for the first in-game test.
+**Current phase:** Prototypes 1-3 built. Waiting on Novak at the PC for the first in-game test.
 
 ## What exists
 | Piece | What it does | Evidence |

@@ -16,7 +16,7 @@ E-011 | 2026-10-20 | - | cloud | The Dweller (ice_bear_2026 1.7.0, MIT): extract
 E-012 | 2026-10-21 | - | cloud + user PC | PC setup: LeviLauncher 0.3.13, isolated instance 1.26.51.01 (msixvc md5 verified), lip 0.34.9, LeviLamina 26.51.7; BedrockForgeCore + Impact packs + The Dweller installed into the instance only (backup first) | LeviLamina banner + "0 mod(s) loaded" on first boot (mod copied in after that launch) | Verified on hardware (loader); mod not yet tested in game
 E-013 | 2026-10-21 | - | cloud | Sculk Horde (TeamPeril, Apache-2.0, ~80k lines): new SOURCE-mode extractor (extract_src.py: registrations, attributes through class chain + vanilla parents, fly/swim/walk, GeckoLib paths, glowmasks, sounds/goals via src_details.py); generator: unique anim names, idle/walk/attack role mapping + always-on "living" loop, emissive glowmask layer, fly/swim/stationary components, entity_sounds; overlay: gravemind mass + 3 evolution stages, burrowed -> mite + sculk mass, mass-funded reinforcements (mod's EntityFactory table), throttled infestation cursors, nodes, ancient node, 9 mob abilities, custom blocks (mass/node/ancient node) | 32 mobs + 3 blocks, validator 0 errors, tsc clean, render of 29 models correct; FTC + Dweller regenerated with 0 errors (found + fixed a regression: unknown attack damage was treated as 0) | Verified by validation + type-check + render (not in game)
 E-014 | 2026-10-21 | 2ca239f | CI + user PC | Client v1: module framework (50+ modules incl. roadmap), ClickGUI (Right Shift), zoom/FOV/sensitivity/attack hooks, shaderpack loader (CreateFileW/CreateFile2 redirect) | CI green; on launch the mod wrote config.json, modules.json and shaderpack.txt (loads + enable ran). Not yet seen in a world | Verified by compilation + load on hardware
-E-015 | 2026-10-21 | - | user PC | Tried to drive the game with computer use | Input is ignored (GameInput doesn't take synthetic SendInput); window title never showed Not Responding; title screen in 1.26 is a still image | Limitation: in-game tests need Fernando
+E-015 | 2026-10-21 | - | user PC | Tried to drive the game with computer use | Input is ignored (GameInput doesn't take synthetic SendInput); window title never showed Not Responding; title screen in 1.26 is a still image | Limitation: in-game tests need Novak
 E-016 | 2026-10-21 | 3387e03 | CI | Client batch 2: fullbright (lightmap), hit colour, no hurt cam, no view bobbing, time changer (render-thread only) | CI green, installed | Verified by compilation
 E-017 | 2026-10-21 | ec95b5f | cloud | ShaderForge: lazurite 1.26 buffer-layout shim (byte-identical round trip on Sky/RenderChunk/ColorPostProcessing), dxc 1.8, build.py generates per-variant input structs and only accepts signature-identical blobs | Anime pack: Sky 4/4, RenderChunk 48/60 (Seasons variants vanilla), bindings identical to vanilla | Verified by disassembly (not in game)
 E-018 | 2026-10-21 | 3387e03 | cloud | Sculk Horde pass 2: 45 infested block variants (63 vanilla blocks), acid blob + 4 soul bolts (vanilla projectile component), spine spikes, floor soul spears, Angel of Reaping + Sculk Enderman attack kits | validator 0 errors (39 entities, 48 blocks), tsc clean | Verified by validation + type-check (not in game)
@@ -63,21 +63,21 @@ E-018 | 2026-10-21 | 3387e03 | cloud | Sculk Horde pass 2: 45 infested block var
 
 ## E-021 - 2026-10-21 Renderer Foundation (separate AGPL project)
 - Second zip "Renderer_Foundation" = upstream BetterRenderDragon v1.4.4 (identical to ddf8196/BetterRenderDragon main, AGPL-3.0)
-  plus a permission notice that says it doesn't override existing licences. Fernando chose: private AGPL fork, kept separate.
+  plus a permission notice that says it doesn't override existing licences. Novak chose: private AGPL fork, kept separate.
 - Fork lives on the orphan-history branch `renderer-foundation` of this repo (upstream history kept, NOTICE.md, LICENSE),
   worktree /home/claude/rf in the cloud. CI builds RendererFoundation.dll to branch `rf-builds`. Move it to its own repo
-  (Novakify/RendererFoundation) when Fernando creates one - the integration can't create repos (403).
+  (Novakify/RendererFoundation) when Novak creates one - the integration can't create repos (403).
 - 2.0.0-alpha: LeviLamina client mod; MaterialBinLoader via file-open redirect + ResourcePackManager::load; shaderpack
   folders; reload via cleanReloadMaterials; Vibrant Visuals toggle; ImGui overlay (D3D12 probe, Present/Present1,
   ExecuteCommandLists queue capture, Win32 WndProc input, F6).
 - Bedrock Forge side: if RendererFoundation.dll is loaded, ForgeRender's material redirect yields to it (no code shared;
   the two DLLs only coexist).
 
-## E-022 - 2026-10-22 (Fernando away 2 h; PC folder access + computer use granted)
+## E-022 - 2026-10-22 (Novak away 2 h; PC folder access + computer use granted)
 - Installed b9 (abd455a) + crit-only impact BP script; built + installed "Dread" horror shaderpack (ShaderForge against the PC's
   vanilla 1.26 materials; active via shaderpack.txt = Dread). Launched the instance via computer use: title screen + world join OK,
   BF log "shaderpacks: 2 found, active = 'Dread'", Actor + RenderChunk served from Dread at boot; the world behind the pause menu
-  looks desaturated/grey-fogged (screenshot). Game input still ignored (Resume click did nothing) -> gameplay tests need Fernando.
+  looks desaturated/grey-fogged (screenshot). Game input still ignored (Resume click did nothing) -> gameplay tests need Novak.
 - From The Fog (Bedrock) v1 packs (branch ftf-bedrock 8950b88) installed as dev packs; new world "From The Fog Test"
   (copy of My World, only FTF BP/RP, level.dat LevelName patched). Pack stack log shows the BP loads. content_log_file turned on.
 - Renderer Foundation: LeviLamina refused it ("isn't using the unified memory allocation operator") -> added MemoryOperators.cpp
@@ -91,7 +91,7 @@ E-018 | 2026-10-21 | 3387e03 | cloud | Sculk Horde pass 2: 45 infested block var
   and retries on enable. RF config set to shaderPack=Dread (Dread copied to mods/RendererFoundation/shaderpacks) because
   Bedrock Forge yields material redirection to RF.
 
-## E-023 (2026-10-22, Fernando at the PC) - animations verified, Vibrant Visuals explains "can't see shaders"
+## E-023 (2026-10-22, Novak at the PC) - animations verified, Vibrant Visuals explains "can't see shaders"
 - Content log after the E-022 animation fixes: ~21k errors -> ~430. Remaining causes, all fixed in the installed packs and in
   ModPorter: GeckoLib Molang with a lost operator ("q.anim_time * 10 5") makes Bedrock drop the WHOLE animation (that was the
   "can't find animation idle/walk/attack/living" every 5 s); empty "animations": [] in controller states; geckolib_format_version

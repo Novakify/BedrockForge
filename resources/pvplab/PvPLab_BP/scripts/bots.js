@@ -24,7 +24,7 @@ export const BOT_TYPES = [
     { id: "turret",    name: "DRILL Strafe: tracking swinger",      drill: "strafe" },
 ];
 
-// reach = farthest it hits, eye to your hitbox (the coach's "reach" number). Fernando 2026-12-21: "the bot has way too
+// reach = farthest it hits, eye to your hitbox (the coach's "reach" number). Novak 2026-12-21: "the bot has way too
 // much reach" - it swung from up to 3.3 and landed hits at 3.05 (past vanilla's 3.0). Now it only swings inside its
 // reach, and rules.js rejects any bot hit landed farther out.
 export const DIFFS = [
@@ -109,12 +109,12 @@ export class Bot {
         const dx = you.x - me.x, dz = you.z - me.z, dist = Math.hypot(dx, dz);
         const inReach = dist - 0.3 <= this.diff.reach;   // same measure as the coach's reach
         const near = this.diff.reach + 0.05;             // centre distance it closes to: just inside its reach
-        // LOCKED ON (Fernando 2026-12-21: "it needs to be locked into my character and actively trying to hit me"):
+        // LOCKED ON (Novak 2026-12-21: "it needs to be locked into my character and actively trying to hit me"):
         // it always faces where you are NOW, so its movement goes straight at you. The human aim lag / error is only
         // used on the tick it swings (below), so hits can still miss like a real player's.
         sim.lookAtLocation({ x: you.x, y: you.y + 1.3, z: you.z });
 
-        // KNOCKED BACK: hands off. (Fernando 2026-12-21: "I can't even combo them and pick them up in the air".) It used
+        // KNOCKED BACK: hands off. (Novak 2026-12-21: "I can't even combo them and pick them up in the air".) It used
         // to keep pressing W at you every tick of the knockback, which ate its own knockback. Now it flies like a
         // player who just got hit: no input until it lands (or 12 ticks), then it comes back at you.
         let knocked = false;

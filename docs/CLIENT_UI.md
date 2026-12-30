@@ -1,6 +1,6 @@
 # Bedrock Forge glass client menu (2026-10-31)
 
-Fernando's brief: a full client-style menu instead of the small box, heavily inspired by the Blueberry client's layout
+Novak's brief: a full client-style menu instead of the small box, heavily inspired by the Blueberry client's layout
 (glass that warps the world, an opening screen with four big buttons), in our own **neon purple + white** palette, with
 LyricsFlow in it, and the same glass + glow on the LyricsFlow world panel.
 
@@ -41,7 +41,7 @@ Prototype (look + shader reference, WebGL): claude.ai artifact "Bedrock Forge Gl
 - BF: `clientui/bf` (from lyricsflow/scaffold, merged 6542d0b) -> CI publishes `clientui-builds`
   (DLL + resources/lyricsflow + resources/client).
 - RF: `clientui/rf` (from cinematic aa98552) -> `clientui-rf-builds`.
-- Merge plan: clientui/bf -> lyricsflow/scaffold, clientui/rf -> cinematic once Fernando is happy.
+- Merge plan: clientui/bf -> lyricsflow/scaffold, clientui/rf -> cinematic once Novak is happy.
 
 ## Camera swing (10-31)
 - While the wheel is up, RF swings the camera round to a front view 1.75 blocks in front of your face (third person,

@@ -165,7 +165,7 @@ Bed* bedNear(int x, int y, int z) { // a bed is two blocks: both halves are one 
     return nullptr;
 }
 
-// ---- who is still in the match (Fernando, Nov 15: lobbies that are not full, people leaving mid-game, and SkyWars -
+// ---- who is still in the match (Novak, Nov 15: lobbies that are not full, people leaving mid-game, and SkyWars -
 //      no beds at all, nobody comes back). Beds alone can't tell any of that. The roster is everyone in the tab list
 //      when the match starts; a player is OUT once the server's kill line says so for good (any kill where nobody
 //      respawns - SkyWars and the like; a FINAL kill in Bed Wars) or once they are gone from the tab list (left).
@@ -245,7 +245,7 @@ void retarget() { // living match sky: start golden, 4 beds down -> dusk, one (o
     int alive = 0;
     for (auto& b : gBeds) alive += b.alive ? 1 : 0;
     float t = 0;
-    // (Fernando: on The Hive the first bed goes in the first 30-40 s - far too soon for the sky to turn. Dusk waits
+    // (Novak: on The Hive the first bed goes in the first 30-40 s - far too soon for the sky to turn. Dusk waits
     //  for 4 broken beds; on maps with fewer than 8 beds, for half of them, at least 2.)
     uint32_t const need = gBeds.size() >= 8 ? 4u : std::max<uint32_t>(2u, uint32_t(gBeds.size() + 1) / 2u);
     if (gBroken >= need && gIsMap) t = 1;
@@ -316,7 +316,7 @@ void onChange(ll::event::BlockChangedEvent& ev) {
             static int64_t lastAt = 0; static int lx = 0, ly = 0, lz = 0;
             int64_t const t = nowMs();
             bool const dup = t - lastAt < 150 && lx == p.x && ly == p.y && lz == p.z;   // single-player fires twice
-            // (2026-11-24, Fernando: "the pink hue keeps happening randomly, I don't know the trigger") - this fired for EVERY
+            // (2026-11-24, Novak: "the pink hue keeps happening randomly, I don't know the trigger") - this fired for EVERY
             // block anyone changed within 80 blocks: on Hive that is every bridge, bed and TNT around you, a purple-pink
             // glow popping up at random. Only blocks within your reach now (your own building / breaking).
             float const ex = float(p.x) + 0.5f - gMe[0], ey = float(p.y) + 0.5f - (gMe[1] + 1.62f), ez = float(p.z) + 0.5f - gMe[2];
@@ -349,7 +349,7 @@ void onChange(ll::event::BlockChangedEvent& ev) {
     std::string const& pn = prev.getTypeName();
     std::string const& nn = next.getTypeName();
     if (!seen) return;
-    // (Fernando 2026-11-27: "the weird pink hue keeps happening especially when there are a lot of players, FFA
+    // (Novak 2026-11-27: "the weird pink hue keeps happening especially when there are a lot of players, FFA
     //  SkyWars") every block anyone placed in view made a lavender cloud puff, every block broken a burst of shards:
     //  with a full lobby bridging that's a constant pink-purple shimmer. Only your own building now (within reach).
     float const mx = float(p.x) + 0.5f - gMe[0], my = float(p.y) + 0.5f - (gMe[1] + 1.62f), mz = float(p.z) + 0.5f - gMe[2];
@@ -475,7 +475,7 @@ int myDye() { // your team: the bed by where you arrived
 }
 bool gKillMine = false;   // the kill message being handled names you (your kill / your death)
 void pushKill(Gone const& g0, bool fin) {
-    // (Fernando 2026-11-27, FFA SkyWars: "the weird pink hue keeps happening, a lot of players") every death anywhere
+    // (Novak 2026-11-27, FFA SkyWars: "the weird pink hue keeps happening, a lot of players") every death anywhere
     // lit the ground round the body in the victim's name colour (pink / magenta with no team). Kill moments only for
     // your kills, your deaths, and deaths right by you now.
     if (!g0.local && !gKillMine && g0.name.rfind("test", 0) != 0) {
@@ -854,7 +854,7 @@ void blurActorsFrame(LocalPlayer& lp, bool cuteOn, bool keepStill) {
                 try { auto const d = a->getPosDelta(); dx = d.x; dy = d.y; dz = d.z; } catch (...) {}
                 if (!player && !cuteOn && !keepStill && dx * dx + dy * dy + dz * dz < 0.004f * 0.004f) continue;   // (Radiance / Ripple / Bokeh want still mobs too)   // it stands still: part of the world, it blurs with it
                 auto const& bb = a->getAABB();
-                // (Fernando 2026-11-20: "cute faces glitching in match and flickering") the box is the TICK position -
+                // (Novak 2026-11-20: "cute faces glitching in match and flickering") the box is the TICK position -
                 // up to a tick (50 ms: a sprint-strafe or a knockback, 0.3+ blocks) away from where the body is drawn, so
                 // the face slid off the head and the front-face test failed and passed frame to frame. Drawn = where the
                 // game interpolates it this frame: shift the box by (interpolated - tick position).
@@ -1218,7 +1218,7 @@ void frame(IClientInstance& client, LocalPlayer* lp) {
     trackProjectiles(*lp, now); // (any world: arrows look the same in single player)
     resolveHits(*lp, now);
     retarget();
-    // the light leaves slowly: ~20 s golden -> dusk, ~25 s dusk -> night. Novak Glass much slower (Fernando: the
+    // the light leaves slowly: ~20 s golden -> dusk, ~25 s dusk -> night. Novak Glass much slower (Novak: the
     // glass city must not flash into its night; it sinks into the dark, building after building lighting up):
     // ~75 s to dusk, ~100 s to night
     static bool    novak = false;

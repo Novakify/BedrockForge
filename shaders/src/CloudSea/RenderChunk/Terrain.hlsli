@@ -273,7 +273,7 @@ float4 main(PSIn i) : SV_Target {
             float2 dirV = -vt.xy / max(sinV, 1e-4);
             float3 sinG = sinV / float3(1.36, 1.50, 1.68);
             float3 tanG = sinG / sqrt(1.0 - sinG * sinG) * (1.3 * u) * nearN;   // the core sits 1.3/16 behind the face
-            // the glass over the block is a thick lens (Fernando: like the glass armor's warp - the block must pop, not
+            // the glass over the block is a thick lens (Novak: like the glass armor's warp - the block must pop, not
             // sit under a dull flat pane). The core swells toward the middle of the face and squeezes at the rim; red,
             // green and blue swell by different amounts, so toward the rim its pixels split into colour. Whole texels
             // still: it stays pixel art.
@@ -367,7 +367,7 @@ float4 main(PSIn i) : SV_Target {
     c = lerp(mean, c, lerp(0.78, m.detail, step(0.5, float(mid))));
 #endif
 #if defined(PASS_OPAQUE) && !defined(CS_NOVAK)
-    // ---- 16 CLOUD BLOCKS (Fernando, Nov 15: "all the blocks fluffy, dreamy and comfy like clouds; the blocks every Hive
+    // ---- 16 CLOUD BLOCKS (Novak, Nov 15: "all the blocks fluffy, dreamy and comfy like clouds; the blocks every Hive
     //      match is built from - wool, planks, stone, end stone, concrete - in high detail, the rest dreamy but still
     //      telling you what they are"). A cube can't be reshaped here, so the cloud is in how each face takes the light:
     //        the pillow  - every face bulges like a cushion: its normal leans out toward the block's edges, so a wall
@@ -395,7 +395,7 @@ float4 main(PSIn i) : SV_Target {
         if (mid == MAT_PLANKS && abs(n.y) > 0.5) lsc = lsc.yx;
         float2 lp = tanP * lsc;
         float2 lP = 16.0 * lsc;                                               // the lattice's period: one chunk
-        float  lD = floor(dot(cl, abs(n)) + 0.5) * 7.31;                     // each face plane its own heaps   // (Fernando, Nov 15: running around the blocks looked trippy - nothing on a block moves now)
+        float  lD = floor(dot(cl, abs(n)) + 0.5) * 7.31;                     // each face plane its own heaps   // (Novak, Nov 15: running around the blocks looked trippy - nothing on a block moves now)
         float2 li = floor(lp), lf = frac(lp);
         float  dCam = length(cam - wp);
         float  nearK = 1.0 - smoothstep(4.0, 11.0, dCam);                     // (the crawl was here: lobes and arcs a few pixels wide, mid-distance)
@@ -604,7 +604,7 @@ float4 main(PSIn i) : SV_Target {
             float  inner = smoothstep(0.10, 0.20, e) * smoothstep(0.42, 0.20, e);
             float3 gl = lerp(float3(0.85, 0.93, 1.0), CS_SUNC, 0.4) * lerp(0.25, 1.0, skyK);
             lit *= 1.0 - 0.10 * inner * ngOn;
-            lit += gl * bevel * (0.04 + 0.20 * lightSide) * ngOn * (1.0 - 0.5 * CS_NIGHT);   // (Fernando likes this rim: leave it)
+            lit += gl * bevel * (0.04 + 0.20 * lightSide) * ngOn * (1.0 - 0.5 * CS_NIGHT);   // (Novak likes this rim: leave it)
             // the glint: two crisp diagonal bars (a wide one and a hairline), sliding across the face as you move
             // (seen in game: a soft blob read as a smudge)
             // (each block its own: where the bars sit, which way they lean, some blocks none - a wall of blocks must not look stamped)
@@ -670,7 +670,7 @@ float4 main(PSIn i) : SV_Target {
     // ---- glass, ice and water: they reflect the Cloud Sea (fresnel), and catch the sun
     {
         // water: the biome's water tint is in the vertex colour (stained glass keeps its colour in the texture). Every
-        // face, not only the top: (Fernando, Nov 15: the side faces of a pool read as glass blocks - a bright white grid
+        // face, not only the top: (Novak, Nov 15: the side faces of a pool read as glass blocks - a bright white grid
         // round you under water)
         bool  waterAny = i.color0.b > i.color0.r + 0.06 && a < 0.99;
         bool  water = n.y > 0.9 && waterAny;
@@ -775,7 +775,7 @@ float4 main(PSIn i) : SV_Target {
     return float4(csEnc(lit), a);
 #else
 #if defined(CS_NOVAK)
-    // ---- Novak Glass at night: the islands become part of the neon city around them (Fernando, Nov 2026). As the
+    // ---- Novak Glass at night: the islands become part of the neon city around them (Novak, Nov 2026). As the
     //      city lights up (the same curve as its buildings) ordinary blocks go to cool steel and indigo, their sides
     //      catch two-tone street light - magenta from one side of the map, cyan from the other - and their tops go
     //      rain-slick, mirroring the city glow. Team colours (wool, concrete, terracotta, glazed) keep their colour
@@ -785,7 +785,7 @@ float4 main(PSIn i) : SV_Target {
         bool  team = mid == MAT_WOOL || mid == MAT_CONCRETE || mid == MAT_POWDER || mid == MAT_TERRACOTTA || mid == MAT_GLAZED;
         bool  keep = team || mid == MAT_LAMP || mid == MAT_FLOWER || mid == MAT_GEM || blk > 0.55;   // (anything giving light keeps its colour: seen in game, glowstone went lavender)
         [branch] if (NK > 0.001) {
-            // Midnight city (Fernando, Nov 13): the sky is pitch black, and the islands shine like the lit city around
+            // Midnight city (Novak, Nov 13): the sky is pitch black, and the islands shine like the lit city around
             // them - in their OWN colours (no steel shift, no tinted street light: seen in game, that read as a filter).
             // Every block is lit as if by the city's countless lights: bright, even, vibrant, the texture's own colour.
             float  dif = 0.70 + 0.30 * saturate(dot(n, normalize(float3(0.3, 0.8, 0.5))));
@@ -804,7 +804,7 @@ float4 main(PSIn i) : SV_Target {
                 float  azR = atan2(r.z, r.x);
                 float3 cityC = lerp(float3(1.00, 0.30, 0.75), float3(0.30, 0.70, 1.00), 0.5 + 0.5 * sin(azR * 1.3 + 2.0));
                 float  Fw = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, V)), 5.0);
-                // (the sign streaks are gone: in game they were vertical coloured lines down the whole floor, lining up with the towers - Fernando, Nov 14)
+                // (the sign streaks are gone: in game they were vertical coloured lines down the whole floor, lining up with the towers - Novak, Nov 14)
                 lit += cityC * 0.30 * Fw * NK * lerp(0.4, 1.0, skyK);
             }
         }

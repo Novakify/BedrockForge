@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the LyricsFlow glass hotbar resource pack (Bedrock): a clean see-through rounded bar with a soft top sheen,
 thin bright edge, faint slot dividers and a glowing selected-slot frame (look: LyricsFlow 2.1 "glass hotbar" + the
-Blueberry-client style Fernando asked for). Textures keep the vanilla sizes x4 (hotbar_0..8 20x22, caps 1x22,
+Blueberry-client style Novak asked for). Textures keep the vanilla sizes x4 (hotbar_0..8 20x22, caps 1x22,
 selected_hotbar_slot 24x24), so the game lays them out exactly like vanilla.
 usage: python3 tools/LyricsPanel/make_glass_hotbar.py <out pack dir> [preview.png over this background]"""
 import json
