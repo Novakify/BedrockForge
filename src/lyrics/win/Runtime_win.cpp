@@ -2237,7 +2237,18 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
         //  sky, so it matches - a living sky that doesn't match the thunderstorm looks really off".) While Weather is on
         //  Thunderstorm and this module is on Living Skies, the sky is Storm - whatever is picked, also in the middle of a
         //  Shuffle turn; switching the storm off brings the picked sky (or the shuffle) back.
-        bool const stormSky = [&] { auto* wx = reg.find("weather"); return wx && wx->enabled && int(wx->num("mode", 0) + 0.5f) == 3; }();
+        // (Release audit 2026-12-30: the Storm sky used to sweep in within a second of switching the storm on, while the
+        //  storm's own light takes ~9 s to arrive - a bright sky swapped for another bright sky, then the dark. Now the
+        //  swap waits until the storm's deck has covered most of the sky (6.5 s in), and on the way out the picked sky
+        //  comes back a second after switching off, while the deck is still thick: both swaps happen behind the cloud.)
+        bool const stormWant = [&] { auto* wx = reg.find("weather"); return wx && wx->enabled && int(wx->num("mode", 0) + 0.5f) == 3; }();
+        bool const stormSky = [&] {
+            static int64_t since = 0, gone = 0; static bool reached = false;
+            int64_t const t = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (stormWant) { if (!since) since = t; gone = 0; if (t - since > 6500) reached = true; }
+            else if (since) { if (!gone) gone = t; if (!reached || t - gone > 1000) { since = 0; gone = 0; reached = false; } }
+            return reached;
+        }();
         if (int(me->num("mode", 0) + 0.5f) != 0) {   // Cloud Sea / Novak Glass / Vanilla: Renderer Foundation's sky (or none) - ours steps aside
             bedrock_forge::client::gSkyWorldPick = 0;
             std::lock_guard l(gS->mutex);
