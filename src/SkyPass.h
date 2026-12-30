@@ -32,7 +32,8 @@ void drawUi(); // F6 section
 // Sky / Stars / SunMoon / Clouds .material.bin; see Bedrock Forge docs/lyricsflow/KICKOFF.md).
 enum Kind : int { None = 0, Dome = 1, Hide = 2, Clouds = 3,
                   VvSky = 4,
-                  Terrain = 5 }; // RenderChunk (vanilla or a Bedrock Forge pack): marks that the world is being drawn // Vibrant Visuals: StarsForwardPBR / SunMoonForwardPBR main-view draws (sky drawn there)
+                  Terrain = 5,
+                  Rain = 6 };   // the game's own rain / snow (Weather material) // RenderChunk (vanilla or a Bedrock Forge pack): marks that the world is being drawn // Vibrant Visuals: StarsForwardPBR / SunMoonForwardPBR main-view draws (sky drawn there)
 /// Vibrant Visuals has no sky draw to follow (DeferredShading lights the sky pixels): RF draws the live sky at the
 /// first vanilla star / sun / moon draw of the frame, depth-tested so only pixels with nothing in front change.
 bool claimVvFrame(); // true once per Present (the first VvSky draw of the frame gets our dome)
@@ -53,6 +54,9 @@ bool wanted();                         // a LyricsFlow sky is active: UiCapture 
 bool replacing();                      // a sky of ours takes the game's place (wanted() is also true for the motion blur alone)
 bool wantRoot();                       // "My picture" is on: also track the graphics root state
 bool hideClouds();
+/// The Weather module is drawing rain / snow / a thunderstorm of its own: the game's own rain and snow are left out
+/// (they are drawn after the World FX pass - bright blue streaks across the storm's dark world).
+bool hideGameRain();
 struct GameState {
     ID3D12PipelineState*     pso = nullptr;
     bool                     haveTopo = false;
