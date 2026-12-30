@@ -1339,6 +1339,9 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
                 float hd  = frac(sin((c + floor(yy) * 7.31) * 12.9898 + fk * 78.233) * 43758.5453);
                 float hd2 = frac(hd * 57.31 + 0.19), hd3 = frac(hd * 23.17 + 0.71);
                 float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.35 : 1.0) * (hd3 < 0.22 ? 0.35 : 0.65 + 0.7 * hd2);
+                // (release audit: "one extra-long bright near streak now and then" - the longest drops of the nearest
+                //  shell, 2.4 blocks long 1.6 blocks from your eye, crossed half the screen. The near shells are capped.)
+                len = min(len, (1.5 + 0.5 * fk) * size);
                 float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
                 float tilt = ((hd - 0.5) * 0.16 + (h - 0.5) * 0.10) * (storm ? 1.5 : 1.0);   // sideways blocks per block of fall
                 float fo  = fu - (hd2 - 0.5) * 0.42;
@@ -2963,6 +2966,9 @@ float4 PSWorldFxAtmosSoft(VSOut i) : SV_Target {
     [branch] if (amb0.w > 0.0) A += ambience(rd, dist, night, t, px);
     [branch] if (wx1.w > 0.5)  A += weather(rd, dist, t, night, veil);
     if (dot(A, 1.0) <= 0.0 && veil.a < 0.002) discard;
+    // (release audit: "faint blue on the negative impact beat" - the impact frame is pure black and white, and the rain
+    //  laid over it afterwards brought its steel blue back. During the impact frame the rain is grey too.)
+    if (wx0.x > 2.5 && wxL.w >= 0.0 && wxL.w < 0.15 && wxL.z >= 0.6 && wx1.z >= 0.6) veil.rgb = lum3(veil.rgb).xxx;
     float3 c  = sceneAt(int2(px));
     float3 v  = c * (1.0 - veil.a) + veil.rgb;                 // the frame under the veil (rain / snow cover it)
     float3 dl = sqrt(v * v + A) - c * (1.0 - veil.a);           // what the blend adds to frame * (1 - a)
