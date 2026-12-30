@@ -154,14 +154,14 @@ bool init() {
     bool const needFiles = gClose.empty() && gFar.empty();
     std::filesystem::path const dir = gDir;
     std::thread([needFiles, dir] {
-        Snd loop0, loop1; std::vector<Snd> close, far;
+        Snd loop0, loop1; std::vector<Snd> closeV, farV;   // (windows.h defines `far` away)
         if (needFiles) {   // (the files are read once; the engine may come and go)
             loop0 = loadWav(dir / "rain_loop.wav");
             loop1 = loadWav(dir / "storm_loop.wav");
-            for (int k = 1; k <= 6; ++k) { Snd s = loadWav(dir / ("thunder_close_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) close.push_back(std::move(s)); }
-            for (int k = 1; k <= 6; ++k) { Snd s = loadWav(dir / ("thunder_far_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) far.push_back(std::move(s)); }
-            if (close.empty()) for (int k = 0; k < 3; ++k) close.push_back(Snd{synthThunder(77u + uint32_t(k) * 31u), 1, kRate});
-            if (far.empty()) far = close;
+            for (int k = 1; k <= 6; ++k) { Snd s = loadWav(dir / ("thunder_close_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) closeV.push_back(std::move(s)); }
+            for (int k = 1; k <= 6; ++k) { Snd s = loadWav(dir / ("thunder_far_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) farV.push_back(std::move(s)); }
+            if (closeV.empty()) for (int k = 0; k < 3; ++k) closeV.push_back(Snd{synthThunder(77u + uint32_t(k) * 31u), 1, kRate});
+            if (farV.empty()) farV = closeV;
         }
         (void)CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         IXAudio2* xa = nullptr; IXAudio2MasteringVoice* mv = nullptr;
@@ -173,7 +173,7 @@ bool init() {
         }
         {
             std::lock_guard l(gMu);
-            if (needFiles && gClose.empty() && gFar.empty()) { gLoop[0] = std::move(loop0); gLoop[1] = std::move(loop1); gClose = std::move(close); gFar = std::move(far); }
+            if (needFiles && gClose.empty() && gFar.empty()) { gLoop[0] = std::move(loop0); gLoop[1] = std::move(loop1); gClose = std::move(closeV); gFar = std::move(farV); }
             gXa = xa; gMaster = mv; gTried = true;
             gInitFailedAt = xa ? 0 : nowMs();
         }
