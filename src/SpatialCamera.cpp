@@ -905,20 +905,25 @@ void setFreelook(int key, int mode, float dist) {
 // (movement, the model, the packet to the server). Now the turn is caught where the game applies it: the game turns
 // the look as usual (so the mouse's scale and inversion stay the game's own), we read how far it went, give that to
 // the orbit and put the look straight back - within the same call, nothing ever sees it turned.
-bool flTurn(LocalPlayer& lp, Vec2 const& before, bool hadBefore) {
-    if (!gFl.on || !hadBefore) return false;
-    auto rotc = static_cast<Actor&>(lp).getEntityContext().tryGetComponent<ActorRotationComponent>();
-    if (!rotc) return false;
-    Vec2& r = *rotc->mRot;
-    float const dYaw = std::remainder(r.y - before.y, 360.0f), dPit = r.x - before.x;
-    if (std::fabs(dYaw) < 90.0f && std::fabs(dPit) < 90.0f) {
-        gFl.offYaw  += dYaw;
-        gFl.offPitch = std::clamp(gFl.offPitch + dPit, -89.0f - gFl.lockPitch, 89.0f - gFl.lockPitch);
+// (second pass, same day: putting the look back after the game had turned it held while the key was down - Facing
+//  stayed north - but on release the player snapped round by everything the orbit had turned: the game keeps the
+//  turn somewhere of its own inside that call and hands it back. So while the orbit has the mouse the game's turn is
+//  not run at all. What a mouse move is worth is learned from the game itself while freelook is off - which of the
+//  two numbers is yaw, its scale and its sign (sensitivity and inversion included) - so the orbit turns exactly as
+//  the look would have.)
+struct FlLearn { double sYY = 0, sYX = 0, sPY = 0, sPX = 0, sXX = 0, sYYd = 0; int n = 0; } gFlLearn;   // sums of delta * turn
+void flMap(Vec2 const& d, float& dYaw, float& dPit) {
+    auto const& L = gFlLearn;
+    float kYy = 1.f, kPx = 1.f; bool direct = true;   // until learned: the delta is (pitch, yaw) in degrees, like the look itself
+    if (L.n >= 24 && L.sXX > 1e-3 && L.sYYd > 1e-3) {
+        double const dir = (L.sYY * L.sYY + L.sPX * L.sPX), swp = (L.sYX * L.sYX + L.sPY * L.sPY);
+        direct = dir >= swp;
+        double const ky = direct ? L.sYY / L.sYYd : L.sYX / L.sXX, kp = direct ? L.sPX / L.sXX : L.sPY / L.sYYd;
+        if (std::fabs(ky) > 0.02 && std::fabs(ky) < 50.0) kYy = float(ky);
+        if (std::fabs(kp) > 0.02 && std::fabs(kp) < 50.0) kPx = float(kp);
     }
-    r.x = gFl.lockPitch; r.y = gFl.lockYaw;
-    (*rotc->mRotPrev).x = gFl.lockPitch; (*rotc->mRotPrev).y = gFl.lockYaw;
-    if (auto head = static_cast<Actor&>(lp).getEntityContext().tryGetComponent<ActorHeadRotationComponent>()) { head->mYHeadRot = gFl.lockYaw; head->mYHeadRotO = gFl.lockYaw; }
-    return true;
+    dYaw = (direct ? d.y : d.x) * kYy;
+    dPit = (direct ? d.x : d.y) * kPx;
 }
 bool flLook(LocalPlayer& lp, Vec2& out) {
     auto rotc = static_cast<Actor&>(lp).getEntityContext().tryGetComponent<ActorRotationComponent>();
@@ -926,13 +931,39 @@ bool flLook(LocalPlayer& lp, Vec2& out) {
     out = *rotc->mRot;
     return true;
 }
+// freelook has the mouse: the orbit takes the move, the game's own turn is skipped (true)
+bool flSwallow(Vec2 const& d) {
+    if (!gFl.on) return false;
+    float dYaw = 0, dPit = 0;
+    flMap(d, dYaw, dPit);
+    if (std::fabs(dYaw) < 90.0f && std::fabs(dPit) < 90.0f) {
+        gFl.offYaw  += dYaw;
+        gFl.offPitch = std::clamp(gFl.offPitch + dPit, -89.0f - gFl.lockPitch, 89.0f - gFl.lockPitch);
+    }
+    return true;
+}
+// freelook is off: what did the game make of this move?
+void flLearn(LocalPlayer& lp, Vec2 const& before, bool hadBefore, Vec2 const& d) {
+    Vec2 after{0, 0};
+    if (!hadBefore || gFl.blend > 0.0f || !flLook(lp, after)) return;
+    double const ty = std::remainder(double(after.y) - before.y, 360.0), tp = double(after.x) - before.x;
+    if (std::fabs(ty) > 30.0 || std::fabs(tp) > 30.0 || (std::fabs(d.x) + std::fabs(d.y)) < 1e-4f) return;
+    if (after.x > 89.0f || after.x < -89.0f) return;   // (against the stop at straight up / down: says nothing)
+    auto& L = gFlLearn;
+    double const keep = L.n >= 400 ? 0.995 : 1.0;      // follows a sensitivity change within a few seconds of mouse
+    L.sYY = L.sYY * keep + double(d.y) * ty; L.sYX = L.sYX * keep + double(d.x) * ty;
+    L.sPY = L.sPY * keep + double(d.y) * tp; L.sPX = L.sPX * keep + double(d.x) * tp;
+    L.sXX = L.sXX * keep + double(d.x) * d.x; L.sYYd = L.sYYd * keep + double(d.y) * d.y;
+    ++L.n;
+}
 } // namespace rf::spatialcam
 
 LL_TYPE_INSTANCE_HOOK(RfFreelookTurnHook, ll::memory::HookPriority::Normal, LocalPlayer, &LocalPlayer::localPlayerTurn, void, ::Vec2 const& deltaRot) {
+    if (rf::spatialcam::flSwallow(deltaRot)) return;
     Vec2 before{0, 0};
     bool const had = rf::spatialcam::flLook(*this, before);
     origin(deltaRot);
-    rf::spatialcam::flTurn(*this, before, had);
+    rf::spatialcam::flLearn(*this, before, had, deltaRot);
 }
 
 namespace rf::spatialcam { void afterPreRender(Vec3* cameraPos, Vec3* targetPos); }
