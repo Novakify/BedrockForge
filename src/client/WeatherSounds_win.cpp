@@ -140,25 +140,46 @@ std::vector<short> synthThunder(uint32_t seed) {
     }
     return out;
 }
+// [No hitch at switch-on, release audit 2026-12-30] Bringing the audio engine up and reading the sound files used to
+// happen on the game's thread the moment Weather was switched on: one frame of 70-80 ms (logs/perf.txt "hitches
+// >50ms 1" at every first rain). Both now happen on a worker; until it is done the sounds simply have not started yet
+// (the loops fade in anyway).
+std::atomic<int> gInitBusy{0};
+int64_t          gInitFailedAt = 0;
+/// Call with gMu held. True once the engine and the files are there; otherwise a worker is (being) started.
 bool init() {
-    if (gTried) return gXa != nullptr;
-    gTried = true;
-    (void)CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    HMODULE m = LoadLibraryW(L"xaudio2_9.dll");
-    if (!m) return false;
-    using Create = HRESULT(WINAPI*)(IXAudio2**, UINT32, XAUDIO2_PROCESSOR);
-    auto create = reinterpret_cast<Create>(GetProcAddress(m, "XAudio2Create"));
-    if (!create || FAILED(create(&gXa, 0, XAUDIO2_DEFAULT_PROCESSOR))) { gXa = nullptr; return false; }
-    if (FAILED(gXa->CreateMasteringVoice(&gMaster))) { gXa->Release(); gXa = nullptr; return false; }
-    if (gClose.empty() && gFar.empty()) {   // (the files are read once; the engine may come and go)
-        gLoop[0] = loadWav(gDir / "rain_loop.wav");
-        gLoop[1] = loadWav(gDir / "storm_loop.wav");
-        for (int k = 1; k <= 6; ++k) { Snd s = loadWav(gDir / ("thunder_close_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) gClose.push_back(std::move(s)); }
-        for (int k = 1; k <= 6; ++k) { Snd s = loadWav(gDir / ("thunder_far_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) gFar.push_back(std::move(s)); }
-        if (gClose.empty()) for (int k = 0; k < 3; ++k) gClose.push_back(Snd{synthThunder(77u + uint32_t(k) * 31u), 1, kRate});
-        if (gFar.empty()) gFar = gClose;
-    }
-    return true;
+    if (gXa) return true;
+    if (gInitFailedAt && nowMs() - gInitFailedAt < 5000) return false;
+    if (gInitBusy.exchange(1) != 0) return false;
+    bool const needFiles = gClose.empty() && gFar.empty();
+    std::filesystem::path const dir = gDir;
+    std::thread([needFiles, dir] {
+        Snd loop0, loop1; std::vector<Snd> close, far;
+        if (needFiles) {   // (the files are read once; the engine may come and go)
+            loop0 = loadWav(dir / "rain_loop.wav");
+            loop1 = loadWav(dir / "storm_loop.wav");
+            for (int k = 1; k <= 6; ++k) { Snd s = loadWav(dir / ("thunder_close_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) close.push_back(std::move(s)); }
+            for (int k = 1; k <= 6; ++k) { Snd s = loadWav(dir / ("thunder_far_" + std::to_string(k) + ".wav")); if (!s.pcm.empty()) far.push_back(std::move(s)); }
+            if (close.empty()) for (int k = 0; k < 3; ++k) close.push_back(Snd{synthThunder(77u + uint32_t(k) * 31u), 1, kRate});
+            if (far.empty()) far = close;
+        }
+        (void)CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        IXAudio2* xa = nullptr; IXAudio2MasteringVoice* mv = nullptr;
+        if (HMODULE m = LoadLibraryW(L"xaudio2_9.dll")) {
+            using Create = HRESULT(WINAPI*)(IXAudio2**, UINT32, XAUDIO2_PROCESSOR);
+            auto create = reinterpret_cast<Create>(GetProcAddress(m, "XAudio2Create"));
+            if (!create || FAILED(create(&xa, 0, XAUDIO2_DEFAULT_PROCESSOR))) xa = nullptr;
+            if (xa && FAILED(xa->CreateMasteringVoice(&mv))) { xa->Release(); xa = nullptr; mv = nullptr; }
+        }
+        {
+            std::lock_guard l(gMu);
+            if (needFiles && gClose.empty() && gFar.empty()) { gLoop[0] = std::move(loop0); gLoop[1] = std::move(loop1); gClose = std::move(close); gFar = std::move(far); }
+            gXa = xa; gMaster = mv; gTried = true;
+            gInitFailedAt = xa ? 0 : nowMs();
+        }
+        gInitBusy = 0;
+    }).detach();
+    return false;
 }
 WAVEFORMATEX fmt(Snd const& s) {
     WAVEFORMATEX wf{};

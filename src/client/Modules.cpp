@@ -481,7 +481,7 @@ void atmosTick() {
         else out += "rad 0\n";
         if (wx && wx->enabled) {
             out += std::format("wx 1\nwx_mode {}\nwx_intensity {:.2f}\nwx_wind {:.2f}\nwx_size {:.2f}\nwx_range {:.0f}\n", int(wx->num("mode", 0)), wx->num("intensity", 1.f), wx->num("wind", 0.45f), wx->num("size", 1.f), wx->num("range", 24.f));
-            out += std::format("wx_wet {:.2f}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f);
+            out += std::format("wx_wet {:.2f}\nwx_wetlite {}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f, int(wx->num("puddles", 0)));
         } else out += "wx 0\n";
         // lightning + sounds (rain only): the strike times are ours, so the flash (RF, from the wall clock) and the
         // thunder (here, a moment later: sound is slower than light) agree
@@ -1581,7 +1581,7 @@ void registerBuiltins() {
         auto& wxm = r.add("weather", "Weather", Category::Visual, "Sculpt the weather: glassy rain, soft snowfall, ember showers or a full thunderstorm (Renderer Foundation)", false);
         wxm.choice("mode", "Mode", {"Rain", "Snow", "Fire", "Thunderstorm"}, 0).slider("intensity", "Intensity", 1.f, 0.1f, 2.f, 0.05f)
             .slider("wind", "Wind", 0.45f, 0.f, 1.5f, 0.05f).slider("size", "Size", 1.f, 0.5f, 2.f, 0.05f).slider("range", "Range (blocks)", 24.f, 8.f, 40.f, 1.f)
-            .slider("wet", "Wet ground (rain)", 0.6f, 0.f, 1.f, 0.05f).toggleSetting("lightning", "Lightning (rain)", true)
+            .slider("wet", "Wet ground (rain)", 0.6f, 0.f, 1.f, 0.05f).choice("puddles", "Puddles", {"Mirror the world", "Fast"}, 0).toggleSetting("lightning", "Lightning (rain)", true)
             .slider("sounds", "Sounds (rain, thunder)", 0.5f, 0.f, 1.f, 0.05f);
         auto& bkm = r.add("bokeh", "Bokeh", Category::Visual, "Sharp where you look, creamy light behind (Renderer Foundation)", false);
         bkm.choice("focus", "Focus", {"Auto", "Distance", "Tilt-shift"}, 0).slider("distance", "Sharp up to (blocks, Distance)", 24.f, 4.f, 96.f, 1.f)
