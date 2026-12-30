@@ -9,7 +9,7 @@
   the game's own rain hidden under ours, depth-in-place removed: it lost the GPU device in three frames);
   BF PRs 179 (sounds brought up on a worker = no 70 ms hitch, Puddles setting, Storm sky swaps behind the deck),
   182 (release cleanup + ElevenLabs check in CREDITS.md), 184 (PvP Lab test dice fixed).
-  OPEN: RF PR 185 (water-check log line only on change) - merge when its build is green.
+  RF PR 185 (water-check log line only on change) is merged too; its build is NOT installed (worldfx-rf-builds will move past b96086d).
 - MEASURED, 4K, hovering at 12 121 26 (the "island" point), RF db2ebe3 = PR 181, bf_demo_work\seq_v2.log:
   | state                                  | FPS         |
   | baseline, no effects                   | 163         |
