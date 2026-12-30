@@ -1327,6 +1327,11 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
             float h2   = frac(h * 91.17 + 0.31), h3 = frac(h * 37.73 + 0.57);
             float a    = 0.0;
             [branch] if (mode == 0) {
+                // (performance, 2026-12-30: the same drop, worked out in the order that lets most pixels leave early -
+                //  a column that carries no drop, or a pixel more than 3.5 widths from its drop's line (the streak is
+                //  under 0.0005 % there), does none of the rest. The rain's draw cost ~0.38 ms at 4K before this.)
+                float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
+                [branch] if (carry > 0.0 && abs(fu) < 0.5) {
                 float per = (2.6 + 3.2 * h) * (storm ? 0.7 : 1.0);                        // blocks between one drop and the next in this column
                 float sp  = (storm ? 22.0 : 15.0) * (0.8 + 0.45 * h2);
                 float yy  = (y + t * sp) / per + h3;
@@ -1337,17 +1342,19 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
                 float hd  = frac(sin((c + floor(yy) * 7.31) * 12.9898 + fk * 78.233) * 43758.5453);
                 float hd2 = frac(hd * 57.31 + 0.19), hd3 = frac(hd * 23.17 + 0.71);
                 float len = (0.55 + 0.75 * h2) * size * (1.0 + 0.12 * fk) * (storm ? 1.35 : 1.0) * (hd3 < 0.22 ? 0.35 : 0.65 + 0.7 * hd2);
-                // (release audit: "one extra-long bright near streak now and then" - the longest drops of the nearest
-                //  shell, 2.4 blocks long 1.6 blocks from your eye, crossed half the screen. The near shells are capped.)
+                // (release audit: the longest drops of the nearest shell, 2.4 blocks long 1.6 blocks from your eye,
+                //  crossed half the screen: the near shells are capped.)
                 len = min(len, (1.5 + 0.5 * fk) * size);
                 float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
                 float tilt = ((hd - 0.5) * 0.16 + (h - 0.5) * 0.10) * (storm ? 1.5 : 1.0);   // sideways blocks per block of fall
                 float fo  = fu - (hd2 - 0.5) * 0.42;
                 float dx  = (fo * colW + tilt * (ph - 0.5 * len)) / R;
+                [branch] if (abs(dx) < 3.5 * wA && ph < len) {
                 float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.40, abs(fu));
                 float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
-                float carry  = step(h3, saturate(0.36 * inten + 0.08 * fk));       // how many columns carry a drop
-                a = across * along * carry * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h) * (0.6 + 0.7 * hd3) * (storm ? gust : 1.0);
+                a = across * along * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h) * (0.6 + 0.7 * hd3) * (storm ? gust : 1.0);
+                }
+                }
             } else {
                 float per = (1.1 + 0.9 * h) / dens;
                 float sp  = 1.05 * (0.7 + 0.6 * h2);
@@ -1362,9 +1369,11 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
                 float carry = step(frac(h3 + floor(yy) * 0.618), saturate(0.40 * inten + 0.04 * fk));
                 a = flake * carry * smoothstep(0.5, 0.40, abs(fu - sw)) * (0.92 - 0.06 * fk) * (0.55 + 0.45 * h);
             }
-            a *= smoothstep(0.0, 0.6, dist - R / lh);              // it sinks into a wall softly, not with a cut
-            veil.rgb += (1.0 - veil.a) * tone * a;
-            veil.a   += (1.0 - veil.a) * a;
+            [branch] if (a > 0.0) {
+                a *= smoothstep(0.0, 0.6, dist - R / lh);          // it sinks into a wall softly, not with a cut
+                veil.rgb += (1.0 - veil.a) * tone * a;
+                veil.a   += (1.0 - veil.a) * a;
+            }
         }
         // the air itself: rain greys the distance into a curtain, snow whitens it a little
         float murk = (1.0 - exp(-min(dist, 90.0) * 0.011 * inten)) * (mode == 0 ? (storm ? 0.26 : 0.20) : 0.12);
