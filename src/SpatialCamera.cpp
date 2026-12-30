@@ -899,7 +899,41 @@ void setFreelook(int key, int mode, float dist) {
     gFlKey.store(key, std::memory_order_relaxed); gFlMode.store(mode, std::memory_order_relaxed);
     gFlDist.store(std::clamp(dist, 0.0f, 12.0f), std::memory_order_relaxed);
 }
+// [Freelook, 2026-12-30] (Novak: "freelook is completely broken".) In game: with the key held the mouse still turned
+// the PLAYER (Facing went N -> E on a quarter turn) and the camera then orbited a body that was turning under it.
+// The look was only put back once a frame, in the camera update - after the game had already used the turned look
+// (movement, the model, the packet to the server). Now the turn is caught where the game applies it: the game turns
+// the look as usual (so the mouse's scale and inversion stay the game's own), we read how far it went, give that to
+// the orbit and put the look straight back - within the same call, nothing ever sees it turned.
+bool flTurn(LocalPlayer& lp, Vec2 const& before, bool hadBefore) {
+    if (!gFl.on || !hadBefore) return false;
+    auto rotc = static_cast<Actor&>(lp).getEntityContext().tryGetComponent<ActorRotationComponent>();
+    if (!rotc) return false;
+    Vec2& r = *rotc->mRot;
+    float const dYaw = std::remainder(r.y - before.y, 360.0f), dPit = r.x - before.x;
+    if (std::fabs(dYaw) < 90.0f && std::fabs(dPit) < 90.0f) {
+        gFl.offYaw  += dYaw;
+        gFl.offPitch = std::clamp(gFl.offPitch + dPit, -89.0f - gFl.lockPitch, 89.0f - gFl.lockPitch);
+    }
+    r.x = gFl.lockPitch; r.y = gFl.lockYaw;
+    (*rotc->mRotPrev).x = gFl.lockPitch; (*rotc->mRotPrev).y = gFl.lockYaw;
+    if (auto head = static_cast<Actor&>(lp).getEntityContext().tryGetComponent<ActorHeadRotationComponent>()) { head->mYHeadRot = gFl.lockYaw; head->mYHeadRotO = gFl.lockYaw; }
+    return true;
+}
+bool flLook(LocalPlayer& lp, Vec2& out) {
+    auto rotc = static_cast<Actor&>(lp).getEntityContext().tryGetComponent<ActorRotationComponent>();
+    if (!rotc) return false;
+    out = *rotc->mRot;
+    return true;
+}
 } // namespace rf::spatialcam
+
+LL_TYPE_INSTANCE_HOOK(RfFreelookTurnHook, ll::memory::HookPriority::Normal, LocalPlayer, &LocalPlayer::localPlayerTurn, void, ::Vec2 const& deltaRot) {
+    Vec2 before{0, 0};
+    bool const had = rf::spatialcam::flLook(*this, before);
+    origin(deltaRot);
+    rf::spatialcam::flTurn(*this, before, had);
+}
 
 namespace rf::spatialcam { void afterPreRender(Vec3* cameraPos, Vec3* targetPos); }
 
@@ -1109,6 +1143,7 @@ void install() {
     if (gInstalled) return;
     RfCameraUpdateHook::hook();
     RfLevelCameraPreRenderHook::hook();
+    RfFreelookTurnHook::hook();
     gInstalled = true;
     std::snprintf(gNote, sizeof gNote, "camera hooks installed (CameraComponent before preRenderUpdate)");
 }
@@ -1116,6 +1151,7 @@ void uninstall() {
     if (!gInstalled) return;
     RfCameraUpdateHook::unhook();
     RfLevelCameraPreRenderHook::unhook();
+    RfFreelookTurnHook::unhook();
     gInstalled = false;
 }
 
