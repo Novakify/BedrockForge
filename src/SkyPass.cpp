@@ -3061,7 +3061,33 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     }
     AtmosSet atm;
     { std::lock_guard l(gAtmosMutex); atm = gAtmos; }
-    bool atmosNeed = gAtmosOn.load(std::memory_order_relaxed) && atm.any();
+    // [Thunderstorm, the way in and out] (Fernando 2026-12-29: "when you first enable it the sky is bright, then it just
+    // randomly cuts to darker lighting - that needs to happen gradually, naturally"). The storm's light used to appear
+    // the frame its pipeline finished building (about ten seconds after switching on, with only the rain until then).
+    // Now the storm has an amount, gStormK 0..1: it rises over ~9 s once the storm's pass can draw, and falls over ~6 s
+    // when the storm is switched off - the rain thins and the daylight comes back while it falls (the storm keeps
+    // drawing, with its last settings, until it is gone).
+    static float gStormK = 0.f; static bool gStormPassUp = false; static int64_t gStormTick = 0;
+    static float gStormKeep[5] = {1.f, 1.f, 1.f, 24.f, 0.f};
+    bool stormHold = false;
+    {
+        int64_t const nowS = steadyMs();
+        float const dtS = gStormTick ? std::clamp(float(nowS - gStormTick) / 1000.f, 0.f, 0.1f) : 0.f;
+        gStormTick = nowS;
+        bool const want = atm.wx && atm.wxMode > 2.5f;
+        if (want) {
+            gStormKeep[0] = atm.wxIntensity; gStormKeep[1] = atm.wxWind; gStormKeep[2] = atm.wxSize; gStormKeep[3] = atm.wxRange; gStormKeep[4] = atm.wxWet;
+            if (gStormPassUp) gStormK = std::min(1.f, gStormK + dtS / 9.f);
+        } else if (gStormK > 0.f) {
+            gStormK = std::max(0.f, gStormK - dtS / 6.f);
+            if (gStormK > 0.f && !atm.wx) {   // switched off: it leaves, it does not vanish
+                atm.wx = true; atm.wxMode = 3.f; atm.wxIntensity = gStormKeep[0]; atm.wxWind = gStormKeep[1]; atm.wxSize = gStormKeep[2];
+                atm.wxRange = gStormKeep[3]; atm.wxWet = gStormKeep[4]; atm.wxLight = false; stormHold = true;
+            } else if (atm.wx) gStormK = 0.f;   // another weather took over: that one is the picture now
+        }
+        if (!want && !stormHold) gStormPassUp = false;
+    }
+    bool atmosNeed = (gAtmosOn.load(std::memory_order_relaxed) || stormHold) && atm.any();
     // [Soft overlay, release audit 2026-12-29] Ambience's lights and Weather's rain / snow / embers are light in the
     // air: they go in their own blended draw (PSWorldFxAtmosSoft, coarse shading rate) and the full-rate pass - which
     // rewrites every pixel - only runs for the things that reshape the picture (haze, mist, cosmetics, Chroma, Radiance,
@@ -3391,6 +3417,11 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             if (atm.wx) {
                 acb.wx[0][0] = atm.wxMode; acb.wx[0][1] = atm.wxIntensity; acb.wx[0][2] = atm.wxWind; acb.wx[0][3] = atm.wxSize;
                 acb.wx[1][0] = atm.wxRange; acb.wx[1][1] = (atm.wxMode < 0.5f || atm.wxMode > 1.5f) ? atm.wxWet : 0.f;   // rain / thunderstorm: wet ground; fire: lava ground
+                if (atm.wxMode > 2.5f) {   // the storm's amount: its light, and how much of its rain is falling yet
+                    float const sk = gStormK * gStormK * (3.f - 2.f * gStormK);
+                    acb.wx[1][2] = sk; acb.wx[0][1] *= 0.30f + 0.70f * sk; acb.wx[1][1] *= sk;
+                    if (stormHold) acb.wx[0][1] = atm.wxIntensity * sk;
+                }
                 acb.wx[1][3] = 1.f;   // (was stuck inside the comment above: the weather never drew in game - Fernando 2026-11-20 "only the sounds")
                 acb.wxL[3] = -1.f;
                 if (atm.wxLight && atm.wxStrike > 0 && (atm.wxMode < 0.5f || atm.wxMode > 2.5f)) {   // the strike time is Bedrock Forge's (wall clock): it plays the thunder
@@ -3695,12 +3726,17 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             list->SetGraphicsRootConstantBufferView(4, va);
             calls.setConsts(list, 0, 44, a, 0);
             if (ap) {
+                if (atm.wx && atm.wxMode > 2.5f) gStormPassUp = true;
                 calls.setPso(list, ap);
                 calls.draw(list, 3, 1, 0, 0);
                 sceneDirty = true;
             }
             if (softSplit) {   // the particles, over the frame as it is now
-                if (sceneDirty) recopyScene();   // the full pass just rewrote it: the overlay adds to what is there
+                // (performance audit 2026-12-29: rain / snow / the storm's rain are a veil - the blend lays it over the frame
+                //  by itself, the overlay's own copy of the frame only matters for the lights that ADD (Ambience, embers).
+                //  Without those the second 4K frame copy is skipped.)
+                bool const softAdds = (atm.amb && atm.aAmount > 0.f) || (atm.wx && atm.wxMode > 1.5f && atm.wxMode < 2.5f);
+                if (sceneDirty && softAdds) recopyScene();   // the full pass just rewrote it: the overlay adds to what is there
                 // one shader run per 2x2 pixels at 4K, per 2x1 at 1440p, every pixel below (there the pass is cheap and
                 // the glows are only a few pixels wide); a step coarser while the adaptive quality is giving ground
                 int rate = gUi.softRate;
