@@ -184,13 +184,13 @@ LL_TYPE_INSTANCE_HOOK(RfFrameTimerHook, ll::memory::HookPriority::Low, Timer, &T
     origin(preferredFrameStep);
     using namespace rf::lyrics;
     if (std::this_thread::get_id() != gCamThread.load(std::memory_order_relaxed)) return;   // (the built-in server has timers of its own, on its thread)
-    float const tps = *this->mTicksPerSecond;
+    float const tps = this->mTicksPerSecond;
     if (tps < 19.f || tps > 21.f) return;
     void const* cur = gTimer.load(std::memory_order_relaxed);
     if (!cur) { gTimer.store(this, std::memory_order_relaxed); cur = this; }
     if (cur != this) return;
-    gFrameAlpha.store(*this->mAlpha, std::memory_order_relaxed);
-    int const n = *this->mTicks;
+    gFrameAlpha.store(this->mAlpha, std::memory_order_relaxed);
+    int const n = this->mTicks;
     if (n > 0) gTicks.fetch_add(uint32_t(n), std::memory_order_relaxed);
 }
 
