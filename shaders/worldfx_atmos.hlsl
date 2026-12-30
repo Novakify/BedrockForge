@@ -91,6 +91,7 @@ cbuffer A : register(b1) {   // the things that move by themselves (from Bedrock
     float4 ink[24];  // Gold Ink puddles: xyz the hit (camera-relative), w = age + seed * 100000 (seed 0..999)
     float4 inkInfo;  // x = how many, y = how long they stay (s), z = colour mode (0 single, 1 gradient, 2 neon mix, 3 dark)
     float4 inkD[24]; // xy = the way each puddle was thrown (xz, from you to the one hit)
+    float4 pl2;      // your head: x = yaw (radians), y = pitch (radians, + = looking down), z = 1: known
 };
 ByteAddressBuffer gScene : register(t0);
 ByteAddressBuffer gDepth : register(t1);
@@ -896,7 +897,18 @@ float3 cosmetics(float3 P, float3 rd, float dist, bool sky, float t) {
         bool  crown = dz == 2;
         float S    = ha0.w;
         float bob  = 0.025 * sin(t * 1.6) * S;
-        float3 hc  = pl.xyz + float3(0, (crown ? 2.18 : 2.20) + 0.15 * (ha1.y - 1.0) + bob, 0);
+        // (Novak 2026-12-30: "when i look all the way down my head clips thru and it looks weird ... no matter the size
+        //  or distance from the head".) The ring hung over the FEET at a fixed height; the head turns about the neck,
+        //  so looking down swung the skull forward and up into the ring's own height at the front. The ring now rides
+        //  over the top of the head, wherever the head has turned to, and stays level.
+        float3 hd  = float3(0, 0.25, 0);                                  // neck -> middle of the head
+        if (pl2.z > 0.5) {
+            float sp = sin(pl2.y), cpz = cos(pl2.y);
+            hd = float3(-sin(pl2.x) * sp, cpz, cos(pl2.x) * sp) * 0.25;
+        }
+        float  lift = (crown ? 0.58 : 0.60) + 0.15 * (ha1.y - 1.0) + bob;  // above the head's middle (level head: 2.2 over the feet, as before)
+        lift += 0.16 * (1.0 - hd.y / 0.25);                               // head down / up: its corners stand higher than its top did
+        float3 hc  = pl.xyz + float3(0, 1.35, 0) + hd + float3(0, lift, 0);
         float R    = (crown ? 0.40 : 0.33) * S;                         // ring radius
         float rt   = (crown ? 0.042 : dz == 0 ? 0.034 : 0.024) * S;     // tube radius
         float tilt = dz == 5 ? 0.38 : dz == 2 ? 0.04 : 0.10;
@@ -1703,7 +1715,12 @@ float3 wingsCape(float3 rd, float dist, float t, inout float4 over, inout float 
         // centre, the cape hung from 0.17 at ~6 degrees - so it now hangs from behind the armour and always clears the
         // legs; turning (cp2.w: how fast the body turns, 0..1) lifts it out like real cloth instead of cutting through)
         float th = 0.17 + 0.55 * saturate(cp2.y) * cp2.x + 0.35 * cp2.z * cp2.x + 0.30 * saturate(cp2.w) * cp2.x + 0.04 * sin(t * 1.7) * cp2.x;
-        float3 C0 = pl.xyz + up * 1.42 - fwd * 0.235;
+        // (Novak 2026-12-30: "its not away from the body enough where the body starts clipping thru the cape".) Running,
+        // a leg swings ~0.45 back behind the hip and the arms swing back past the shoulder blades: whatever the Sway
+        // setting says, the cloth stands at least clear of that (speed cp2.y: 0 still .. 1 sprint), and it hangs from a
+        // little further behind the back.
+        th = max(th, 0.20 + 0.42 * saturate(cp2.y));
+        float3 C0 = pl.xyz + up * 1.42 - fwd * 0.275;
         float3 D  = normalize(-up * cos(th) - fwd * sin(th));
         float3 n  = normalize(cross(side, D));
         float den = dot(rd, n);

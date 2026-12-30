@@ -24,7 +24,8 @@ struct YouPose {
     bool    valid = false;
     double  feet[3]{};        // world
     float   bodyYawDeg = 0;   // the body's yaw (degrees), interpolated like the model
-    float   alpha = 0;        // the frame's place between ticks (diagnostics)
+    float   headYawDeg = 0, headPitchDeg = 0;   // where the head looks (degrees; pitch + = down), interpolated the same way
+    float   alpha = 0;        // the frame's place between ticks: the game's own (Timer::mAlpha)
     int64_t atMs = 0;
 };
 YouPose    you();

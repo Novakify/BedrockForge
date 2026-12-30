@@ -22,6 +22,10 @@
 #include "mc/deps/renderer/Camera.h"
 #include "mc/deps/renderer/MatrixStack.h"
 #include "mc/world/actor/Actor.h"
+#include "mc/world/actor/Mob.h"
+#include "mc/util/Timer.h"
+
+#include <thread>
 
 namespace rf::lyrics {
 namespace {
@@ -36,6 +40,19 @@ int64_t nowMs() {
 
 std::atomic<bool> gWanted{false};
 std::atomic<bool> gUnderwaterCam{false};
+
+// [Cosmetics tracking, 2026-12-30] (Novak: "a lot of the cosmetics have issues tracking and it shakes really bad when
+// turning, especially the cape ... [the halo] moves weirdly when looking around in 3rd person".) The cape / wings /
+// halo were anchored on a GUESS of where the game draws the body between two ticks (Bedrock Forge timed the ticks
+// from the frames it saw them in; RF then carried that on by its speed, or rebuilt the position from the camera).
+// Every miss of that guess moved the cloth against the body. The game's own blend factor is Timer::mAlpha, set once
+// a frame by Timer::advanceTime: the hook below reads it there (a plain field, no virtual call - the virtual
+// getFrameAlpha / getInterpolatedBodyRot read of 2026-11-18 crashed on 1.26.51's vtables), and onCamera blends the
+// last two tick states with it exactly as the game does for the model it is about to draw.
+std::atomic<std::thread::id> gCamThread{};      // the client's frame thread (the one the world camera is built on)
+std::atomic<float>           gFrameAlpha{-1.f}; // Timer::mAlpha of this frame, -1 = not seen
+std::atomic<uint32_t>        gTicks{0};         // client ticks counted by the same timer
+std::atomic<void const*>     gTimer{nullptr};   // the timer we follow (the client has two: one pointer, so ticks are not counted twice)
 
 void onCamera(mce::Camera& cam) {
     if (!gWanted.load(std::memory_order_relaxed)) return; // lyrics not drawing: touch nothing
@@ -54,6 +71,37 @@ void onCamera(mce::Camera& cam) {
     //  tick-interpolated pose (BfFxEvents v4) carried forward by its speed.)
     Vec3      feet  = actor.getFeetPos();
     glm::vec3 eye(feet.x, feet.y + 1.62f, feet.z);
+    gCamThread.store(std::this_thread::get_id(), std::memory_order_relaxed);
+    YouPose you;
+    {   // the body as the game is about to draw it: the last two tick states, blended by the frame's own alpha
+        static Vec3     pCur = feet, pPrev = feet;
+        static float    bCur = 0, bPrev = 0, yCur = 0, yPrev = 0, xCur = 0, xPrev = 0;
+        static uint32_t seenTick = 0; static bool init = false;
+        float const al = gFrameAlpha.load(std::memory_order_relaxed);
+        uint32_t const tk = gTicks.load(std::memory_order_relaxed);
+        float body = 0; Vec2 rot{0, 0};
+        bool ok = al >= 0.f && al <= 1.f;
+        try { body = static_cast<Mob&>(actor).getYBodyRotation(); rot = actor.getRotation(); } catch (...) { ok = false; }
+        if (ok) {
+            if (!init || tk - seenTick > 3u) { pPrev = pCur = feet; bPrev = bCur = body; yPrev = yCur = rot.y; xPrev = xCur = rot.x; init = true; }
+            else if (tk != seenTick) {   // a tick ran: what we held is the state before it (two ticks in one frame: the middle one is skipped, as the game skips it)
+                pPrev = pCur; bPrev = bCur; yPrev = yCur; xPrev = xCur;
+                pCur = feet; bCur = body; yCur = rot.y; xCur = rot.x;
+            }
+            seenTick = tk;
+            float const dx = pCur.x - pPrev.x, dy = pCur.y - pPrev.y, dz = pCur.z - pPrev.z;
+            if (dx * dx + dy * dy + dz * dz > 64.f) pPrev = pCur;                    // a teleport: no glide
+            auto turn = [](float a, float b, float k) { return a + (std::fmod(b - a + 540.f, 360.f) - 180.f) * k; };   // the short way round
+            you.valid = true;
+            you.feet[0] = pPrev.x + (pCur.x - pPrev.x) * al; you.feet[1] = pPrev.y + (pCur.y - pPrev.y) * al; you.feet[2] = pPrev.z + (pCur.z - pPrev.z) * al;
+            you.bodyYawDeg = turn(bPrev, bCur, al);
+            you.headYawDeg = turn(yPrev, yCur, al);
+            you.headPitchDeg = xPrev + (xCur - xPrev) * al;
+            you.alpha = al;
+            you.atMs = nowMs();
+        }
+    }
+    if (you.valid) { std::lock_guard l(gMutex); gYou = you; }
     glm::vec3 pos = *cam.mPosition;
     if (glm::length(pos - eye) >= 8.0f) { // not the camera at the eye
         // The world itself is drawn camera-relative: its camera sits at the origin and carries the real view. The
@@ -131,6 +179,21 @@ CameraSnap camera() {
 }
 } // namespace rf::lyrics
 
+// the frame's alpha, where the game sets it (see gFrameAlpha)
+LL_TYPE_INSTANCE_HOOK(RfFrameTimerHook, ll::memory::HookPriority::Low, Timer, &Timer::advanceTime, void, float preferredFrameStep) {
+    origin(preferredFrameStep);
+    using namespace rf::lyrics;
+    if (std::this_thread::get_id() != gCamThread.load(std::memory_order_relaxed)) return;   // (the built-in server has timers of its own, on its thread)
+    float const tps = this->mTicksPerSecond;
+    if (tps < 19.f || tps > 21.f) return;
+    void const* cur = gTimer.load(std::memory_order_relaxed);
+    if (!cur) { gTimer.store(this, std::memory_order_relaxed); cur = this; }
+    if (cur != this) return;
+    gFrameAlpha.store(this->mAlpha, std::memory_order_relaxed);
+    int const n = this->mTicks;
+    if (n > 0) gTicks.fetch_add(uint32_t(n), std::memory_order_relaxed);
+}
+
 LL_TYPE_INSTANCE_HOOK(RfLyricsCameraHook, ll::memory::HookPriority::Low, mce::Camera, &mce::Camera::updateViewMatrixDependencies, void) {
     origin();
     rf::lyrics::onCamera(*this);
@@ -140,6 +203,7 @@ namespace rf::lyrics {
 void installCamera() {
     if (gHooked) return;
     RfLyricsCameraHook::hook();
+    RfFrameTimerHook::hook();
     gHooked = true;
 }
 void setCameraWanted(bool on) { gWanted.store(on, std::memory_order_relaxed); }
@@ -147,6 +211,7 @@ void setCameraUnderwater(bool on) { gUnderwaterCam.store(on, std::memory_order_r
 void uninstallCamera() {
     if (!gHooked) return;
     RfLyricsCameraHook::unhook();
+    RfFrameTimerHook::unhook();
     gHooked = false;
 }
 } // namespace rf::lyrics
