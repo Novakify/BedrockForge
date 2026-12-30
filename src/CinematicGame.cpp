@@ -81,9 +81,9 @@ bool headUnderWater() {
     std::string const n  = a->getDimensionBlockSource().getBlock(BlockPos(int(std::floor(e.x)), int(std::floor(e.y)), int(std::floor(e.z)))).getTypeName();
     std::string const n2 = a->getDimensionBlockSource().getBlock(BlockPos(int(std::floor(f.x)), int(std::floor(f.y + 1.62f)), int(std::floor(f.z)))).getTypeName();
     bool const wet = n.find("water") != std::string::npos || n2.find("water") != std::string::npos;
-    static auto last = std::chrono::steady_clock::time_point{};
-    if (std::chrono::steady_clock::now() - last > std::chrono::seconds(5)) {
-        last = std::chrono::steady_clock::now();
+    static int last = -1;   // (a line when the answer changes - it was a line every 5 s, for as long as an effect watched for water)
+    if (last != int(wet)) {
+        last = int(wet);
         ll_shim::info("[RF] water check: eye " + std::to_string(e.y) + " '" + n + "', feet+1.62 " + std::to_string(f.y + 1.62f) + " '" + n2 + "' -> " + (wet ? "wet" : "dry"));
     }
     return wet;
