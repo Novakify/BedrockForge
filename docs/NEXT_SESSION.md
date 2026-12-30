@@ -1,3 +1,62 @@
+# Next session handoff (2026-12-30 ~05:45 local, STORM pass 3: Part 1 closed) - READ FIRST
+- INSTALLED AND RUNNING: RF 850b539 (worldfx-rf-builds, PRs 185, 189, 193), BF c976ca3 (builds, PRs 184, 188, 190, 191, 192, 194).
+  Older DLLs are in Videos\Captures\bf_demo_work. Settings backup: config\modules.json.bak-1230-audit.
+- CORRECTIONS to the handoff below (written before these were found):
+  - "the PC dropped off" was the Claude desktop app crashing; the game survived. A crash of the app can leave the game's
+    window HIDDEN (no WS_VISIBLE): bf_win.py show brings it back (then Esc: the game pauses when it loses focus).
+  - bf_run.py's `cmd` wrote command.txt, which never ran a command (that file is the shader-pack hook). Commands go
+    through bench.txt (`cmd /...`, polled once a second). So the first stability run's "deaths / dimension changes during
+    a strike" never happened, and its "island" numbers were taken wherever the player stood. Both were redone (below).
+  - The display sleeps after 15 min without input and the game then presents at exactly 10 FPS (101 ms frames). Two
+    soaks were cut short by it. bf_run.py now nudges the mouse 1 px every 50 s and sets the execution state.
+  - After a fresh launch the game runs ~9 % slower (150 FPS at the island) until its window has lost and regained
+    focus once (then 165). Seen on three launches. Not looked into (flip model? the way bf_ctl.py launches it?).
+    ALWAYS do `bf_win.py show`, then `bf_run.py seq_k_esc.json`, before measuring.
+- MEASURED, 4K, standing on the test island (12 121 25, looking north), final builds, no recorder:
+  | no effects 165 | storm, Puddles = Mirror 142-148 | storm, Puddles = Fast 142-148 | storm, dry 144-149 |
+  | rain, mirror 140-146 | rain, fast 144-148 | rain, dry 146-152 | snow 151 | embers 139-140 |
+  (storm rows: final builds, seq_verify.log; rain / snow / embers rows: RF c82a7f2, seq_v3.log - not re-run since.)
+  (before this pass: storm 128, rain with mirror 124.) Old full-copy mirror for comparison: 128.
+  "Mirror the world" now IS the cheap mirror (BF sends wx_wetlite 2), compared in game against the full-copy one: same.
+  First storm after a cold launch: the heavy pipelines (19, 20: ~10.7 s to build) are built in the background at world
+  load; the storm's pass drew 0.5 s after `on weather` (log 01:20:45 -> 01:20:46).
+- The "extra-long bright streak" was NOT the rain shells: it was the Storm living sky's own rain layer (vertical white
+  needles from the sky system). BF PR 191 turns the sky's weather particles off while the Weather module draws rain /
+  snow / a storm. Gone in 4 of 4 frames after (it was in most frames before). RF PR 189 (drops capped at ~9 degrees,
+  near shells a little fainter) is in too.
+- Stability, real this time (seq_stab2.log, final RF, BF fedbc37): 6 x /kill within a second of a strike, 6 round trips
+  to the Nether and back around strikes: no crash, no GPU loss, storm kept running, only the Nether's own loading
+  frames. Earlier run: 50 toggles, 12 mode switches mid-fade, alt-tab at the impact frame: fine.
+- Soaks (display kept awake, focus kept): 29 min of storm on BF 1bbeeec / RF 2477586 - 156 strikes, FPS avg 144.1,
+  min 138, memory flat (+6 MB), no crash, 18 frames of 51 - 129 ms. Those long frames are NOT the storm's: a run that
+  alternates 8 min without effects / 8 min of storm (final builds, seq_alt.log) has them at the same rate in both
+  (2 in 7.6 min without, 2 in 7.7 min with, 2 in the next 3.6 min without; 54 - 85 ms). Their cause is not known
+  (the game itself, the Claude app or the recorder tools on this PC). logs\hitches.txt does not catch them in these
+  runs: it only writes while the cursor is captured, and a scripted session never captures it.
+  Two real game-thread stalls were removed on the way anyway: every XAudio2 call is on a sound worker (BF 192), and
+  Atmos.txt is written (BF 194) and read (RF 193) off the game / frame threads. Sound checked after: loop and claps
+  are in the capture (storm_now.mp4).
+- Other effects, island, 4K (no effects 165): aura 147, radiance 144, haze 141, chroma 141, ambience 140, cute world
+  124, mist 122, bokeh 114-122, cyberspace 110. Nothing done to them yet. Idea ready to build: mist and haze as one
+  coarse draw like the storm (out = dst * m + a through the half-size picture; f(c) = sqrt(c^2 * T + acc)).
+  Aura and Radiance show NOTHING in first person in the stills (by design only light on the ground): judge them in
+  third person (F5) before calling them done.
+- Skies: all 14 Living Skies seen in game at the island (shots\sky_*.jpg), Storm and Mirror included: all hold up,
+  162-166 FPS. New: Sky > "More skies (one by one)" lists the other 34 LyricsForge skies (BF PR 190) - NOT yet toured.
+  With a Living Sky on, the game's own rain still falls from a clear galaxy sky when the world's weather turns to rain
+  (dark blue streaks, blue splashes): decide whether Living Skies should hide it.
+- Sent to Novak this pass: puddles_side_by_side.mp4 (he picks Mirror or Fast; both cost the same now),
+  chroma_walk.mp4 (he judges the motion), storm_now.mp4 (with sound: he listens for thunder overlap - claps are 9 s
+  long and strikes come every 6 - 23 s, so tails do overlap by design).
+- bf_demo_work helpers added: bf_win.py list | show ; bf_shot.py <name> ; bf_run.py actions `shot`, keep_focus, the
+  display nudge ; soak_sum.py ; seq_smoke.json (72 modules on / off, NOT run yet - back up modules.json first, it
+  switches off modules he has on).
+- Still open, nothing done: Part 2 perf (Cyberspace, Mist / Bokeh / Cute World, the copy floor), Cyberspace hand +
+  hotbar in the TV blackout, sky fade rebuild, Cloud Sea items, the 34 extra skies tour, Part 3 (smoke pass, hand
+  tests, main-menu freeze, crash follow-up, lyrics text after O, BedWars bed), Part 4 (six packs), installer on real
+  Windows + avatar pack, Blue Lock credits wording (asked Novak), Hive (his Microsoft sign-in).
+- The last test run (seq_alt.json) was still going when this was written: it ends with Weather off.
+
 # Next session handoff (2026-12-30 ~01:45 local, STORM PERFORMANCE pass 2 + release audit) - READ FIRST
 - STOPPED BECAUSE THE PC DROPPED OFF THE BRIDGE at 01:28 local (mid-test, right after a /tp test command; not known
   whether the game, the Claude desktop app or the PC itself went away - check the game is alive and look for a new dump
