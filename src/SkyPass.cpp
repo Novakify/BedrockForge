@@ -3547,7 +3547,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
         struct ActCb { float info[4]; float pos[24][4]; float dim[24][4]; float amb[4][4]; float evP[16][4]; float evK[16][4]; float fx[7][4];
                        float pl[4]; float trP[32][4]; float cs[6][4];
                        float chP[48][4]; float ch[2][4]; float rad[2][4]; float wx[2][4]; float bk[2][4]; float pa[2][4]; float trB[4]; float wxL[4];
-                       float bo[3][4]; float wg[2][4]; float cp[3][4]; float cy[2][4]; float cu[2][4]; float ink[24][4]; float inkInfo[4]; float inkD[24][4]; } acb{};   // amb / ev / fx / cosmetics / post: worldfx_atmos.hlsl
+                       float bo[3][4]; float wg[2][4]; float cp[3][4]; float cy[2][4]; float cu[2][4]; float ink[24][4]; float inkInfo[4]; float inkD[24][4]; float pl2[4]; } acb{};   // amb / ev / fx / cosmetics / post: worldfx_atmos.hlsl
         acb.pl[3] = -100.f;
         acb.ch[0][3] = -1.f;
         if (atm.post()) {
@@ -3639,7 +3639,10 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
                 // and turning - Fernando 2026-11-17). Older BF: as written.
                 ax = ev->px, ay = ev->py, az = ev->pz, ayaw = ev->pyaw; src = 1;
                 if (auto const yp = rf::lyrics::you(); yp.valid && nowMs - yp.atMs <= 100) {   // best: this frame's own pose
+                    // (2026-12-30: this is now the game's own blend of the last two ticks - LyricsCamera.cpp - so nothing
+                    //  below second-guesses it: no carry-on by speed, no anchor rebuilt from the camera)
                     ax = yp.feet[0], ay = yp.feet[1], az = yp.feet[2], ayaw = yp.bodyYawDeg; src = 2;
+                    acb.pl2[0] = yp.headYawDeg * 0.01745329f; acb.pl2[1] = yp.headPitchDeg * 0.01745329f; acb.pl2[2] = 1.f;
                 } else if (ev->version >= 4 && ev->size >= sizeof(rf::postfx::BfFxEventsV1)) {
                     double const lead = std::clamp(double(nowMs - ev->pAtMs), 0.0, 40.0) / 1000.0;
                     ax += ev->pvx * lead, ay += ev->pvy * lead, az += ev->pvz * lead, ayaw += ev->pyawRate * lead;
@@ -3651,7 +3654,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
                 // sits at your eye, in third person on the line through your eye along the view. So: your eye = camera +
                 // forward * d, with d (0 first person, ~4 behind, ~-4 in front) and a small fixed offset learned slowly from
                 // BF's pose - BF's guess only nudges those, it no longer moves the anchor frame to frame.
-                if (snap.valid && snap.eyeCam && nowMs - snap.atMs <= 40 && !(rf::cine::active())) {
+                if (src != 2 && snap.valid && snap.eyeCam && nowMs - snap.atMs <= 40 && !(rf::cine::active())) {
                     static double cd = 0, cr[3] = {0, 0, 0}; static bool cInit = false;
                     double const ex = ax - snap.pos[0], ey = ay + 1.62 - snap.pos[1], ez = az - snap.pos[2];
                     double const dRaw = ex * snap.forward[0] + ey * snap.forward[1] + ez * snap.forward[2];
