@@ -11,6 +11,7 @@
 #include "lyrics/win/Win.h"
 #include "lyrics/core/Translate.h"
 
+#include <cctype>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -2213,11 +2214,27 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
     // up all the time - with LyricsForge on it replaces LyricsForge's sky, with it off the sky runs on its own (no lyrics)
     static std::vector<std::string> const kSkyIds = {"galaxy", "aurora", "bright_night", "purple", "silk", "dream_ocean", "cotton_candy",
                                                      "golden_hour", "sakura", "nebula", "mirror_sky", "storm", "frost", "inferno"};
+    // every other LyricsForge sky (nebula, black hole, pulsar, synthwave, blood moon, Event Horizon...): in the Shuffle pool,
+    // and - release audit 2026-12-30 - pickable one by one under "More skies" (they could only turn up by chance before,
+    // so nobody could look at one on purpose)
+    static std::vector<std::string> const kMoreIds = [] {
+        std::vector<std::string> v;
+        for (auto const& p : sky::presets())
+            if (std::string_view id = p.id; id != "custom" && std::find(kSkyIds.begin(), kSkyIds.end(), id) == kSkyIds.end()) v.push_back(std::string(id));
+        return v;
+    }();
+    std::vector<std::string> moreNames{"Off"};
+    for (auto const& id : kMoreIds) {   // "event_horizon" -> "Event Horizon"
+        std::string n = id; bool up = true;
+        for (auto& c : n) { if (c == '_') { c = ' '; up = true; } else if (up) { c = char(std::toupper(static_cast<unsigned char>(c))); up = false; } }
+        moreNames.push_back(std::move(n));
+    }
     auto& sk = bedrock_forge::client::Registry::get().add("sky", "Sky", bedrock_forge::client::Category::Visual,
                                                            "Pick your sky: Living Skies, Cloud Sea, Novak Glass or vanilla (Renderer Foundation)", false);
     sk.choice("mode", "Sky", {"Living Skies", "Cloud Sea", "Novak Glass", "Vanilla"}, 0)
         .choice("style", "Living Sky", {"Galaxy", "Aether", "Nocturne", "Amethyst", "Opaline", "Dream", "Cotton Candy", "Golden Hour", "Sakura", "Nebula",
                                "Mirror", "Rain", "Snow", "Fire", "Shuffle"}, 14)
+        .choice("more", "More skies (one by one)", moreNames, 0)
         .slider("every", "Shuffle every (minutes)", 4.f, 1.f, 15.f, 1.f)
         .toggleSetting("pool_lyricsforge", "Shuffle includes every LyricsForge sky", true)
         .toggleSetting("pool_worldfx", "Shuffle includes Cloud Sea", true)
@@ -2273,16 +2290,15 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
             if (bigNow) bigSeen = gBigSkyAtMs.load();
             int worldPick = 0;
             std::string lfPick;   // a LyricsForge sky from the merged Shuffle pool
-            if (idx >= n) {   // Shuffle: a different sky from the pool every few minutes (the sky system sweeps from one to the next)
+            int const more = int(me->num("more", 0) + 0.5f);   // "More skies": one of the other LyricsForge skies, held (no shuffle)
+            if (more >= 1 && more <= int(kMoreIds.size())) {
+                lfPick = kMoreIds[size_t(more - 1)];
+                idx = 0;
+            } else if (idx >= n) {   // Shuffle: a different sky from the pool every few minutes (the sky system sweeps from one to the next)
                 // the pool: the 14 Living Skies, plus Renderer Foundation's Cloud Sea and Novak Glass when asked (16 in one draw)
                 // ...and every other LyricsForge sky (nebula, black hole, pulsar, synthwave, blood moon, Event Horizon...) when asked:
                 // one random pool of all of them
-                static std::vector<std::string> const lfIds = [] {
-                    std::vector<std::string> v;
-                    for (auto const& p : sky::presets())
-                        if (std::string_view id = p.id; id != "custom" && std::find(kSkyIds.begin(), kSkyIds.end(), id) == kSkyIds.end()) v.push_back(std::string(id));
-                    return v;
-                }();
+                auto const& lfIds = kMoreIds;
                 // (Novak 2026-12-25: "make cloud sea show up as a living sky when i have random living skies enabled?
                 //  i dont want novak glass just cloud sea" - the two used to be one switch)
                 int           wf[2]; int wfN = 0;   // Renderer Foundation's skies in the pool: 1 Cloud Sea, 2 Novak Glass
