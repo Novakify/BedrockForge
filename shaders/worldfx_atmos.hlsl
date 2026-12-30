@@ -24,7 +24,7 @@ cbuffer C : register(b0) {
     float4 c5;  // xyz = camera position (world, wrapped for noise), w = time of day (0 noon .. 1)
     float4 c6;  // haze colour A (linear), w = strength
     float4 c7;  // haze colour B (linear), w = height (blocks)
-    float4 c8;  // haze: x = clear radius, y = drift, z = glow, w = 1: the rain / storm light is the copy-free one (see wxLine) outside a lightning strike
+    float4 c8;  // haze: x = clear radius, y = drift, z = glow, w = which half PSWorldFxWxOne draws (2 the sky's pixels, 3 the world's)
     float4 c9;  // mist colour (linear), w = density
     float4 c10; // mist: x = height, y = clear radius, z = drift, w = rays
 };
@@ -96,6 +96,10 @@ ByteAddressBuffer gScene : register(t0);
 ByteAddressBuffer gDepth : register(t1);
 
 int2   clampPx(int2 p) { return clamp(p, int2(0, 0), int2(c4.xy) - 1); }
+// (performance, 2026-12-30) a half-size picture of this very frame, drawn by PSWorldFxLow from the game's colour
+// target (in the downsample draw itself t6 is that target) - what the one-draw storm knows of the frame under it
+Texture2D<float4> gLow : register(t6);
+SamplerState      gLin : register(s0);
 #if DEPTH_TEX
 // (performance, 2026-12-29) the game's own depth buffer, read in place: no 4K copy of it into a buffer first
 Texture2D<float> gDepthT : register(t6);
@@ -1992,24 +1996,6 @@ float3 stormImpact(float3 L, bool sky, float dist, float3 rd) {
     return sky ? (0.0 + b).xxx : w.xxx;
 }
 
-// (the copy-free rain / storm light: see PSWorldFxWxFree)
-float3 wxLook(float3 L, bool sky, float3 wm, float3 wa, float dist, float3 rd, float night) {
-    L = L * wm + wa;
-    if (wx0.x > 2.5) L = stormGrade(L, sky, dist, rd, night);
-    return L;
-}
-void wxLine(bool sky, float3 wm, float3 wa, float dist, float3 rd, float night, out float3 m, out float3 a) {
-    float c1 = sky ? 0.16 : 0.22, c2 = sky ? 0.55 : 0.72;
-    float3 g1 = sqrt(max(wxLook((c1 * c1).xxx, sky, wm, wa, dist, rd, night), 0.0));
-    float3 g2 = sqrt(max(wxLook((c2 * c2).xxx, sky, wm, wa, dist, rd, night), 0.0));
-    m = (g2 - g1) / (c2 - c1);
-    a = g1 - m * c1;
-    float3 mo = g2 / c2;                       // where the line would start below black: through black and the bright level
-    m = lerp(m, mo, step(a, 0.0)); a = max(a, 0.0);
-    m = saturate(m);
-}
-
-
 // ---- [Purxiy] Cyberspace: the world as light, wires and data. Every block edge a glowing line, circuit traces with nodes
 // across the faces, a scan pulse rolling out from you, a dark data sky. Original code.
 float cyHash(float3 p) { return frac(sin(dot(p, float3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -2862,20 +2848,7 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     }
     [branch] if (cu1.w > 0.5) outL = cuteWorld(outL, q, rd, sky ? 1e4 : dist, sky, t);
     [branch] if (wx1.w > 0.5 && (wx0.x < 0.5 || wxStorm)) {             // rain / thunderstorm: wet ground, lightning
-        float3 outL0 = outL;                                              // before the wet ground and the storm's light
         [branch] if (!sky && wx1.y > 0.0) outL = wetGround(outL, int2(px), q, rd, dist, t, night);
-        [branch] if (c8.w > 0.5 && (wxL.w < 0.0 || wxL.w > 1.0)) {
-            // the copy-free look (wxLine) is the storm between strikes: the full pass draws the very same one when it
-            // has to run (another effect is on), and eases from the strike's exact light back into it
-            float3 wm = 1.0, wa = 0.0;
-            float3 pre = outL0;
-            [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, t, night, wm, wa);
-            float3 m, a;
-            wxLine(sky, wm, wa, sky ? 1e4 : dist, rd, night, m, a);
-            float3 e = sqrt(max(pre, 0.0)) * m + a;
-            float3 exact = wxStorm ? stormGrade(outL, sky, sky ? 1e4 : dist, rd, night) : lightning(outL, rd, sky);
-            outL = lerp(exact, e * e, wxL.w < 0.0 ? 1.0 : smoothstep(1.0, 1.45, wxL.w));
-        } else
         if (wxStorm) outL = stormGrade(outL, sky, sky ? 1e4 : dist, rd, night);
         else outL = lightning(outL, rd, sky);
     }
@@ -2903,48 +2876,32 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 #endif
 }
 
-// ---- Rain's and the thunderstorm's light WITHOUT a copy of the frame (performance, 2026-12-29).
-// The storm's light used to be part of the full pass: copy the 4K frame, read it, rewrite every pixel (storm at 4K:
-// 162 -> 128 FPS, most of it the copies). Between lightning strikes that light is, per pixel, a darkening and tinting
-// of what is there plus a little grey of its own (the murk in the distance, the deck over the sky, the gloss of wet
-// ground): "frame * m + a". The blend can do that by itself (dual-source: out = a + frame * m), so the draw never
-// reads the frame and nothing is copied.
-// The frame is stored in gamma 2 and the light works in linear, so m and a are fitted, per pixel, through the exact
-// look at two grey levels (a dark and a bright one); a grey pixel lands where the full pass puts it. What is lost: the
-// full pass also pulls colours toward grey by their own luminance, which no blend can do - colours stay a touch
-// stronger. A lightning strike (flash, bolt, impact frame: bright, monochrome, not a multiply) is drawn by the full
-// pass for its second and a half; the full pass eases back into this look over the strike's last half second, so the
-// hand-over cannot be seen.
-struct WxFreeOut { float4 add : SV_Target0; float4 mul : SV_Target1; };
-WxFreeOut PSWorldFxWxFree(VSOut i) {
-    float2 px   = i.pos.xy;
-    float  d    = rawDepth(int2(px));
-    bool   sky  = isSky(d);
-    float2 ndc  = float2(px.x / c4.x * 2.0 - 1.0, 1.0 - px.y / c4.y * 2.0);
-    float3 ray  = c0.xyz + c1.xyz * (ndc.x * c0.w) + c2.xyz * (ndc.y * c1.w);
-    float  zc   = sky ? 0.0 : viewZ(d);
-    float  dist = sky ? 1e4 : length(ray) * zc;
-    float3 rd   = ray / length(ray);
-    float3 q    = rd * (sky ? 600.0 : dist);
-    float3 SUN  = normalize(float3(-sin(c5.w * 6.2831853), cos(c5.w * 6.2831853), 0.12));
-    float  night = smoothstep(-0.05, -0.25, SUN.y);
-    gPx = int2(px);
-    float3 wm = 1.0, wa = 0.0;
-    [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, wm, wa);
-    WxFreeOut o;
-    if (wx0.x < 2.5 && wm.x > 0.999 && dot(wa, 1.0) < 0.0005) discard;   // plain rain on dry ground / the sky: nothing to lay over it
-    float3 m, a;
-    wxLine(sky, wm, wa, dist, rd, night, m, a);
-    o.add = float4(max(a + (ign(px.yx + 13.7) - 0.5) / 255.0, 0.0), 0.0);
-    o.mul = float4(m, 1.0);
-    return o;
+// ---- The thunderstorm (and rain on wet ground) in ONE coarse draw, without a copy of the frame (performance, 2026-12-30).
+// The storm's light used to be part of the full pass: copy the 4K frame, read it, rewrite every pixel, then the rain in
+// a second draw (4K: 163 -> 124 FPS at Fernando's settings). Between lightning strikes that light is, per pixel, a
+// darkening and tinting of what is there plus some grey of its own (the murk in the distance, the deck over the sky,
+// the gloss of wet ground), and the rain is a veil over that:
+//     out = frame * [m * (1 - veil.a)] + [a * (1 - veil.a) + veil.rgb]
+// The blend does this by itself (dual-source: out = add + frame * mul), so the frame is never copied and the draw is
+// shaded once per 2x2 pixels at 4K, as the rain always was - the frame's own detail stays pin sharp, because it is
+// only multiplied.
+//  * The grade also pulls colours toward grey by their luminance (the steel-blue storm world: sand turns grey, not
+//    khaki). The blend cannot see the pixel, so the draw reads a half-size picture of this frame (PSWorldFxLow, drawn
+//    just before) for the colour AROUND the pixel: m and a are the exact grade's line, per channel, through a darker
+//    and a brighter shade of that colour (the frame is gamma 2, the grade works in linear light). A pixel of the
+//    colour around it lands exactly where the full pass puts it; a darker or brighter shade of it too (no glow leaks
+//    from a bright floor onto a dark block: black stays black); only a speck of another hue keeps a little of its own.
+//  * So that coarse shading never smears the sky's deck over a tree's edge, the draw comes in two halves split by the
+//    depth TEST (per pixel): the sky's pixels (c8.w = 2) and the world's (c8.w = 3); a world block of 2x2 pixels
+//    takes its nearest depth.
+//  * A lightning strike (flash, bolt, impact frame: brighter than the frame, monochrome) is drawn by the full pass for
+//    its second and a half.
+float3 wxLookAt(float3 c, bool sky, float3 wm, float3 wa, float dist, float3 rd, float night) {   // c: stored (gamma 2)
+    float3 L = c * c * wm + wa;
+    if (wx0.x > 2.5) L = stormGrade(L, sky, dist, rd, night);
+    return sqrt(max(L, 0.0));
 }
-
-// ---- The whole storm in ONE coarse draw (performance, 2026-12-30): the light above AND the falling rain, laid over
-// the frame together: out = frame * [m * (1 - veil.a)] + [a * (1 - veil.a) + veil.rgb]. Shaded once per 2x2 pixels
-// at 4K like the rain always was. So that the coarse shading never smears the sky's deck over a tree's edge (or the
-// world's fog over the sky), the draw comes in two halves split by the depth TEST, which is still per pixel: the sky's
-// pixels (c8.w = 2) and the world's (c8.w = 3); a world block takes the nearest depth of its 2x2 pixels.
+struct WxFreeOut { float4 add : SV_Target0; float4 mul : SV_Target1; };
 WxFreeOut PSWorldFxWxOne(VSOut i) {
     float2 px   = i.pos.xy;
     bool   halfSky = c8.w > 1.5 && c8.w < 2.5;
@@ -2970,7 +2927,19 @@ WxFreeOut PSWorldFxWxOne(VSOut i) {
     [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, wm, wa);
     float3 m = 1.0, a = 0.0;
     bool const look = wx0.x > 2.5 || wm.x < 0.999 || dot(wa, 1.0) > 0.0005;
-    [branch] if (look) wxLine(sky, wm, wa, dist, rd, night, m, a);
+    [branch] if (look) {
+        float2 uv = clamp(px / c4.xy, 2.5 / c4.xy, 1.0 - 2.5 / c4.xy);
+        float3 cB = gLow.SampleLevel(gLin, uv, 0.0).rgb;                    // the frame around this pixel (stored values)
+        cB = max(cB, 0.02);
+        float3 c1 = cB * 0.70, c2 = min(cB * 1.30, 1.0);
+        float3 g1 = wxLookAt(c1, sky, wm, wa, dist, rd, night);
+        float3 g2 = wxLookAt(c2, sky, wm, wa, dist, rd, night);
+        m = (g2 - g1) / max(c2 - c1, 1e-3);
+        a = g1 - m * c1;
+        float3 mo = g2 / max(c2, 1e-3);            // where the line would start below black: through black and the upper point
+        m = lerp(m, mo, step(a, 0.0)); a = max(a, 0.0);
+        m = saturate(m);
+    }
     float4 veil = 0;
     weather(rd, dist, c2.w, night, veil);
     if (!look && veil.a < 0.002) discard;
@@ -2978,6 +2947,12 @@ WxFreeOut PSWorldFxWxOne(VSOut i) {
     o.add = float4(max(a * (1.0 - veil.a) + veil.rgb + (ign(px.yx + 13.7) - 0.5) / 255.0, 0.0), 0.0);
     o.mul = float4(m * (1.0 - veil.a), 1.0);
     return o;
+}
+// the half-size picture of the frame for the draw above: t6 = the game's colour target, each output pixel the average
+// of its 2x2 pixels (one bilinear tap between them)
+float4 PSWorldFxLow(VSOut i) : SV_Target {
+    float2 uv = min(i.pos.xy * 2.0 / c4.xy, 1.0 - 0.5 / c4.xy);
+    return float4(gLow.SampleLevel(gLin, uv, 0.0).rgb, 1.0);
 }
 
 // ---- the soft overlay: Ambience's drifting lights and Weather's falling rain / snow / embers, on their own.

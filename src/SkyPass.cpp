@@ -155,14 +155,14 @@ struct AtmosSet {
     bool  any() const { return (haze && hStrength > 0.0f) || (mist && mDensity > 0.0f) || (amb && aAmount > 0.0f) || events() || cosmetics() || post() || bo; }
 };
 // [Performance switches, 2026-12-29] config/WfxDev.txt (optional, read about once a second; for A/B measurements):
-//   wx_free 0|1       rain / storm light laid over the frame by the blend, no frame copy (default 1)
+//   wx_free 0|1       the storm's light + its rain (and wet ground without the mirror) laid over the frame by the blend
+//                     in one coarse draw, no frame copy (default 1; 0 = the full pass, as before)
 //   skip_colour 0|1   no 4K colour copy on frames where no draw reads it (default 1)
-//   depth_direct 0|1  read the game's depth buffer in place instead of copying it (default 0 until it is proven on more GPUs)
-//   wet_lite -1|0|1   puddles without the screen-space mirror: -1 = as the Weather module says (Atmos.txt wx_wetlite)
-//   wx_merge 0|1      the storm's light and its rain in one coarse draw (default 1)
+//   depth_direct 0|1  rain / snow overlay alone: read the game's depth buffer in place instead of copying it (default 0, experiment)
 //   skip_draws 0|1    measurement only: the copies are made but the rain / storm draws are left out
-struct WfxDev { bool wxFree = true, skipColour = true, depthDirect = false, wxMerge = true, skipDraws = false; int wetLite = -1; };
-std::atomic<int>      gDevBits{1 | 2 | 8};  // 1 wxFree, 2 skipColour, 4 depthDirect, 8 wxMerge, 16 skipDraws
+//   wet_lite -1|0|1   puddles without the screen-space mirror: -1 = as the Weather module says (Atmos.txt wx_wetlite)
+struct WfxDev { bool wxFree = true, skipColour = true, depthDirect = false, skipDraws = false; int wetLite = -1; };
+std::atomic<int>      gDevBits{1 | 2};      // 1 wxFree, 2 skipColour, 4 depthDirect, 16 skipDraws
 std::atomic<int>      gDevWetLite{-1};
 std::mutex            gAtmosMutex;
 AtmosSet              gAtmos;
@@ -197,17 +197,17 @@ void pollAtmos() {
         std::error_code dec;
         auto const df = gAtmosFile.parent_path() / "WfxDev.txt";
         auto const dt = std::filesystem::last_write_time(df, dec);
-        if (dec) { if (devHad) { devHad = false; gDevBits = 1 | 2 | 8; gDevWetLite = -1; ll_shim::info("[RF] WfxDev.txt gone: performance switches back to their defaults"); } }
+        if (dec) { if (devHad) { devHad = false; gDevBits = 1 | 2; gDevWetLite = -1; ll_shim::info("[RF] WfxDev.txt gone: performance switches back to their defaults"); } }
         else if (!devHad || dt != devT) {
             devHad = true; devT = dt;
             WfxDev d; std::ifstream din(df); std::string dk; int dv = 0;
             while (din >> dk >> dv) {
                 if (dk == "wx_free") d.wxFree = dv != 0; else if (dk == "skip_colour") d.skipColour = dv != 0;
                 else if (dk == "depth_direct") d.depthDirect = dv != 0; else if (dk == "wet_lite") d.wetLite = std::clamp(dv, -1, 1);
-                else if (dk == "wx_merge") d.wxMerge = dv != 0; else if (dk == "skip_draws") d.skipDraws = dv != 0;
+                else if (dk == "skip_draws") d.skipDraws = dv != 0;
             }
-            gDevBits = (d.wxFree ? 1 : 0) | (d.skipColour ? 2 : 0) | (d.depthDirect ? 4 : 0) | (d.wxMerge ? 8 : 0) | (d.skipDraws ? 16 : 0); gDevWetLite = d.wetLite;
-            ll_shim::info("[RF] WfxDev.txt: wx_free " + std::to_string(d.wxFree) + ", skip_colour " + std::to_string(d.skipColour) + ", depth_direct " + std::to_string(d.depthDirect) + ", wx_merge " + std::to_string(d.wxMerge) + ", skip_draws " + std::to_string(d.skipDraws) + ", wet_lite " + std::to_string(d.wetLite));
+            gDevBits = (d.wxFree ? 1 : 0) | (d.skipColour ? 2 : 0) | (d.depthDirect ? 4 : 0) | (d.skipDraws ? 16 : 0); gDevWetLite = d.wetLite;
+            ll_shim::info("[RF] WfxDev.txt: wx_free " + std::to_string(d.wxFree) + ", skip_colour " + std::to_string(d.skipColour) + ", depth_direct " + std::to_string(d.depthDirect) + ", skip_draws " + std::to_string(d.skipDraws) + ", wet_lite " + std::to_string(d.wetLite));
         }
     }
     lastPoll = n;
@@ -1319,13 +1319,10 @@ ComPtr<ID3D12PipelineState> makeWfxPso(ID3D12Device* dev, GamePso const& g, bool
     // builds of the pass: without the Novak Glass rim (Cloud Sea never pays for its registers) and with it - and each
     // again with the death scenes (80-odd kill animations, the pass's biggest code by far), used only on frames where
     // a kill is playing, so every other frame runs the lean pass
-    // wx: 1 = rain / storm light laid over the frame by a dual-source blend (no frame copy), 2 = the same reading the
-    //     game's depth in place, 3 = the soft overlay reading the game's depth in place
-    //     4 = the storm's light + rain in one coarse draw (depthMode 1 / 2: its sky / world half), 5 = the same reading the game's depth in place
+    // wx: 3 = the soft overlay reading the game's depth in place, 4 = the storm's light + rain in one coarse draw laid over
+    //     the frame by a dual-source blend (depthMode 1 / 2: its sky / world half), 6 = the half-size picture of the frame it reads
     if (wx == 4) d.PS = {rf::worldfx::shaders::PSWorldFxWxOne, sizeof rf::worldfx::shaders::PSWorldFxWxOne};
-    else if (wx == 5) d.PS = {rf::worldfx::shaders::PSWorldFxWxOneD, sizeof rf::worldfx::shaders::PSWorldFxWxOneD};
-    else if (wx == 1) d.PS = {rf::worldfx::shaders::PSWorldFxWxFree, sizeof rf::worldfx::shaders::PSWorldFxWxFree};
-    else if (wx == 2) d.PS = {rf::worldfx::shaders::PSWorldFxWxFreeD, sizeof rf::worldfx::shaders::PSWorldFxWxFreeD};
+    else if (wx == 6) d.PS = {rf::worldfx::shaders::PSWorldFxLow, sizeof rf::worldfx::shaders::PSWorldFxLow};
     else if (wx == 3) d.PS = {rf::worldfx::shaders::PSWorldFxAtmosSoftD, sizeof rf::worldfx::shaders::PSWorldFxAtmosSoftD};
     else if (fade) d.PS = {rf::worldfx::shaders::PSWorldFxFade, sizeof rf::worldfx::shaders::PSWorldFxFade};   // [Sky] crossfade (shaders/worldfx_fade.hlsl)
     else if (atmosSoft) d.PS = {rf::worldfx::shaders::PSWorldFxAtmosSoft, sizeof rf::worldfx::shaders::PSWorldFxAtmosSoft};   // Ambience + Weather particles, added over the frame
@@ -1351,7 +1348,7 @@ ComPtr<ID3D12PipelineState> makeWfxPso(ID3D12Device* dev, GamePso const& g, bool
         auto& r0 = d.BlendState.RenderTarget[0];
         r0.BlendEnable = TRUE, r0.SrcBlend = D3D12_BLEND_ONE, r0.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
     }
-    if (wx == 1 || wx == 2 || wx == 4 || wx == 5) {   // frame * m + a: the shader's second output is the multiplier (one render target only)
+    if (wx == 4) {   // frame * m + a: the shader's second output is the multiplier (one render target only)
         auto& r0 = d.BlendState.RenderTarget[0];
         r0.BlendEnable = TRUE, r0.SrcBlend = D3D12_BLEND_ONE, r0.DestBlend = D3D12_BLEND_SRC1_COLOR;
     }
@@ -1365,6 +1362,13 @@ ComPtr<ID3D12PipelineState> makeWfxPso(ID3D12Device* dev, GamePso const& g, bool
     for (UINT i = 0; i < g.numRt; ++i) d.RTVFormats[i] = g.rtv[i];
     d.DSVFormat  = g.dsv;
     d.SampleDesc = g.sample;
+    if (wx == 6) {   // our own half-size target: one RGBA8 target, no depth
+        d.NumRenderTargets = 1; d.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        for (UINT i = 1; i < 8; ++i) d.RTVFormats[i] = DXGI_FORMAT_UNKNOWN;
+        d.DSVFormat = DXGI_FORMAT_UNKNOWN; d.SampleDesc = {1, 0};
+        d.BlendState.IndependentBlendEnable = FALSE;
+        d.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    }
     if (atmosDepth && g.dsv != DXGI_FORMAT_UNKNOWN) {   // [Cape] the pass writes depth: the scene's own back, the cloth's where it hangs in front
         d.DepthStencilState.DepthEnable    = TRUE;
         d.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
@@ -1436,8 +1440,9 @@ ID3D12PipelineState* derived(ID3D12Device* dev, GamePso const& g, int which) { /
             made.push_back({psoKey(g, 1), ok ? work.quads : nullptr});
         } else
             // World FX: 5 Cloud Sea, 6 glass, 7 / 8 glass sky / terrain halves; +10 the same with the death scenes
-            made.push_back({key, which >= 27 && which <= 30 ? makeWfxPso(d.Get(), g, false, which == 28 ? 1 : which == 29 ? 2 : 0, false, false, false, false, false, false, which == 30 ? 5 : 4)   // 27 one draw, 28 / 29 its sky / world halves, 30 depth in place
-                           : which >= 24 && which <= 26 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, false, which - 23) : which == 23 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, true) : which == 22 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, true) : which == 20 ? makeWfxPso(d.Get(), g, false, 0, false, false, true, true) : which == 19 ? makeWfxPso(d.Get(), g, false, 0, false, false, true) : which == 9 ? makeWfxPso(d.Get(), g, false, 0, false, true) : which >= 5 ? makeWfxPso(d.Get(), g, which % 10 >= 6, which % 10 == 7 ? 1 : which % 10 == 8 ? 2 : 0, which >= 15)
+            made.push_back({key, which == 28 || which == 29 ? makeWfxPso(d.Get(), g, false, which == 28 ? 1 : 2, false, false, false, false, false, false, 4)   // the one-draw storm: its sky / world halves
+                           : which == 31 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, false, 6)                                           // the half-size picture of the frame
+                           : which == 26 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, false, 3) : which == 23 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, true) : which == 22 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, true) : which == 20 ? makeWfxPso(d.Get(), g, false, 0, false, false, true, true) : which == 19 ? makeWfxPso(d.Get(), g, false, 0, false, false, true) : which == 9 ? makeWfxPso(d.Get(), g, false, 0, false, true) : which >= 5 ? makeWfxPso(d.Get(), g, which % 10 >= 6, which % 10 == 7 ? 1 : which % 10 == 8 ? 2 : 0, which >= 15)
                                             : which == 4 ? makeWsPso(d.Get(), g) : makeExtraPso(d.Get(), g, which)});
         int const ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
         {
@@ -2306,7 +2311,7 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
     // ten seconds to build: the storm only darkened ~10 s after it was switched on, Cyberspace's start-up came ~13 s
     // late.) One after another, smallest first, so a worker is never building more than one.
     if (!g.vv && g.numRt >= 1) {
-        static const int warm[] = {23, 24, 28, 29, 19, 9, 22};
+        static const int warm[] = {23, 28, 29, 31, 19, 9, 22};
         for (int w : warm) if (!derived(dev.Get(), g, w)) break;
     }
     if (!domePso || !quadPso) { ++gSkipped; setStage2("preparing the sky pipeline (built in the background)"); return false; }
@@ -3151,7 +3156,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     // rewrites every pixel - only runs for the things that reshape the picture (haze, mist, cosmetics, Chroma, Radiance,
     // Bokeh, Cyberspace, Cute World, wet / lava ground, a lightning flash, hit / jump effects).
     bool const softOn = atmosNeed && ((atm.amb && atm.aAmount > 0.f) || atm.wx);
-    bool wxFull = false, wxFreeWant = false, wxEmu = false;
+    bool wxFull = false, oneCand = false;
     int const devBits = gDevBits.load(std::memory_order_relaxed);
     bool const wetLite = gDevWetLite.load(std::memory_order_relaxed) >= 0 ? gDevWetLite.load(std::memory_order_relaxed) != 0 : atm.wxWetLite;
     if (atm.wx) {
@@ -3163,12 +3168,18 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
                 int64_t const wall = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                 strike = wall - atm.wxStrike >= 0 && wall - atm.wxStrike < 1600;
             }
-            // [Copy-free, 2026-12-29] between strikes the storm's light (and wet ground without the mirror) is laid over
-            // the frame by the blend alone: no frame copy, no full-rate rewrite (shaders/worldfx_atmos.hlsl PSWorldFxWxFree)
+            // [One coarse draw, 2026-12-30] between strikes the storm's light, its rain (and wet ground without the
+            // mirror) are laid over the frame by the blend alone: no frame copy, no full-rate rewrite
+            // (shaders/worldfx_atmos.hlsl PSWorldFxWxOne). It reads a half-size picture of the frame, so the game's colour
+            // target has to be one a shader can sample; with Ambience on the lights and the rain keep their own overlay.
             bool const look = atm.wxMode > 2.5f || atm.wxWet > 0.f;   // there is something to lay over the frame
-            wxEmu = (devBits & 1) && g.numRt == 1 && (atm.wxWet <= 0.f || wetLite);
             if (strike) wxFull = true;
-            else if (look) { if (wxEmu) wxFreeWant = true; else wxFull = true; }
+            else if (look) {
+                bool const fmtOk = rd.Format == DXGI_FORMAT_R8G8B8A8_UNORM || rd.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || rd.Format == DXGI_FORMAT_B8G8R8A8_UNORM || rd.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
+                oneCand = (devBits & 1) && fmtOk && !(rd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE) && g.numRt == 1 && g.dsv != DXGI_FORMAT_UNKNOWN && calls.setRts && rt0 && dsv &&
+                          (atm.wxWet <= 0.f || wetLite) && !(atm.amb && atm.aAmount > 0.f);
+                if (!oneCand) wxFull = true;
+            }
         }
     }
     bool const fullMain = (atm.haze && atm.hStrength > 0.f) || (atm.mist && atm.mDensity > 0.f) || atm.cosmetics() || atm.chroma || atm.rad || atm.bk || atm.cy || atm.cu || wxFull;
@@ -3189,7 +3200,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             }
         }
         fullNeed = atmosNeed;          // one of them is playing: the full pass draws it
-        atmosNeed = fullNeed || softOn || wxFreeWant;
+        atmosNeed = fullNeed || softOn;
     }
     // [Cape] with the cape on, the pass also writes depth (where the cloth hangs) so later draws - Glass Armor - go behind
     // it; only while the world's depth is writable here
@@ -3199,15 +3210,17 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     bool const softSplit = softPso != nullptr;
     bool const fullDraw  = fullNeed || (softOn && !softSplit);
     ID3D12PipelineState* ap = atmosNeed && fullDraw ? derived(dev.Get(), g, capeDepth ? 20 : 19) : nullptr;   // Haze + Mist
-    // the copy-free rain / storm light: when the full pass is not drawing (it draws the same look itself when it is) -
-    // or cannot draw yet (its pipeline is still being built: the storm does not wait for it)
-    ID3D12PipelineState* freePso = atm.wx && wxEmu && (wxFreeWant || wxFull) && (!fullDraw || !ap) ? derived(dev.Get(), g, 24) : nullptr;
-    if (freePso && !(atm.wxMode > 2.5f || atm.wxWet > 0.f)) freePso = nullptr;
-    bool const wxFree = freePso != nullptr;
+    // the one-draw storm: on frames where the full pass is not drawing (it draws the same light itself when it is)
+    ID3D12PipelineState* oneSky = nullptr; ID3D12PipelineState* oneTer = nullptr; ID3D12PipelineState* lowPso = nullptr;
+    bool oneDraw = oneCand && softSplit && !fullDraw;
+    if (oneDraw) {
+        oneSky = derived(dev.Get(), g, 28); oneTer = derived(dev.Get(), g, 29); lowPso = derived(dev.Get(), g, 31);
+        if (!oneSky || !oneTer || !lowPso) oneDraw = false;   // (being built - a moment: until then only the rain falls)
+    }
     // prewarm: the cape's depth variant takes ~2 s to build (worker) - start it with the plain one, so the cape is
     // there the moment it's switched on instead of popping in a couple of seconds late
     if (fullNeed && !capeDepth) (void)derived(dev.Get(), g, 20);
-    if (!ap && !softSplit && !wxFree) atmosNeed = false;
+    if (!ap && !softSplit) atmosNeed = false;
     // F6 "Test bed" / config/Test.txt "bed": taken here, before the match-only decision (it used to be taken inside the
     // look's own block, which a sky without World FX only enters once a bed is already standing: the test never began)
     if (gTestBedReq.exchange(0)) {
@@ -3224,7 +3237,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     bool const blendNeed = blendA > 0.0f;
     if (blendNeed) rf::postfx::noteWorldBlur();                                // the Present-time blur stays off
     if (blurOnly && !blurNeed && !blendNeed && !atmosNeed && !matchOnly && gFadeStage.load() == 0) {   // nothing to draw: the frame counts as done (and the pass's anchors learn from it)
-        if (gAtmosOn.load(std::memory_order_relaxed) && !ap && !softSplit && !wxFree) { wfxStatus("building the haze / mist pipeline (in the background)"); return false; }
+        if (gAtmosOn.load(std::memory_order_relaxed) && !ap && !softSplit) { wfxStatus("building the haze / mist pipeline (in the background)"); return false; }
         if (blurFrac > 0.0f && !bp) { wfxStatus("building the motion blur pipeline (in the background)"); return false; }
         {   // the grab copies out of the colour target as a render target: only when it is one here (see the states note below)
             int const in = rf::glassarmor::stateInList(list, rt);
@@ -3300,33 +3313,48 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     bool const lookDraws  = !blurOnly || matchDraw;
     bool const softAdds0  = softSplit && ((atm.amb && atm.aAmount > 0.f) || (atm.wx && atm.wxMode > 1.5f && atm.wxMode < 2.5f));
     bool const colourNeed = !(devBits & 2) || lookDraws || (ap && fullDraw) || blurNeed || blendNeed || gFadeStage.load() != 0 || softAdds0 || rf::pano::capturing();
-    ID3D12PipelineState* freeD = nullptr; ID3D12PipelineState* softD = nullptr;
-    bool depthDirect = (devBits & 4) && !colourNeed && (wxFree || softSplit) && g.numRt == 1 && calls.setRts && rt0 && dsv &&
-                       !(dd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE);   // (R24G8_TYPELESS or D24_UNORM_S8_UINT: D3D12 lets a depth format be read through its R24 view)
-    // the storm's light and its rain in one coarse draw (two halves by the depth test), when nothing else needs the two apart
-    bool oneDraw = (devBits & 8) && wxFree && softSplit && !softAdds0 && !(ap && fullDraw);
-    ID3D12PipelineState* oneSky = nullptr; ID3D12PipelineState* oneTer = nullptr; ID3D12PipelineState* oneD = nullptr;
-    if (depthDirect) {
-        if (oneDraw) oneD = derived(dev.Get(), g, 30);
-        else { if (wxFree) freeD = derived(dev.Get(), g, 25); if (softSplit) softD = derived(dev.Get(), g, 26); }
-        if (oneDraw ? !oneD : ((wxFree && !freeD) || (softSplit && !softD))) depthDirect = false;   // (being built: this frame copies as before)
+    // the one-draw storm's half-size picture of the frame (our own target) + its views
+    static ComPtr<ID3D12Resource> lowTex; static UINT lowW = 0, lowH = 0; static ComPtr<ID3D12DescriptorHeap> lowRtvHeap;
+    if (oneDraw) {
+        UINT const w2 = (UINT(rd.Width) + 1) / 2, h2 = (rd.Height + 1) / 2;
+        if (!lowRtvHeap) {
+            D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV; hd.NumDescriptors = 1;
+            if (FAILED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&lowRtvHeap)))) oneDraw = false;
+        }
+        if (oneDraw && (!lowTex || lowW != w2 || lowH != h2)) {
+            D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+            D3D12_RESOURCE_DESC td{};
+            td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; td.Width = w2; td.Height = h2; td.DepthOrArraySize = 1; td.MipLevels = 1;
+            td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1; td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+            ComPtr<ID3D12Resource> nt;
+            if (FAILED(dev->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&nt)))) oneDraw = false;
+            else {
+                std::lock_guard l(gWfxMutex);
+                if (lowTex) gGrave.push_back(lowTex);   // still referenced by frames in flight
+                lowTex = nt; lowW = w2; lowH = h2;
+                dev->CreateRenderTargetView(lowTex.Get(), nullptr, lowRtvHeap->GetCPUDescriptorHandleForHeapStart());
+            }
+        }
     }
-    if (oneDraw && !depthDirect) {
-        oneSky = derived(dev.Get(), g, 28); oneTer = derived(dev.Get(), g, 29);
-        if (!oneSky || !oneTer || g.dsv == DXGI_FORMAT_UNKNOWN) oneDraw = false;
+    ID3D12PipelineState* softD = nullptr;
+    bool depthDirect = (devBits & 4) && !colourNeed && softSplit && !oneDraw && g.numRt == 1 && calls.setRts && rt0 && dsv &&
+                       !(dd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE);   // (R24G8_TYPELESS or D24_UNORM_S8_UINT: D3D12 lets a depth format be read through its R24 view)
+    if (depthDirect) {
+        softD = derived(dev.Get(), g, 26);
+        if (!softD) depthDirect = false;   // (being built: this frame copies as before)
     }
     static ComPtr<ID3D12DescriptorHeap> depthHeap; static UINT depthSlot = 0;
-    if (depthDirect && !depthHeap) {
+    if ((depthDirect || oneDraw) && !depthHeap) {   // our views of the game's depth / colour target (a ring of 16: frames still in flight keep theirs)
         D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors = 16; hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-        if (FAILED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&depthHeap)))) depthDirect = false;
+        if (FAILED(dev->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&depthHeap)))) { depthDirect = false; oneDraw = false; }
     }
     {
         static int lastMode = -1, notes = 0;
-        int const mode = (depthDirect ? 4 : 0) | (colourNeed ? 1 : 0) | (wxFree ? 2 : 0) | (oneDraw ? 8 : 0);
+        int const mode = (depthDirect ? 4 : 0) | (colourNeed ? 1 : 0) | (oneDraw ? 8 : 0);
         if (mode != lastMode && notes < 60) {
             lastMode = mode; ++notes;
             ll_shim::info(std::string("[RF] World FX pass: ") + (depthDirect ? "depth read in place, no copies" : colourNeed ? "colour + depth copied" : "depth copied, no colour copy") +
-                          (wxFree ? ", rain / storm light by the blend" : "") + (oneDraw ? ", with its rain in one coarse draw" : "") + " (depth format " + std::to_string(int(dd.Format)) + ", flags " + std::to_string(int(dd.Flags)) + ")");
+                          (oneDraw ? ", storm light + rain in one coarse draw" : "") + " (colour format " + std::to_string(int(rd.Format)) + ", depth format " + std::to_string(int(dd.Format)) + ", flags " + std::to_string(int(dd.Flags)) + ")");
         }
     }
     D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
@@ -3351,7 +3379,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     if (depthDirect) {
         rf::dred::crumb(list, "World FX pass, depth in place: colour state / depth state / w<<32|h", rtState, dsState, (rd.Width << 32) | rd.Height);
         UINT const inc = dev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-        UINT const slot = depthSlot++ & 15u;                    // (a ring: frames still in flight keep their own view)
+        UINT const slot = depthSlot++ % 14u;                    // (a ring: frames still in flight keep their own view; 15 is the half-size picture)
         D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
         sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         sv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; sv.Texture2D.MipLevels = 1;
@@ -3495,6 +3523,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
         } else {
             list->SetGraphicsRootShaderResourceView(1, sb->GetGPUVirtualAddress());
             list->SetGraphicsRootShaderResourceView(2, db->GetGPUVirtualAddress());
+            if (oneDraw) { ID3D12DescriptorHeap* dh[] = {depthHeap.Get()}; calls.setHeaps(list, 1, dh); }
         }
         calls.setTopo(list, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     }
@@ -3865,7 +3894,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             for (int k = 0; k < 3; ++k) { a[24 + k] = lin(atm.hA[k]); a[28 + k] = lin(atm.hB[k]); a[36 + k] = lin(atm.mC[k]); }
             a[27] = atm.haze ? atm.hStrength : 0.f; a[31] = atm.hHeight;
             a[32] = atm.hClear; a[33] = atm.hDrift; a[34] = atm.hGlow;
-            a[35] = wxEmu ? 1.f : 0.f;                              // the rain / storm light between strikes is the copy-free look (the full pass draws the same one)
+            a[35] = 0.f;                                            // (which half the one-draw storm draws: set at its draws)
             a[39] = atm.mist ? atm.mDensity : 0.f;
             a[40] = atm.mHeight; a[41] = atm.mClear; a[42] = atm.mDrift; a[43] = atm.mRays;
             list->SetGraphicsRootConstantBufferView(4, va);
@@ -3873,11 +3902,6 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             if (ap && fullDraw && !depthDirect) {
                 if (atm.wx && atm.wxMode > 2.5f) gStormPassUp = true;
                 calls.setPso(list, ap);
-                calls.draw(list, 3, 1, 0, 0);
-                sceneDirty = true;
-            } else if (wxFree && !oneDraw && !(devBits & 16)) {   // rain / storm light between strikes: one blended draw, the frame is never read
-                if (atm.wx && atm.wxMode > 2.5f) gStormPassUp = true;
-                calls.setPso(list, depthDirect ? freeD : freePso);
                 calls.draw(list, 3, 1, 0, 0);
                 sceneDirty = true;
             }
@@ -3904,12 +3928,40 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
                     if (vrs != 1 || FAILED(list->QueryInterface(IID_PPV_ARGS(&s5)))) s5.Reset();
                 }
                 if (s5) s5->RSSetShadingRate(rate == 1 ? D3D12_SHADING_RATE_2X1 : D3D12_SHADING_RATE_2X2, nullptr);
-                if (oneDraw && depthDirect) {              // (no depth bound: one draw, sky / world told apart by the depth it reads)
+                if (oneDraw) {
                     if (atm.wx && atm.wxMode > 2.5f) gStormPassUp = true;
-                    calls.setPso(list, oneD);
+                    // first the half-size picture of the frame (the game's colour target, sampled into our own target) ...
+                    UINT const inc = dev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+                    UINT const slot = depthSlot++ % 14u;            // (slots 0..13: the game's target; 15: our picture)
+                    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+                    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                    sv.Format = bgra ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM; sv.Texture2D.MipLevels = 1;
+                    auto ch = depthHeap->GetCPUDescriptorHandleForHeapStart(); ch.ptr += size_t(slot) * inc;
+                    dev->CreateShaderResourceView(rt, &sv, ch);
+                    static ID3D12Resource* lowViewOf = nullptr;
+                    if (lowViewOf != lowTex.Get()) {
+                        lowViewOf = lowTex.Get();
+                        D3D12_SHADER_RESOURCE_VIEW_DESC lv = sv; lv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+                        auto lh = depthHeap->GetCPUDescriptorHandleForHeapStart(); lh.ptr += size_t(15) * inc;
+                        dev->CreateShaderResourceView(lowTex.Get(), &lv, lh);
+                    }
+                    UINT64 const heapGpu = depthHeap->GetGPUDescriptorHandleForHeapStart().ptr;
+                    rf::dred::crumb(list, "one-draw storm: half-size picture: colour fmt / w<<32|h / low w<<32|h", UINT64(rd.Format), (rd.Width << 32) | rd.Height, (UINT64(lowW) << 32) | lowH);
+                    wfxBarrier(list, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                    wfxBarrier(list, lowTex.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                    calls.setRts(list, lowRtvHeap->GetCPUDescriptorHandleForHeapStart().ptr, 0);
+                    D3D12_VIEWPORT lvp{0.0f, 0.0f, float(lowW), float(lowH), 0.0f, 1.0f};
+                    list->RSSetViewports(1, &lvp);
+                    if (s5) s5->RSSetShadingRate(D3D12_SHADING_RATE_1X1, nullptr);
+                    calls.setTable(list, 5, heapGpu + UINT64(slot) * inc);
+                    calls.setPso(list, lowPso);
                     calls.draw(list, 3, 1, 0, 0);
-                } else if (oneDraw) {                      // the storm's light + its rain: the sky's pixels, then the world's
-                    if (atm.wx && atm.wxMode > 2.5f) gStormPassUp = true;
+                    wfxBarrier(list, lowTex.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                    wfxBarrier(list, rt, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                    calls.setRts(list, rt0, dsv);                   // the game's targets again
+                    // ... then the storm's light + its rain over the frame: the sky's pixels, then the world's
+                    if (s5) s5->RSSetShadingRate(rate == 1 ? D3D12_SHADING_RATE_2X1 : D3D12_SHADING_RATE_2X2, nullptr);
+                    calls.setTable(list, 5, heapGpu + UINT64(15) * inc);
                     D3D12_VIEWPORT vp{0.0f, 0.0f, float(rd.Width), float(rd.Height), 1.0f, 1.0f};   // every pixel at depth 1: the sky's depth
                     list->RSSetViewports(1, &vp);
                     a[35] = 2.f; calls.setConsts(list, 0, 44, a, 0);
@@ -3920,7 +3972,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
                     calls.draw(list, 3, 1, 0, 0);
                     vp.MinDepth = 0.0f;
                     list->RSSetViewports(1, &vp);
-                    a[35] = wxEmu ? 1.f : 0.f; calls.setConsts(list, 0, 44, a, 0);
+                    a[35] = 0.f; calls.setConsts(list, 0, 44, a, 0);
                 } else {
                     calls.setPso(list, depthDirect ? softD : softPso);
                     calls.draw(list, 3, 1, 0, 0);
