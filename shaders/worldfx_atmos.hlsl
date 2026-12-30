@@ -19,12 +19,12 @@ cbuffer C : register(b0) {
     float4 c0;  // xyz = camera forward, w = tan(fovx/2)
     float4 c1;  // xyz = camera right,   w = tan(fovy/2)
     float4 c2;  // xyz = camera up,      w = time (s)
-    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft), y = ground (world y), z = quality 0..1, w = frame seed
+    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft, 64 puddles without the screen-space mirror), y = ground (world y), z = quality 0..1, w = frame seed
     float4 c4;  // xy = target size, z = scene row pitch (bytes), w = depth row pitch (bytes)
     float4 c5;  // xyz = camera position (world, wrapped for noise), w = time of day (0 noon .. 1)
     float4 c6;  // haze colour A (linear), w = strength
     float4 c7;  // haze colour B (linear), w = height (blocks)
-    float4 c8;  // haze: x = clear radius, y = drift, z = glow, w = -
+    float4 c8;  // haze: x = clear radius, y = drift, z = glow, w = 1: the rain / storm light is the copy-free one (see wxLine) outside a lightning strike
     float4 c9;  // mist colour (linear), w = density
     float4 c10; // mist: x = height, y = clear radius, z = drift, w = rays
 };
@@ -96,7 +96,13 @@ ByteAddressBuffer gScene : register(t0);
 ByteAddressBuffer gDepth : register(t1);
 
 int2   clampPx(int2 p) { return clamp(p, int2(0, 0), int2(c4.xy) - 1); }
+#if DEPTH_TEX
+// (performance, 2026-12-29) the game's own depth buffer, read in place: no 4K copy of it into a buffer first
+Texture2D<float> gDepthT : register(t6);
+float  rawDepth(int2 p) { p = clampPx(p); return gDepthT.Load(int3(p, 0)); }
+#else
 float  rawDepth(int2 p) { p = clampPx(p); return float(gDepth.Load(uint(p.y) * uint(c4.w) + uint(p.x) * 4u) & 0xFFFFFFu) / 16777215.0; }
+#endif
 static int2 gPx;   // the pixel being shaded (for effects that read the scene under them)
 static float2 gPxF;  // the same as floats (its ddx tells a coarse shading rate)
 static const float CY_ON = 0.80;      // Cyberspace's start-up (cyTv): the tube is back on (it opens 0.58 - 0.95); from here the digital front walks out from you
@@ -1821,8 +1827,38 @@ float3 lavaGround(float3 L, int2 px, float3 P, float3 rd, float dist, float t) {
     float3 g = lerp(o, cooled, cover) + float3(1.0, 0.55, 0.15) * lsplash * 1.4;
     return lerp(L, lerp(o, g, up), kd);
 }
+// The cheap puddle (performance, 2026-12-29): everything the wet ground does except looking the frame up for a mirror
+// image - the ground darkens, turns glossy toward the sky's own colour (under a storm that is the near-black deck, lit
+// by a flash), and the rings run. It never reads the frame, so it comes as "L * wm + wa" and can be laid over the
+// frame by the blend alone.
+void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, out float3 wm, out float3 wa) {
+    wm = 1.0; wa = 0.0;
+    if (dist > wx1.x * 3.0) return;
+    float3 n = cross(posAt(px + int2(3, 0)) - posAt(px - int2(3, 0)), posAt(px + int2(0, 3)) - posAt(px - int2(0, 3)));
+    float nl = length(n);
+    if (nl < 1e-6) return;
+    n /= nl; if (dot(n, rd) > 0.0) n = -n;
+    float up = smoothstep(0.75, 0.93, n.y);
+    if (up <= 0.0) return;
+    float3 wp = c5.xyz + P;
+    float puddle = smoothstep(0.48, 0.72, vnoise2(wp.xz * 0.42 + 3.1));
+    float wetK = wx1.y * up * smoothstep(wx1.x * 3.0, wx1.x * 1.5, dist);
+    float3 skyC = lerp(float3(0.42, 0.48, 0.62), float3(0.03, 0.035, 0.06), night);
+    if (wx0.x > 2.5) skyC = lerp(skyC, float3(0.62, 0.66, 0.72) * 0.05, saturate(wx1.z * 1.2));   // the storm's deck is what the water shows
+    skyC += float3(0.7, 0.75, 0.95) * wxL.x * 0.6;
+    float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(-rd, n)), 5.0);
+    float dark = lerp(1.0, 0.55, wetK * (0.55 + 0.45 * puddle));
+    float mir  = saturate(wetK * (fres * (0.5 + 0.5 * puddle) + 0.62 * puddle));
+    float2 g = wp.xz * 1.7; float2 cl = floor(g), f = frac(g) - 0.5;
+    float h = frac(sin(dot(cl, float2(12.9898, 78.233))) * 43758.5453);
+    float ph = frac(t * (0.9 + 0.5 * h) * wx0.y + h);
+    float ring = exp(-pow((length(f - (h - 0.5) * 0.3) - ph * 0.42) / 0.03, 2.0)) * (1.0 - ph);
+    wm = dark * (1.0 - mir);
+    wa = skyC * mir + (skyC + 0.04) * ring * puddle * wetK * 0.9;
+}
 float3 wetGround(float3 L, int2 px, float3 P, float3 rd, float dist, float t, float night) {
     if (dist > wx1.x * 3.0) return L;
+    if ((uint(c3.x) & 64u) != 0u) { float3 wm, wa; wetLite(px, P, rd, dist, t, night, wm, wa); return L * wm + wa; }
     // (centred 3 px differences: the 1 px step on 24-bit depth gave noisy normals - most of the ground did not count
     //  as facing up, so it never got wet)
     float3 n = cross(posAt(px + int2(3, 0)) - posAt(px - int2(3, 0)), posAt(px + int2(0, 3)) - posAt(px - int2(0, 3)));
@@ -1951,6 +1987,23 @@ float3 stormImpact(float3 L, bool sky, float dist, float3 rd) {
     if (a < 0.065) return sky ? (1.0 - b).xxx : (0.10 * saturate((dist - 40.0) / 60.0)).xxx;
     float w = 0.62 + 0.38 * smoothstep(0.02, 0.22, lum3(L));
     return sky ? (0.0 + b).xxx : w.xxx;
+}
+
+// (the copy-free rain / storm light: see PSWorldFxWxFree)
+float3 wxLook(float3 L, bool sky, float3 wm, float3 wa, float dist, float3 rd, float night) {
+    L = L * wm + wa;
+    if (wx0.x > 2.5) L = stormGrade(L, sky, dist, rd, night);
+    return L;
+}
+void wxLine(bool sky, float3 wm, float3 wa, float dist, float3 rd, float night, out float3 m, out float3 a) {
+    float c1 = sky ? 0.16 : 0.22, c2 = sky ? 0.55 : 0.72;
+    float3 g1 = sqrt(max(wxLook((c1 * c1).xxx, sky, wm, wa, dist, rd, night), 0.0));
+    float3 g2 = sqrt(max(wxLook((c2 * c2).xxx, sky, wm, wa, dist, rd, night), 0.0));
+    m = (g2 - g1) / (c2 - c1);
+    a = g1 - m * c1;
+    float3 mo = g2 / c2;                       // where the line would start below black: through black and the bright level
+    m = lerp(m, mo, step(a, 0.0)); a = max(a, 0.0);
+    m = saturate(m);
 }
 
 
@@ -2806,7 +2859,20 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     }
     [branch] if (cu1.w > 0.5) outL = cuteWorld(outL, q, rd, sky ? 1e4 : dist, sky, t);
     [branch] if (wx1.w > 0.5 && (wx0.x < 0.5 || wxStorm)) {             // rain / thunderstorm: wet ground, lightning
+        float3 outL0 = outL;                                              // before the wet ground and the storm's light
         [branch] if (!sky && wx1.y > 0.0) outL = wetGround(outL, int2(px), q, rd, dist, t, night);
+        [branch] if (c8.w > 0.5 && (wxL.w < 0.0 || wxL.w > 1.0)) {
+            // the copy-free look (wxLine) is the storm between strikes: the full pass draws the very same one when it
+            // has to run (another effect is on), and eases from the strike's exact light back into it
+            float3 wm = 1.0, wa = 0.0;
+            float3 pre = outL0;
+            [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, t, night, wm, wa);
+            float3 m, a;
+            wxLine(sky, wm, wa, sky ? 1e4 : dist, rd, night, m, a);
+            float3 e = sqrt(max(pre, 0.0)) * m + a;
+            float3 exact = wxStorm ? stormGrade(outL, sky, sky ? 1e4 : dist, rd, night) : lightning(outL, rd, sky);
+            outL = lerp(exact, e * e, wxL.w < 0.0 ? 1.0 : smoothstep(1.0, 1.45, wxL.w));
+        } else
         if (wxStorm) outL = stormGrade(outL, sky, sky ? 1e4 : dist, rd, night);
         else outL = lightning(outL, rd, sky);
     }
@@ -2832,6 +2898,43 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 #else
     return float4(o, 1.0);
 #endif
+}
+
+// ---- Rain's and the thunderstorm's light WITHOUT a copy of the frame (performance, 2026-12-29).
+// The storm's light used to be part of the full pass: copy the 4K frame, read it, rewrite every pixel (storm at 4K:
+// 162 -> 128 FPS, most of it the copies). Between lightning strikes that light is, per pixel, a darkening and tinting
+// of what is there plus a little grey of its own (the murk in the distance, the deck over the sky, the gloss of wet
+// ground): "frame * m + a". The blend can do that by itself (dual-source: out = a + frame * m), so the draw never
+// reads the frame and nothing is copied.
+// The frame is stored in gamma 2 and the light works in linear, so m and a are fitted, per pixel, through the exact
+// look at two grey levels (a dark and a bright one); a grey pixel lands where the full pass puts it. What is lost: the
+// full pass also pulls colours toward grey by their own luminance, which no blend can do - colours stay a touch
+// stronger. A lightning strike (flash, bolt, impact frame: bright, monochrome, not a multiply) is drawn by the full
+// pass for its second and a half; the full pass eases back into this look over the strike's last half second, so the
+// hand-over cannot be seen.
+struct WxFreeOut { float4 add : SV_Target0; float4 mul : SV_Target1; };
+WxFreeOut PSWorldFxWxFree(VSOut i) {
+    float2 px   = i.pos.xy;
+    float  d    = rawDepth(int2(px));
+    bool   sky  = isSky(d);
+    float2 ndc  = float2(px.x / c4.x * 2.0 - 1.0, 1.0 - px.y / c4.y * 2.0);
+    float3 ray  = c0.xyz + c1.xyz * (ndc.x * c0.w) + c2.xyz * (ndc.y * c1.w);
+    float  zc   = sky ? 0.0 : viewZ(d);
+    float  dist = sky ? 1e4 : length(ray) * zc;
+    float3 rd   = ray / length(ray);
+    float3 q    = rd * (sky ? 600.0 : dist);
+    float3 SUN  = normalize(float3(-sin(c5.w * 6.2831853), cos(c5.w * 6.2831853), 0.12));
+    float  night = smoothstep(-0.05, -0.25, SUN.y);
+    gPx = int2(px);
+    float3 wm = 1.0, wa = 0.0;
+    [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, wm, wa);
+    WxFreeOut o;
+    if (wx0.x < 2.5 && wm.x > 0.999 && dot(wa, 1.0) < 0.0005) discard;   // plain rain on dry ground / the sky: nothing to lay over it
+    float3 m, a;
+    wxLine(sky, wm, wa, dist, rd, night, m, a);
+    o.add = float4(max(a + (ign(px.yx + 13.7) - 0.5) / 255.0, 0.0), 0.0);
+    o.mul = float4(m, 1.0);
+    return o;
 }
 
 // ---- the soft overlay: Ambience's drifting lights and Weather's falling rain / snow / embers, on their own.
