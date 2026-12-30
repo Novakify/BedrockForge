@@ -189,7 +189,7 @@ bool createStatic(ID3D12Device* device) {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 8, 0, 0, 0};
     D3D12_ROOT_PARAMETER   params[2]{};
     params[0].ParameterType            = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    params[0].Constants                = {0, 0, 48};
+    params[0].Constants                = {0, 0, 52};
     params[0].ShaderVisibility         = D3D12_SHADER_VISIBILITY_PIXEL;
     params[1].ParameterType            = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     params[1].DescriptorTable          = {1, &range};
@@ -297,7 +297,7 @@ void barrier(ID3D12GraphicsCommandList* l, ID3D12Resource* r, D3D12_RESOURCE_STA
     l->ResourceBarrier(1, &x);
 }
 
-struct Consts { float v[48]; };
+struct Consts { float v[52]; };
 
 void draw(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, UINT w, UINT h,
           UINT srcSlot, Consts const& c) {
@@ -307,7 +307,7 @@ void draw(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, D3D12_CPU_DESC
     l->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
     l->RSSetViewports(1, &vp);
     l->RSSetScissorRects(1, &sc);
-    l->SetGraphicsRoot32BitConstants(0, 48, c.v, 0);
+    l->SetGraphicsRoot32BitConstants(0, 52, c.v, 0);
     l->SetGraphicsRootDescriptorTable(1, srvGpu(srcSlot));
     l->DrawInstanced(3, 1, 0, 0);
 }
@@ -372,6 +372,18 @@ float motionBlurMove() { return gBlurMove.load(std::memory_order_relaxed); }
 float motionBlurStyle() { return gBlurStyle.load(std::memory_order_relaxed); }
 float motionBlurWanted() { return gBlurWanted.load(std::memory_order_relaxed); }
 void  noteWorldBlur() { gWorldBlurAt.store(msNow(), std::memory_order_relaxed); }
+namespace {
+std::atomic<int64_t> gTvAt{0};          // when World FX last reported the start-up
+std::atomic<float>   gTvAge{-1.0f};     // its age then (s)
+std::atomic<float>   gTvCol[3];
+std::atomic<int64_t> gTvOkAt{0};        // the last frame the post pass was able to run
+}
+bool tvReady() { return msNow() - gTvOkAt.load(std::memory_order_relaxed) < 250; }
+void noteTv(float age, float const rgb[3]) {
+    for (int k = 0; k < 3; ++k) gTvCol[k].store(rgb[k], std::memory_order_relaxed);
+    gTvAge.store(age, std::memory_order_relaxed);
+    gTvAt.store(msNow(), std::memory_order_relaxed);
+}
 bool showcasePose(float& blend, float& yaw, float& pitch, float& radius) {
     if (!gUi.enabled || !gUi.director) return false;
     // render path + client tick both call this: fresh = BF published within the last ~0.4 s (wall clock, no shared
@@ -410,12 +422,17 @@ bool record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
     gBlurStyle.store(gLinked && !gUi.custom && bf->active && bf->reserved[1] >= 1.0f ? bf->reserved[1] - 1.0f : -1.0f, std::memory_order_relaxed);   // 0 Smooth, 1 Streak (-1: not said)
     gBlurWanted.store(!gUi.enabled ? 0.0f : gUi.custom ? gUi.motionBlur : (gLinked && bf->active ? bf->motionBlur : 0.0f), std::memory_order_relaxed);
     if (!gLinked) { gStatus = "waiting for Bedrock Forge"; gHavePrev = false; return false; }
+    gTvOkAt.store(msNow(), std::memory_order_relaxed);   // from here on the pass can draw Cyberspace's start-up
+    // [Cyberspace] the TV start-up World FX reported this frame (see PostFx.h)
+    float tvAge = gTvAge.load(std::memory_order_relaxed) + float(msNow() - gTvAt.load(std::memory_order_relaxed)) / 1000.0f;
+    bool const tv = msNow() - gTvAt.load(std::memory_order_relaxed) < 100 && gTvAge.load(std::memory_order_relaxed) >= 0.0f && tvAge < 1.5f;
     Dir const dir = readDirector(gUi.director);
     gDirOn = dir.on;
-    if (!bf->active && !gUi.custom && !dir.on) { gStatus = "idle (no world on screen or the pack has no postfx.json)"; gHavePrev = false; return false; }
+    if (!bf->active && !gUi.custom && !dir.on && !tv) { gStatus = "idle (no world on screen or the pack has no postfx.json)"; gHavePrev = false; return false; }
     if (gUi.custom && !bf->active && bf->frame == 0) { gHavePrev = false; return false; }
     Params p = gUi.custom ? Params{gUi.bloom, gUi.tiles, gUi.ca, gUi.caStyle, gUi.cas, gUi.motionBlur, bf->yaw, bf->pitch, bf->fov}
                           : Params{bf->bloom, bf->bloomTiles, bf->ca, bf->caStyle, bf->cas, bf->motionBlur, bf->yaw, bf->pitch, bf->fov};
+    if (!bf->active && !gUi.custom) p.bloom = p.ca = p.cas = p.motionBlur = 0;   // (only the start-up brought us here: no pack effects)
     bool const worldBlur = msNow() - gWorldBlurAt.load(std::memory_order_relaxed) < 150;
     if (worldBlur) p.motionBlur = 0;   // World FX drew it on the world (with depth, under the HUD): not twice
     if (dir.on) { // the Director's kicks ride on top of the pack's values
@@ -427,7 +444,7 @@ bool record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
             p.tiles = std::max(p.tiles, 3.0f);
         }
     }
-    if (!p.any() && !dir.on) { gStatus = "idle (all effects 0)"; return false; }
+    if (!p.any() && !dir.on && !tv) { gStatus = "idle (all effects 0)"; return false; }
     if (!gRoot && !createStatic(device)) return false;
     D3D12_RESOURCE_DESC bd = bb->GetDesc();
     if (!ensureSized(bd)) return false;
@@ -503,6 +520,8 @@ bool record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
     for (int k = 0; k < 3; ++k) c.v[40 + k] = dir.on ? dir.world[k] : 1;
     c.v[43] = dir.on ? dir.worldAmount : 0;
     c.v[44] = p.pitch * 0.01745329f; // camera pitch (radians, + = looking down): where the horizon is on screen
+    c.v[45] = tv ? 1.0f + std::max(tvAge, 0.0f) : 0.0f;
+    for (int k = 0; k < 3; ++k) c.v[48 + k] = gTvCol[k].load(std::memory_order_relaxed);
     gPrevYaw   = p.yaw;
     gPrevPitch = p.pitch;
     gHavePrev  = true;

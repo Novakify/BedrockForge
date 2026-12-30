@@ -23,6 +23,12 @@ void drawUi();
 /// Present-time blur then stays out of the way.
 float motionBlurWanted();
 void  noteWorldBlur();
+/// [Cyberspace] its TV start-up (the set switches off and comes back on, 1.5 s) is drawn here, on the finished frame,
+/// so the hand and the HUD go dark with the world. World FX asks tvReady() (the post pass ran last frame) and then
+/// reports the start-up's age every frame with noteTv(seconds since Cyberspace came on, phosphor tint - linear);
+/// while tvReady() is false World FX draws the start-up itself on the world, as before.
+bool  tvReady();
+void  noteTv(float age, float const rgb[3]);
 /// The Bedrock Forge Motion Blur module's "moving" share (0..1.5), -1 = it does not say (F6 World FX value applies).
 float motionBlurMove();
 float motionBlurStyle();   // BF Motion Blur style: 0 Smooth (frame blend), 1 Streak; -1 not said (F6 'blurstyle')
