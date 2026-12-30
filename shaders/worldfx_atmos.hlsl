@@ -100,13 +100,7 @@ int2   clampPx(int2 p) { return clamp(p, int2(0, 0), int2(c4.xy) - 1); }
 // target (in the downsample draw itself t6 is that target) - what the one-draw storm knows of the frame under it
 Texture2D<float4> gLow : register(t6);
 SamplerState      gLin : register(s0);
-#if DEPTH_TEX
-// (performance, 2026-12-29) the game's own depth buffer, read in place: no 4K copy of it into a buffer first
-Texture2D<float> gDepthT : register(t6);
-float  rawDepth(int2 p) { p = clampPx(p); return gDepthT.Load(int3(p, 0)); }
-#else
 float  rawDepth(int2 p) { p = clampPx(p); return float(gDepth.Load(uint(p.y) * uint(c4.w) + uint(p.x) * 4u) & 0xFFFFFFu) / 16777215.0; }
-#endif
 static int2 gPx;   // the pixel being shaded (for effects that read the scene under them)
 static float2 gPxF;  // the same as floats (its ddx tells a coarse shading rate)
 static const float CY_ON = 0.80;      // Cyberspace's start-up (cyTv): the tube is back on (it opens 0.58 - 0.95); from here the digital front walks out from you
