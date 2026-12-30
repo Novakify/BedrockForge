@@ -1593,13 +1593,20 @@ float3 wingsCape(float3 rd, float dist, float t, inout float4 over, inout float 
         float flap = wg1.z * (0.10 + 0.12 * cp2.z) * beat;
         float elev = wg1.z * (0.16 + 0.10 * cp2.z) * (0.5 + 0.5 * beat);       // the raised V on the up-beat
         float3 A0 = pl.xyz + up * 1.38 - fwd * 0.20;
+        // (Novak 2026-12-30: "the wings, they just clip out" looking straight down.) The wings were two flat sheets
+        // standing exactly upright behind the back: seen from above they were edge-on - two thin lines. They lean
+        // back now (a little always, like real wings; further the higher the camera stands over you), so from above
+        // you look down onto their faces.
+        float3 wSee = normalize(-(pl.xyz + up * 1.4));               // from the wing roots to the camera
+        float  wLean = 0.30 + 0.75 * saturate(wSee.y) * saturate(wSee.y);
+        float3 wUp = normalize(up * cos(wLean) - fwd * sin(wLean));
         [unroll] for (int sgn = -1; sgn <= 1; sgn += 2) {
             float fold = 0.22 + flap;                              // how far back the wing sweeps from the side (radians)
-            float3 wOpen = normalize(side * float(sgn) * cos(fold) * cos(elev) - fwd * sin(fold) * cos(elev) + up * sin(elev));
+            float3 wOpen = normalize(side * float(sgn) * cos(fold) * cos(elev) - fwd * sin(fold) * cos(elev) + wUp * sin(elev));
             float3 wShut = normalize(-up * 0.85 + side * float(sgn) * 0.25 - fwd * 0.45);   // folded: hanging down the back
             float3 w = normalize(lerp(wShut, wOpen, open));
             float3 A = A0 + side * float(sgn) * 0.10;
-            float3 X = normalize(lerp(side * float(sgn), up, saturate(open)));   // the wing plane's second axis (up when open)
+            float3 X = normalize(lerp(side * float(sgn), wUp, saturate(open)));   // the wing plane's second axis (up when open)
             float3 n = normalize(cross(w, X));
             float3 vax = normalize(cross(n, w));
             if (dot(vax, X) < 0.0) vax = -vax;
