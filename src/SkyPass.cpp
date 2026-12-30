@@ -7,6 +7,7 @@
 #include "D3D12Api.h"
 #include "SkyPass.h"
 
+#include <sstream>
 #include <cstddef>
 #include <deque>
 #include <map>
@@ -173,38 +174,77 @@ std::atomic<bool>     gAtmosOn{false};
 std::atomic<bool>     gStormLive{false};   // a thunderstorm is on, or still leaving (the pass keeps running until it has gone)
 std::atomic<bool>     gOwnRain{false};     // the Weather module is on rain / snow / thunderstorm (the game's own rain is left out)
 std::filesystem::path gAtmosFile;
-void pollAtmos() {
-    {   // [test] config/Test.txt: kill | impact | win | bed - run once (then renamed Test.done.txt): checks without the F6 panel
-        static int64_t lastTest = 0;
-        int64_t const nt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (nt - lastTest > 500 && !gAtmosFile.empty()) {
-            lastTest = nt;
+// [File reads off the frame, 2026-12-30] pollAtmos ran on a frame thread and touched the disk there: once a second a
+// stat of Atmos.txt and WfxDev.txt, twice a second one of Test.txt, and a read of Atmos.txt whenever Bedrock Forge had
+// rewritten it - which in a thunderstorm is every strike. A storm soak showed a 55 - 115 ms frame every two or three
+// minutes, always around a strike, that a no-effects run did not have. A small worker now does every file call and
+// hands the text over; the frame thread only parses a string it already holds.
+struct AtmosIo {
+    std::mutex  mu;
+    std::string atmos;   int atmosSerial = 0; bool atmosThere = false;
+    std::string dev;     int devSerial = 0;   bool devThere = false;
+    std::string test;    int testSerial = 0;
+};
+AtmosIo           gIo;
+std::atomic<bool> gIoStarted{false};
+std::string slurp(std::filesystem::path const& f) {
+    std::ifstream in(f, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+void atmosIoThread() {
+    std::filesystem::file_time_type aT{}, dT{}; bool aHad = false, dHad = false;
+    for (;;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        if (gAtmosFile.empty()) continue;
+        try {
             std::error_code ec;
-            auto const tf = gAtmosFile.parent_path() / "Test.txt";
+            auto const dir = gAtmosFile.parent_path();
+            auto const t = std::filesystem::last_write_time(gAtmosFile, ec);
+            if (ec) { if (aHad) { aHad = false; std::lock_guard l(gIo.mu); gIo.atmosThere = false; ++gIo.atmosSerial; } }
+            else if (!aHad || t != aT) {
+                std::string text = slurp(gAtmosFile);
+                if (text.empty()) continue;   // caught mid-write: next round
+                aHad = true; aT = t;
+                std::lock_guard l(gIo.mu); gIo.atmos = std::move(text); gIo.atmosThere = true; ++gIo.atmosSerial;
+            }
+            std::error_code dec;
+            auto const df = dir / "WfxDev.txt";
+            auto const dt = std::filesystem::last_write_time(df, dec);
+            if (dec) { if (dHad) { dHad = false; std::lock_guard l(gIo.mu); gIo.devThere = false; ++gIo.devSerial; } }
+            else if (!dHad || dt != dT) { dHad = true; dT = dt; std::string text = slurp(df); std::lock_guard l(gIo.mu); gIo.dev = std::move(text); gIo.devThere = true; ++gIo.devSerial; }
+            auto const tf = dir / "Test.txt";
             if (std::filesystem::exists(tf, ec)) {
                 std::string c;
                 { std::ifstream in(tf); std::getline(in, c); }
-                std::filesystem::remove(gAtmosFile.parent_path() / "Test.done.txt", ec);
-                std::filesystem::rename(tf, gAtmosFile.parent_path() / "Test.done.txt", ec);
+                std::filesystem::remove(dir / "Test.done.txt", ec);
+                std::filesystem::rename(tf, dir / "Test.done.txt", ec);
                 while (!c.empty() && (c.back() == '\r' || c.back() == ' ')) c.pop_back();
-                if (c == "kill") testKill(); else if (c == "impact") testImpact(); else if (c == "win") testVictory(); else if (c == "bed") testBed();
-                ll_shim::info("[RF] test: " + c);
+                std::lock_guard l(gIo.mu); gIo.test = std::move(c); ++gIo.testSerial;
             }
-        }
+        } catch (...) {}
     }
-    static int64_t lastPoll = 0;
-    static std::filesystem::file_time_type lastT{};
-    int64_t const n = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (n - lastPoll < 1000 || gAtmosFile.empty()) return;
-    {   // the performance switches (see WfxDev)
-        static std::filesystem::file_time_type devT{}; static bool devHad = false;
-        std::error_code dec;
-        auto const df = gAtmosFile.parent_path() / "WfxDev.txt";
-        auto const dt = std::filesystem::last_write_time(df, dec);
-        if (dec) { if (devHad) { devHad = false; gDevBits = 1 | 2; gDevWetLite = -1; ll_shim::info("[RF] WfxDev.txt gone: performance switches back to their defaults"); } }
-        else if (!devHad || dt != devT) {
-            devHad = true; devT = dt;
-            WfxDev d; std::ifstream din(df); std::string dk; int dv = 0;
+}
+void pollAtmos() {
+    if (gAtmosFile.empty()) return;
+    if (!gIoStarted.exchange(true)) std::thread(atmosIoThread).detach();
+    static int seenAtmos = 0, seenDev = 0, seenTest = 0;
+    std::string atmosText, devText, testText; bool atmosThere = false, devThere = false, atmosNew = false, devNew = false, testNew = false;
+    {
+        std::unique_lock l(gIo.mu, std::try_to_lock);
+        if (!l) return;   // the worker is handing something over: next frame
+        if (gIo.atmosSerial != seenAtmos) { seenAtmos = gIo.atmosSerial; atmosNew = true; atmosThere = gIo.atmosThere; atmosText = gIo.atmos; }
+        if (gIo.devSerial != seenDev) { seenDev = gIo.devSerial; devNew = true; devThere = gIo.devThere; devText = gIo.dev; }
+        if (gIo.testSerial != seenTest) { seenTest = gIo.testSerial; testNew = true; testText = gIo.test; }
+    }
+    if (testNew) {   // [test] config/Test.txt: kill | impact | win | bed - run once (then renamed Test.done.txt): checks without the F6 panel
+        std::string const& c = testText;
+        if (c == "kill") testKill(); else if (c == "impact") testImpact(); else if (c == "win") testVictory(); else if (c == "bed") testBed();
+        ll_shim::info("[RF] test: " + c);
+    }
+    if (devNew) {   // the performance switches (see WfxDev)
+        if (!devThere) { gDevBits = 1 | 2; gDevWetLite = -1; ll_shim::info("[RF] WfxDev.txt gone: performance switches back to their defaults"); }
+        else {
+            WfxDev d; std::istringstream din(devText); std::string dk; int dv = 0;
             while (din >> dk >> dv) {
                 if (dk == "wx_free") d.wxFree = dv != 0; else if (dk == "skip_colour") d.skipColour = dv != 0;
                 else if (dk == "wet_lite") d.wetLite = std::clamp(dv, -1, 2);
@@ -214,15 +254,11 @@ void pollAtmos() {
             ll_shim::info("[RF] WfxDev.txt: wx_free " + std::to_string(d.wxFree) + ", skip_colour " + std::to_string(d.skipColour) + ", skip_draws " + std::to_string(d.skipDraws) + ", wet_lite " + std::to_string(d.wetLite));
         }
     }
-    lastPoll = n;
-    std::error_code ec;
-    auto const t = std::filesystem::last_write_time(gAtmosFile, ec);
-    if (ec) { gAtmosOn = false; return; }
-    if (t == lastT) return;
-    lastT = t;
+    if (!atmosNew) return;
+    if (!atmosThere) { gAtmosOn = false; return; }
     AtmosSet a;
     int skyMode = -1, shuffle = 0, clean = 0;
-    std::ifstream in(gAtmosFile);
+    std::istringstream in(atmosText);
     std::string   k;
     while (in >> k) {
         auto rd = [&](float& v) { in >> v; };
