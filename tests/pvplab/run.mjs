@@ -20,6 +20,11 @@ const { Bot, BOT_TYPES, DIFFS } = await imp(join(build, "bots.js"));
 const { cfg } = await imp(join(build, "config.js"));
 const { LADDER } = await imp(join(build, "trainer.js"));
 
+// The bots roll dice (Math.random). A fixed sequence makes a run repeatable: the runner bot only turns to fight on a 1 %
+// roll per tick, so with real dice about one run in twenty saw it never swing in 600 ticks and the build went red.
+let seed = 0x9E3779B9;
+Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+
 let pass = 0;
 const ok = (name, f) => { f(); pass++; console.log("  ok  " + name); };
 const notes = (c) => c.feed.join(" | ");
@@ -108,7 +113,8 @@ for (let ti = 0; ti < BOT_TYPES.length; ti++) for (let di = 0; di < DIFFS.length
     ok(`bot ${BOT_TYPES[ti].id} / ${DIFFS[di].name} runs 600 ticks`, () => {
         const you = fakePlayer("you", { x: 0, y: 121, z: 34 });
         const b = new Bot(you, ti, di, [0, 121, 40], { metroPeriod: 12, metroJitter: ti % 2 ? 3 : 0 });
-        for (let t = 1; t <= 600; t++) {
+        const ticks = BOT_TYPES[ti].drill === "chase" ? 2400 : 600;   // the runner runs first: give it time to turn and fight
+        for (let t = 1; t <= ticks; t++) {
             system.currentTick = t;
             you.location.x = Math.sin(t / 15) * 2; you.location.z = 36 + Math.cos(t / 23);
             b.sim.isOnGround = true;
