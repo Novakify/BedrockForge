@@ -508,9 +508,13 @@ void atmosTick() {
                     // The strike is set 1.5 s AHEAD: Renderer Foundation reads this file about once a second, so a strike
                     // dated "now" could reach it late (the flash then started part-way in, and its sound never lined up).
                     // Both sides now wait for the same wall-clock moment: RF flashes at it, the thunder starts at it.
-                    lastStrike = wall + 1500; az = rnd() * 6.2831853f; nearK = stormOn ? 0.45f + 0.55f * rnd() : rnd();
+                    lastStrike = wall + 1500; az = rnd() * 6.2831853f; nearK = rnd();
+                    // (Fernando on capture 3: far strikes get no impact frame, close ones do - Renderer Foundation draws
+                    //  the impact frame from 0.6 up; a storm has about as many close as far)
+                    if (stormOn) nearK = rnd() < 0.5f ? 0.62f + 0.38f * rnd() : 0.10f + 0.45f * rnd();
                     thunderAt = lastStrike - 25;   // (the audio engine needs a few ms to start a voice)
-                    nextStrike = wall + int64_t((stormOn ? 5000.f + rnd() * 9000.f : 14000.f + rnd() * 26000.f) / std::max(wx->num("intensity", 1.f), 0.3f));
+                    nextStrike = wall + int64_t(stormOn ? (9000.f + rnd() * 14000.f) / std::clamp(std::sqrt(wx->num("intensity", 1.f)), 0.8f, 1.4f)   // ("a bit less frequently": was every 2.5 - 7 s at his intensity)
+                                                       : (14000.f + rnd() * 26000.f) / std::max(wx->num("intensity", 1.f), 0.3f));
                 }
                 out += std::format("wx_light 1\nwx_strike {} {:.3f} {:.2f}\n", lastStrike, az, nearK);
                 if (thunderAt && wall >= thunderAt) { thunderAt = 0; try { weathersounds::thunder(stormOn ? std::min(vol * 1.4f, 1.f) : vol, nearK); } catch (...) {} }
