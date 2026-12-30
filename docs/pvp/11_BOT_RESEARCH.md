@@ -1,6 +1,6 @@
 # PvP bot research (2026-12-21)
 
-Why: Fernando's first real session - "it's nothing like Hive KB ... I can't even combo them and pick them up in-air
+Why: Novak's first real session - "it's nothing like Hive KB ... I can't even combo them and pick them up in-air
 like in the Hive or swim.gg. Bots need major research and rework."
 
 ## What the servers do
@@ -41,7 +41,7 @@ like in the Hive or swim.gg. Bots need major research and rework."
 3. A bot comboing you runs straight at you and swings the tick your hurt time ends, instead of clicking at random.
 4. Easy bots don't strafe (Zeqa easy).
 
-## Still open (needs Fernando in game)
+## Still open (needs Novak in game)
 
 - Tune the Hive-like numbers by feel against Hive (Rules -> Knockback -> Custom), then bake them in.
 - A "Custom bot" like Zeqa's (reach, strafe on/off, CPS) in the menu.

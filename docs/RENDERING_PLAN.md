@@ -1,6 +1,6 @@
 # RenderingAPI plan: true impact frames (posterized world)
 
-Goal (from Fernando's references): during an impact the **world itself** becomes pure black/white
+Goal (from Novak's references): during an impact the **world itself** becomes pure black/white
 (hard threshold), and a burst mask (sparkle / focus lines) flips which side is black. Overlays
 drawn on top of the colored world can never look like this; it needs a shader pass.
 
@@ -17,7 +17,7 @@ Learned by *reading* BetterRenderDragon (AGPL-3.0, concept only, no code copied)
 ## Bedrock Forge implementation steps
 | # | Step | Needs | Status |
 |---|---|---|---|
-| R1 | List the material names in 1.26.51 `data/renderer/materials/`, pick the last full-screen pass (tonemapping / final blit) | Game files on Fernando's PC | Not started |
+| R1 | List the material names in 1.26.51 `data/renderer/materials/`, pick the last full-screen pass (tonemapping / final blit) | Game files on Novak's PC | Not started |
 | R2 | Extract + decompile that material (community MaterialBinTool) and confirm its uniforms | R1 | Not started |
 | R3 | Native hook: material-bin redirect (our own implementation over LeviLamina hooks) | LeviLamina memory/hook API | Not started |
 | R4 | Native hook: setUniform override, `bf::render::setImpact(amount, frame, style)` | R3 | Not started |

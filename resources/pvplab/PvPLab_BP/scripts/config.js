@@ -34,7 +34,7 @@ export function cfg() {
         const raw = world.getDynamicProperty("pvplab:cfg");
         if (typeof raw === "string") {
             const saved = JSON.parse(raw);
-            // v1 saved "vanilla knockback" by default; Fernando 2026-12-21: "its nothing like hive kb" -> Hive-like
+            // v1 saved "vanilla knockback" by default; Novak 2026-12-21: "its nothing like hive kb" -> Hive-like
             if (!saved.cfgVer) delete saved.kbPreset;
             if ((saved.cfgVer ?? 0) < 7) { delete saved.kbH; delete saved.kbV; delete saved.kbSprint; delete saved.kbAir; }   // older numbers meant something else (0.45 was half of vanilla on a real player)
             if ((saved.cfgVer ?? 0) < 5) delete saved.actionbar;

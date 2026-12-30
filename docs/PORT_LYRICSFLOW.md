@@ -12,10 +12,10 @@ Research only. Nothing built or installed. This is the starting point for the ki
   The jar contains `NOVAK_PERMISSION.txt`: the *supplier* says 374m authorized Novak to port it and that the earlier ARR
   metadata was applied without the creator's consent.
   **FOUNDATION UPDATED 2026-10-29: use `LyricsFlow_Update.jar` v2.0 (374m, MIT, still MC 1.21.11 / Fabric) as the base,
-  not the v1.19 jar. Fernando sent a couple of interim update jars the same day — ignore those, v2.0 is the one.** The
+  not the v1.19 jar. Novak sent a couple of interim update jars the same day — ignore those, v2.0 is the one.** The
   v1.19 analysis below still holds for the core; v2.0 adds a lot on top (see "What's new in v2.0").
-  **PERMISSION (Fernando, 2026-10-29): 374m gave the OK to modify LyricsFlow for PERSONAL USE ONLY. This build is for
-  Fernando alone and will NOT be distributed.** LyricsFlow is the foundation; we build our own Bedrock version on top of
+  **PERMISSION (Novak, 2026-10-29): 374m gave the OK to modify LyricsFlow for PERSONAL USE ONLY. This build is for
+  Novak alone and will NOT be distributed.** LyricsFlow is the foundation; we build our own Bedrock version on top of
   it. Scope rule for the whole project: private/personal, no public release of this port. Keep the MIT notice and the
   font licence files in our copy, and credit 374m. If this ever changes to a public release, get that permission in
   writing first (Discord: zulemayeniden, discord.gg/LyricsFlow), the same way we did with tapeQ for Shine.
@@ -47,7 +47,7 @@ Version jumped 1.19 -> 2.0, +18 classes, jar 4.5MB -> 9.3MB. Removed: `Presence`
 | **AudioSync (WASAPI loopback)** | `AudioSync` captures the system audio output (COM: AudioClient + CaptureClient, loopback, "LyricsFlow voice") and measures it to refine the sync offset per song; stores a `k` scale + per-song offsets (`songOffsets` map) | Sync-accuracy polish. C++/WASAPI does this natively. **Phase 4 option**, not core. Pairs with the `syncOffsetMs` + per-song-offset config |
 | **Big sky system** | New sky textures: auroras (front/back + custom), milkyway, blackhole, synth sun/grad, caustics, layered clouds/wisps, and a `ring_*` texture per sky preset (aurora, blood_moon, cherry_blossom, galaxy, golden_hour, neon_city, northern_lights, thunderstorm, violet_aurora...). Config: `customAurora/Moon/Stars/Shooting`, `skyWords`, `plainSkyColor`, `customHorizon/Top` | Reinforces that **sky presets are core to the look** (matches reference video B). Our shader-uniform / VV route handles the tint; the textured sky layers are extra draws in RF |
 | **Weather-reactive FX** | `LevelRainMixin` + `WeatherKindMixin` + `Rain`/`Embers`/`Petals` classes; config `weatherRain/weatherSnow/weatherEmbers`, `petal.png` | Eye-candy that reacts to in-world weather. Nice-to-have, phase 4 |
-| **Cosmetics (shared)** | `Cosmetics`/`CosmeticLayer`/`HelmetLayer` render player-worn cosmetics (axolotl, astronaut/knight helmet, buddy skin, petals, embers). `CosmeticSync` **broadcasts/reads them over a public `ntfy.sh` topic** (`ntfy.sh/lyricsflow-cosmetics-v1-...`) + Mojang profile lookups, so other LyricsFlow users see each other's cosmetics | **Lowest priority / likely skip for a personal build.** It's a cross-player social feature that needs other people running the mod, and it posts to a *public* ntfy topic (privacy note). None of the reference videos use it. Not worth porting unless Fernando wants it |
+| **Cosmetics (shared)** | `Cosmetics`/`CosmeticLayer`/`HelmetLayer` render player-worn cosmetics (axolotl, astronaut/knight helmet, buddy skin, petals, embers). `CosmeticSync` **broadcasts/reads them over a public `ntfy.sh` topic** (`ntfy.sh/lyricsflow-cosmetics-v1-...`) + Mojang profile lookups, so other LyricsFlow users see each other's cosmetics | **Lowest priority / likely skip for a personal build.** It's a cross-player social feature that needs other people running the mod, and it posts to a *public* ntfy topic (privacy note). None of the reference videos use it. Not worth porting unless Novak wants it |
 | Other config | `allCaps`, `floatHeight`, `twoColorStrength`/`twoColorColor`, hotbar bar color, `skyColor`/`plainSkyColor` | Trivial, fold into our config |
 
 Net effect on the plan: **word sync moves from "data-limited" to "likely to work"** (v2.0 ships the sources), and the sky work is bigger than first thought. Cosmetics are the one chunk we can safely drop for a personal build.
@@ -126,7 +126,7 @@ Yes. It's high-impact, mostly self-contained, and relies on only three fragile e
 4. **ImGui settings**, custom font import, Apple Music + local .lrc, album palette, localhost bridge, optional sky tint/FX, word-sync data sources.
 5. **Server hardening:** combat-safe defaults, performance caps, a version-update checklist, and a test on Hive/CubeCraft (after checking their rules).
 
-## Queue placement (CONFIRMED by Fernando 2026-10-29)
+## Queue placement (CONFIRMED by Novak 2026-10-29)
 Order: **Spatial GUI (DONE) -> Cinematic Interactions (in progress) -> LyricsFlow (this) -> GeckoBridge (last)**.
 - Spatial GUI: **ported basically 1-to-1** (major breakthrough). The RF perspective-quad + UI-pass pieces LyricsFlow's
   world text reuses are now proven in-game, so S1/S2 start from a working base instead of from scratch.

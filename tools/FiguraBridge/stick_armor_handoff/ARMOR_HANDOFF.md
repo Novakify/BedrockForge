@@ -1,6 +1,6 @@
 # Stick Figure Armor — design handoff
 
-You're designing armor for a **stick-figure avatar** (Animator vs. Animation style) that Fernando wears in
+You're designing armor for a **stick-figure avatar** (Animator vs. Animation style) that Novak wears in
 Minecraft Bedrock through his own mod stack (Bedrock Forge → **FiguraBridge**, a Bedrock port of the Java mod Figura).
 Vanilla armor can't work on this avatar: it's built for the normal blocky player body, so it floats in the wrong places.
 So he gets **custom armor that hugs his limbs and moves with his bones**. A first version (v1) exists and works in the
@@ -43,7 +43,7 @@ python3 preview.py stick_skeleton.json out/models/entity/fb_armor_stick.geo.json
 - **One texture per material**, picked per slot from what's actually worn: leather, chainmail, iron, golden, diamond,
   netherite, copper, turtle (turtle = helmet only). The *shape* is shared by all materials of a slot; only the texture
   changes. (Per-material shapes are possible too, see §8.)
-- Only on Fernando's own stick figure. Other players keep normal vanilla armor, and vanilla armor is hidden on the stick.
+- Only on Novak's own stick figure. Other players keep normal vanilla armor, and vanilla armor is hidden on the stick.
 
 You don't touch any of that plumbing. You only design **cubes** and **textures**.
 
@@ -201,5 +201,5 @@ If you can't run code, send a cube list instead, one entry per cube:
 min/max) or write `"mirror": true` on a left-limb cube and its right twin is added on the matching bone
 (`p30↔p37`, `p32↔p39`, `p44↔p52`, `p46↔p54`, `p48↔p56`).
 
-Fernando's taste, for reference: he likes **neon purple + neon white** (his client menu uses them), glass/glow looks,
+Novak's taste, for reference: he likes **neon purple + neon white** (his client menu uses them), glass/glow looks,
 and things that look "dope" and clean rather than cluttered. It's PvP: armor should still read at a glance.

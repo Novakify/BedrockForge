@@ -1,5 +1,5 @@
 // LyricsFlow port - which lyric words are on screen, where they sit in the world and how they animate.
-// A port of dev.lyricsflow.render.WorldLyrics (LyricsFlow v2.0 by 374m, MIT; ported for Fernando's personal build):
+// A port of dev.lyricsflow.render.WorldLyrics (LyricsFlow v2.0 by 374m, MIT; ported for Novak's personal build):
 // line/word scheduling, the SKY / FLOATING / WALL / SCREEN placement searches (raycast clearance, cloud and crowd
 // avoidance, HUD-target avoidance, wall fitting, keep-out-of-blocks), row layout, enter/exit/beat animation.
 // Output is a list of DrawWord (one transform per word); Glyphs.cpp turns those into glyph quads.

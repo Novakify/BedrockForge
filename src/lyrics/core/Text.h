@@ -1,5 +1,5 @@
 // LyricsFlow port - text helpers: UTF-8, case folding, letter/script tests, and TitleCleaner (ported from
-// dev.lyricsflow.media.TitleCleaner, LyricsFlow v2.0 by 374m, MIT). Ported for Fernando's personal build.
+// dev.lyricsflow.media.TitleCleaner, LyricsFlow v2.0 by 374m, MIT). Ported for Novak's personal build.
 //
 // Java uses java.text.Normalizer (NFD) and Unicode categories (\p{L}, \p{M}, UnicodeScript). We don't pull in ICU:
 // folding covers ASCII, Latin-1, Latin Extended-A, Turkish dotless i, Greek and Cyrillic, which is what song titles

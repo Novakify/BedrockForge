@@ -1,5 +1,5 @@
 // LyricsFlow port - the top "now playing" / karaoke bar (dev.lyricsflow.render.TopBar, LyricsFlow v2.0 by 374m,
-// MIT; ported for Fernando's personal build). It is in 3 of the 4 reference videos (B, C, D).
+// MIT; ported for Novak's personal build). It is in 3 of the 4 reference videos (B, C, D).
 // Ported: phases (title 3.2 s -> lyrics, paused, resumed), slide-in, width easing, rounded pill + shadow + outline,
 // vinyl / pause icon, title·artist line, karaoke line with the highlight pill gliding to the sung word, sung/upcoming
 // word colours, word-follow scrolling, 4 equalizer bars. Not yet: cover art, Spotify/YouTube logos, clock/ping/fps

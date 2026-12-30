@@ -1558,7 +1558,7 @@ class Build:
         self.write(self.rp, "texts/en_US.lang", "\n".join(f"{k}={v}" for k, v in kv.items()) + "\n"); self.write(self.rp, "texts/languages.json", ["en_US"])
         rph = self.override.get("pack_uuids", {}).get("rp") or u5(self.ns, "rp"); bph = self.override.get("pack_uuids", {}).get("bp") or u5(self.ns, "bp")
         credit = (f"Models, textures and animations from {self.report['jar']} ({self.modid}) by its original authors; "
-                  f"GeckoLib (MIT). Converted by GeckoBridge (Bedrock Forge) for Fernando's private personal use only. Do not share.\n")
+                  f"GeckoLib (MIT). Converted by GeckoBridge (Bedrock Forge) for Novak's private personal use only. Do not share.\n")
         # test functions (dev): /function gb/<ns>/all summons every converted entity in a grid around you
         ids = [k for k, v in self.report["entities"].items() if not v.get("skipped") and not v.get("block")]
         lines = [f"summon {self.ns}:{eid} ~{(i % 8) * 4 - 14} ~ ~{(i // 8) * 4 + 4}" for i, eid in enumerate(ids)]

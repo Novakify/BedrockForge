@@ -2,7 +2,7 @@
 
 ONE command for everything Java: mod jars, shaderpacks, resource packs, or a folder with several of them.
 JavaPort routes each part to our own converter and writes ready dev packs + a report of what's left.
-Private use only: credit the authors, ask Fernando about licences.
+Private use only: credit the authors, ask Novak about licences.
 
     python3 -I tools/JavaPort/port.py <mod.jar | shaderpack.zip | folder> <outdir> [--name "Pack Name"] [--install <com.mojang>]
     # -> <outdir>/packs/<Name> BP|RP, PORT_REPORT.md, port.json (packs, required DLLs, shader + native work)
@@ -55,7 +55,7 @@ FiguraBridge should ship one so `port.py` routes Figura avatars to it automatica
 
 ## Inputs that are not in git (rebuild them in a new cloud session)
 - `~/mappings/srg_1.20.1.json`: `tools/ModelCore/make_srg.py <client mappings.txt> <MCPConfig joined.tsrg> <out>`.
-  Both inputs are on Fernando's PC: `curseforge\minecraft\Install\libraries\net\minecraft\client\1.20.1-*\` and
+  Both inputs are on Novak's PC: `curseforge\minecraft\Install\libraries\net\minecraft\client\1.20.1-*\` and
   `...\de\oceanlabs\mcp\mcp_config\1.20.1-*\*.zip` (config/joined.tsrg).
 - `/home/claude/tools/mcdata` (`npm pack minecraft-data`), `/home/claude/tools/geyser/sounds.json` (GeyserMC/mappings),
   `/home/claude/tools/packconv/textures.json` (GeyserMC/PackConverter). `tools/vanilla/*` (vanilla retexture lists)

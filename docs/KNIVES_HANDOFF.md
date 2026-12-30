@@ -3,13 +3,13 @@
 Updated 2026-11-19 02:15 (America/Chicago). Give this whole file to the next chat. Everything here is on `main`
 of `Novakify/BedrockForge` unless marked otherwise.
 
-## 0. Ground rules (Fernando's, verbatim - they bind every session)
+## 0. Ground rules (Novak's, verbatim - they bind every session)
 "Personal use only; all models, textures and sounds must be our own originals, not ripped from other clients."
 "New modules default OFF, in the Cosmetics tab of my Right-Shift menu. Rules: no auth/anti-cheat/integrity bypass;
 back up before replacing DLLs (game closed only); ask before binding keys; don't join Hive unattended; read
 docs/VISUAL_STANDARD.md first and judge in-game frames, not code."
-Also: follow CLAUDE.md (short branch from current `main`, PR + merge via REST `gh api`, everything lands on `main`).
-Fernando has permission from Purxiy's creators to use their Knives module as a reference (settings / feel); our
+Also: follow docs/PROJECT_RULES.md (short branch from current `main`, PR + merge via REST `gh api`, everything lands on `main`).
+Novak has permission from Purxiy's creators to use their Knives module as a reference (settings / feel); our
 models, textures and sounds stay our own. Talk to him like a chill buddy, short and practical.
 
 ## 1. What it is

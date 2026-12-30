@@ -1,6 +1,6 @@
 # Next Steps
 
-## Fernando, at the PC (~25 min)
+## Novak, at the PC (~25 min)
 1. Event Viewer → Windows Logs → System around 3:30 PM: Kernel-Power 41 / 1074 / BugCheck?
 2. Install from Downloads\BedrockForge-Installers: Git, xmake, LeviLauncher. Download + install VS 2022 Build Tools (C++) and LLVM 22.1.8 (only needed for local builds; CI already builds).
 3. Run Setup-BedrockForge.ps1 (Desktop).

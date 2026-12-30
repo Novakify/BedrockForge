@@ -542,7 +542,7 @@ void samplePlayer(State& s, LocalPlayer& lp, bool tick) {
 }
 
 // ---------------------------------------------------------------- the avatar's own renderer
-// (Fernando 2026-12-25: "when im the stick figure avatar my game lags like crazy and stutters/freezes". Measured in The
+// (Novak 2026-12-25: "when im the stick figure avatar my game lags like crazy and stutters/freezes". Measured in The
 //  Hive's hub, ~48 players: 150-160 FPS and no hitch without the avatar pack; 70-76 FPS with hitches of 0.2-1.3 s with
 //  it; 98-113 FPS with the stick's armor geometries taken out. The pack used to replace minecraft:player - one
 //  definition for EVERY player in the world - so each of them carried the avatar's ~160 render controllers and ~90
@@ -576,7 +576,7 @@ bool applyRenderer(State& s, Actor& a, bool own) {
 }
 
 // ---------------------------------------------------------------- avatar loading
-// Avatar switch in the game's own pack settings (Fernando 2026-11-26: "make a setting in global resource packs settings
+// Avatar switch in the game's own pack settings (Novak 2026-11-26: "make a setting in global resource packs settings
 // to switch from stick figure and cat maid"): the FiguraBridge pack has one subpack per avatar (gear button on the
 // pack in Global Resources). Each subpack's player.entity.json sets v.fbav = its 1-based place in the manifest's
 // "subpacks" list, whose folder_name is the avatar bundle's folder under config/figura. Read on the player once the

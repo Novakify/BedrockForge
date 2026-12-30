@@ -1,7 +1,7 @@
 // FiguraBridge math: vectors and matrices with Figura 0.1.6's exact semantics (org.figuramc.figura.math.*).
 // FiguraMat4 stores v<row><col>; translate/scale/rotate*() LEFT-multiply (new op applied after the existing ones),
 // exactly like the Java code, so the PartCustomization maths can be ported line by line.
-// Original port for Bedrock Forge (Figura: PolyForm Noncommercial; ported for Fernando's private use with permission).
+// Original port for Bedrock Forge (Figura: PolyForm Noncommercial; ported for Novak's private use with permission).
 #pragma once
 #include <cmath>
 

@@ -1,6 +1,6 @@
 // LyricsFlow port - lyrics model + every parser LyricsFlow v2.0 uses (LRC incl. enhanced <mm:ss.xx> word tags,
 // NetEase YRC, Musixmatch richsync, plain-text spread) and its syllable-based word-time estimate.
-// Ported from dev.lyricsflow.lyrics.{Lyrics, LyricsFetcher} (LyricsFlow v2.0 by 374m, MIT) for Fernando's personal
+// Ported from dev.lyricsflow.lyrics.{Lyrics, LyricsFetcher} (LyricsFlow v2.0 by 374m, MIT) for Novak's personal
 // build. Times are milliseconds of song position.
 #pragma once
 #include <cstdint>

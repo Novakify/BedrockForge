@@ -1,5 +1,5 @@
 // LyricsFlow port - lyric search across LRCLIB, NetEase (LRC + YRC word timing) and Musixmatch (richsync word timing).
-// Ported from dev.lyricsflow.lyrics.LyricsFetcher (LyricsFlow v2.0 by 374m, MIT) for Fernando's personal build.
+// Ported from dev.lyricsflow.lyrics.LyricsFetcher (LyricsFlow v2.0 by 374m, MIT) for Novak's personal build.
 //
 // Pure logic: the HTTP transport is injected (HttpGet), so the whole search - candidate scoring, duration checks,
 // fallbacks, the speed-up/slowed "stretched" path - runs in unit tests against saved responses. On Windows the

@@ -21,7 +21,7 @@ What we learned about the Script API on 1.26.51:
 Hive's own numbers are not published; this preset is tuned to the description (a bit less sideways, more lift than
 vanilla, combos keep them up) and is adjustable in Rules -> Knockback -> Custom or `/scriptevent pvplab:kb <h> <v> [air] [sprint]`.
 
-## Correction (same day, from Fernando's 18:39 session log)
+## Correction (same day, from Novak's 18:39 session log)
 
 Every number above is bot-on-bot and did NOT match a real player. On his client the "final" preset (h 0.45) pushed him
 about 0.9 blocks on a plain hit (bots: 2.03) and a clean jump reset moved him forward (-0.54). On a client the scripted push replaces

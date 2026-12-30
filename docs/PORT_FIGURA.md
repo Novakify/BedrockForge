@@ -4,7 +4,7 @@ Research done 2026-10-31 (cloud session). No engine hooks written: this is the p
 Roadmap position: **after GeckoBridge** (it reuses GeckoBridge's model/animation work). The house rule still applies:
 current mods/shaders stable before any new port starts.
 
-Goal (Fernando, 2026-10-31): every feature of Figura **and** GeckoLib working together, seamlessly, with Bedrock Forge,
+Goal (Novak, 2026-10-31): every feature of Figura **and** GeckoLib working together, seamlessly, with Bedrock Forge,
 Renderer Foundation and ShaderForge: one all-in-one Java-to-Bedrock client.
 
 ## Verdict (short)
@@ -21,7 +21,7 @@ Renderer Foundation and ShaderForge: one all-in-one Java-to-Bedrock client.
   Visuals lighting and the client menu treat them the same.
 
 ## Source read
-`Figura.jar` = Figura **0.1.6+1.21.1, Fabric** (Architectury build, common + fabric), sent by Fernando 2026-10-31.
+`Figura.jar` = Figura **0.1.6+1.21.1, Fabric** (Architectury build, common + fabric), sent by Novak 2026-10-31.
 Inspected in the cloud session only; the jar is **not** in the repo.
 
 | Area | What's in the jar |
@@ -77,7 +77,7 @@ One native module in Bedrock Forge. Both bridges plug into it instead of owning 
    next to LyricsFlow and Shaders.
 
 ## Status: F1 started (2026-11-01, branch `figurabridge/f1-bbmodel` from main)
-GeckoBridge is past M5, so the "after GeckoBridge M2" gate is open. Fernando re-sent Figura.jar (same 0.1.6+1.21.1 build).
+GeckoBridge is past M5, so the "after GeckoBridge M2" gate is open. Novak re-sent Figura.jar (same 0.1.6+1.21.1 build).
 - **Done: `.bbmodel` -> ModelCore rig** (`tools/ModelCore/bbmodel.py`, tests `tools/ModelCore/test_bbmodel.py`).
   Reads Blockbench 4 (inline outliner groups) and 5 (top-level `groups`) like Figura's BlockbenchV4Model/V5Model.
   Cubes (box + per-face UV, inflate, rotation), meshes -> Bedrock `poly_mesh`, groups -> bones, locators.
@@ -87,25 +87,25 @@ GeckoBridge is past M5, so the "after GeckoBridge M2" gate is open. Fernando re-
   Head/Body/arms/legs/Cape to the Bedrock player rig bones the native side will follow.
 - Animations are kept raw in `rig.source_meta["animations"]` for F2.
 - **Next in F1:** native side (C++) - load the rig in BF, hide the vanilla player, draw through RF following the pose.
-  Needs: 2 test avatars (one plain, one scripted) that Fernando made or has permission for, and a PC build/test pass.
+  Needs: 2 test avatars (one plain, one scripted) that Novak made or has permission for, and a PC build/test pass.
 
 ### F1-lite test pack (2026-11-01)
 `tools/FiguraBridge/avatar_pack.py` turns an avatar folder into a resource pack that replaces the player model
 (vanilla skeleton, no vanilla cubes, avatar groups parented by ParentType, vanilla player animations drive it).
 Tested in the cloud preview with Gakuto1112's MIT avatars FiguraAvatarTemplate + StrawberryMiku (52 bones,
-135 cubes, all kept). Sent to Fernando as .mcpack files; NOT YET SEEN IN GAME. No Lua: Miku's hair physics, dress
+135 cubes, all kept). Sent to Novak as .mcpack files; NOT YET SEEN IN GAME. No Lua: Miku's hair physics, dress
 tilt when crouching and fork item are F3/F4. To do in the loader: honour per-texture uv_width/uv_height when it
 differs from the project resolution (Blockbench 4.9+), multi-texture avatars.
 
 ## Handoff trigger for the Java->Bedrock pipeline chat
-Fernando has another chat waiting to fold FiguraBridge into the pipeline (`tools/JavaPort/port.py`). The signal is:
+Novak has another chat waiting to fold FiguraBridge into the pipeline (`tools/JavaPort/port.py`). The signal is:
 **git tag `figurabridge-ready` on `main` + `docs/FIGURABRIDGE_HANDOFF.md`** (entry points, formats, test avatars,
 known gaps). It is created only when F1-F5 below pass in game: native avatar load (no resource pack), Blockbench
 animations 1:1, Lua core with sandbox, wider API, coexistence/FPS pass. Until then FiguraBridge is not "100%".
 The pipeline chat can check: `git ls-remote --tags https://github.com/Novakify/BedrockForge figurabridge-ready`.
 
 ## Third player-model owner: Cosmetics And Attachments Mod (CAAM)
-`cosmetics_and_attachments_mod-1.0.0` by **TideBorn** (Forge 1.20.1, optional GeckoLib 4). Sent by Fernando
+`cosmetics_and_attachments_mod-1.0.0` by **TideBorn** (Forge 1.20.1, optional GeckoLib 4). Sent by Novak
 2026-11-01 with an MIT licence file and a PERMISSION_NOTE (his account of TideBorn's permission, not a signed grant).
 Private use only, credit TideBorn, ask before anything is shared. Jar inspected in the cloud only, not in the repo.
 - It is a **library**, not content: other mods register attachments through `CAAMApi` / `CAAMCoreAPI`. Parts:
@@ -141,10 +141,10 @@ Private use only, credit TideBorn, ask before anything is shared. Jar inspected 
 - **Security:** avatars run code. Sandbox Lua (no `os`, `io`, `require` of native libs), keep Figura's trust levels.
 
 ## Licence / permission
-- The jar as published declared **PolyForm Noncommercial 1.0.0** (upstream repo uses it too). Fernando reports
+- The jar as published declared **PolyForm Noncommercial 1.0.0** (upstream repo uses it too). Novak reports
   permission from the Figura creator for this conversion; the copy he sent has its metadata changed to MIT with a
   `PERMISSION_NOTE.md` recording that this is his account, not a signed grant.
 - Private, never-shared personal use fits PolyForm Noncommercial anyway. Before anything leaves his PC: confirm scope
   with the rights holders. Credit: skyrina, lumelia, UnlikePaladin, omoflop + contributors listed in fabric.mod.json.
 - luaj (MIT) is not needed - we embed the reference Lua C implementation (MIT).
-- Figura avatars belong to their makers; test with avatars Fernando made or has permission for.
+- Figura avatars belong to their makers; test with avatars Novak made or has permission for.

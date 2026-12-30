@@ -1,4 +1,4 @@
-// Cloud Sea / Novak: the item in your hand, Transparent pass (the game draws first-person items here too - Fernando, Nov 15:
+// Cloud Sea / Novak: the item in your hand, Transparent pass (the game draws first-person items here too - Novak, Nov 15:
 // they stayed vanilla in first person while only the Opaque pass had the glass). Same body as Opaque.
 // @uniform FogColor vec4
 // @uniform ViewPositionAndTime vec4

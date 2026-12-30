@@ -18,13 +18,13 @@ export function heldBase(attacker) {
 }
 
 // Knockback presets. Hive doesn't publish its numbers; these are tuned by feel like the Hive-KB add-ons do (they all
-// cancel vanilla and apply their own push), and Fernando fine-tunes them in Rules -> Knockback.
+// cancel vanilla and apply their own push), and Novak fine-tunes them in Rules -> Knockback.
 // h = horizontal push, v = vertical lift, sprint = extra horizontal when the attacker sprint-hits (what W-tapping
 // resets), air = vertical lift on a target that is already in the air (keeps a combo "picked up" instead of
 // slamming them down or launching them).
 export const KB_PRESETS = [
     { name: "Vanilla Bedrock" },
-    // MEASURED on Hive BedWars (Fernando, 2026-12-21 23:00-23:59, 201 hits he took, logs/pvplab/kb_ref.jsonl): every hit SETS
+    // MEASURED on Hive BedWars (Novak, 2026-12-21 23:00-23:59, 201 hits he took, logs/pvplab/kb_ref.jsonl): every hit SETS
     // the velocity to 0.40 sideways (away from the attacker) and 0.40 up. Same on the ground and in the air, no sprint
     // bonus, no leftover of your own speed, no height cap, nothing special for a jump reset (the jump itself does it).
     // Script units: applyKnockback h 1.0 = 0.40 blocks/tick on the first tick (measured: 0.90 gave 0.36), v is 1:1.

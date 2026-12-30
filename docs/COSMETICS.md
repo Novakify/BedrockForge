@@ -30,12 +30,12 @@ No Bedrock Forge = nothing written = vanilla look.
   **below** the atmosphere packs). `add_knives()` is the shared patch for any sword attachable (atmospheres next).
 - Each knife has its own 512 atlas (tools/Cosmetics/materials.py) and model; alpha = World FX material id.
 - Motion (pack Molang, `PRE` in build_pack.py): draw = one spin round the finger ring (0.6 s); inspect = lift + turn
-  the flat to you, two spins, settle (2.3 s). Inspect key is unbound by default (Fernando picks it).
+  the flat to you, two spins, settle (2.3 s). Inspect key is unbound by default (Novak picks it).
 - Designs (Knives module "Knife"): 1 Karambit, 2 Balisong, 3 Dagger.
 
 ## Designs, finishes, audit, animation proposal
 See docs/COSMETICS_REFERENCE.md (v4: Karambit / Balisong / Dagger, each a real-world design with its own
-materials; v1-v3 shared a neon scheme and were dropped on Fernando's review).
+materials; v1-v3 shared a neon scheme and were dropped on Novak's review).
 
 ## Knives customization (2026-11-18)
 Settings (Right Shift > Mods > Cosmetics > Knives, gear or right-click the row):

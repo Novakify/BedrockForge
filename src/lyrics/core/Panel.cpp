@@ -1,5 +1,5 @@
 // LyricsFlow port - world panel (see Panel.h). Ported from LyricsFlow 2.1 app.cosmetic.WorldPanel (374m, MIT) for
-// Fernando's personal build: layout, sizes, colours, timings and option mapping follow the 2.1 bytecode. Original C++.
+// Novak's personal build: layout, sizes, colours, timings and option mapping follow the 2.1 bytecode. Original C++.
 //
 // Differences, on purpose:
 // - Unicode glyphs the Minecraft font draws through its fallback fonts (play / pause / skip / repeat / note / close)

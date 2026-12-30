@@ -1,5 +1,5 @@
 // ItemInHandTextured: the block in your hand (and held by others). Cloud Sea: the same cloud block as the ones in the
-// world (Fernando, Nov 15: "the block in your hand in first person still looks vanilla") - pastel, heaped in soft
+// world (Novak, Nov 15: "the block in your hand in first person still looks vanilla") - pastel, heaped in soft
 // billows with a bright scallop on the lit side of each, the sun or the moon in its crests. The billows are a field in
 // view space, so they stay on the block as you walk. Novak Glass: the game's own look (texture x light), unchanged.
 Texture2D    s_MatTextureTexture : register(t0);
