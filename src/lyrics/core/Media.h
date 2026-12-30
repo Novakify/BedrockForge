@@ -58,6 +58,9 @@ private:
     int64_t mMissingSinceNs = -1;
     int64_t mSongSeq = 0;
     bool    mForceSync = false;
+    // [whole-second apps] how many updates in a row reported a position on a whole second, and the last of them
+    int     mCoarseRun = 0;
+    int64_t mCoarseFt = -1, mCoarseRaw = -1;
 };
 
 /// Source filter (LyricsFlow SmtcBackend): does this session's app id belong to the chosen source?

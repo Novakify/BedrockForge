@@ -45,6 +45,9 @@ std::vector<MediaEvent> SongClock::poll(MediaSample const* in, int64_t nowNs) {
         mPausedUpdatedFt = t.s.playing ? -2 : t.s.updatedFt;
         mStable          = 0;
         mLastOffset      = INT64_MIN;
+        mCoarseRun       = 0;
+        mCoarseFt        = -1;
+        mCoarseRaw       = -1;
         mTrack           = t;
         mHave            = true;
         ++mSongSeq;
@@ -54,7 +57,43 @@ std::vector<MediaEvent> SongClock::poll(MediaSample const* in, int64_t nowNs) {
     }
     Track const prev  = mTrack;
     bool const  fresh = t.s.updatedFt > 0 && t.s.updatedFt != mPausedUpdatedFt;
-    if (t.s.playing) {
+    // [Whole-second apps, 2026-12-30] Apple Music (and others) publish the position as a whole number of seconds,
+    // about once a second: 46000, 47000, ... The real position is anywhere in that second - the report is up to a
+    // second BEHIND, and how far behind creeps (their timer is not exactly a second: logs/lyrics_clock.txt showed the
+    // report losing ~10 ms a second, then skipping a whole second to catch up). The old rule took every such update
+    // for a seek and pulled our clock back onto it whenever they were 250 ms apart: the lyrics ran late by anything
+    // up to a second, a different amount every half minute (Novak had dialled in +1600 ms by hand, and it never held).
+    // What such a report really says is a bound: at this moment the song is AT LEAST here, and less than a second
+    // further. So for these apps our own clock runs on, and a report only moves it when it breaks that bound:
+    //  * the report is ahead of us  -> we were late: step forward onto it (right after one of their catch-up skips
+    //    the report is exact to a few ms - that is where the clock locks on);
+    //  * the report is more than a second behind us, or the position jumped (a real seek) -> take the report.
+    bool coarseKept = false;
+    if (t.s.playing && prev.s.playing && t.s.rawPositionMs >= 0 && t.s.updatedFt > 0) {
+        if (t.s.updatedFt != mCoarseFt) {   // a new update from the app
+            bool const whole = t.s.rawPositionMs % 1000 == 0;
+            int64_t const dRaw = mCoarseRaw >= 0 ? t.s.rawPositionMs - mCoarseRaw : 0;
+            int64_t const dMs  = mCoarseFt > 0 ? (t.s.updatedFt - mCoarseFt) / 10000 : 0;
+            bool const jumped = mCoarseRaw >= 0 && std::llabs(dRaw - dMs) > 1500;   // not the song simply playing on
+            mCoarseRun = whole ? (jumped ? 1 : mCoarseRun + 1) : 0;
+            mCoarseFt = t.s.updatedFt; mCoarseRaw = t.s.rawPositionMs;
+            if (jumped || mForceSync) mCoarseRun = std::min(mCoarseRun, 1);     // a seek: the report is all we know now
+        }
+        if (mCoarseRun >= 3) {
+            int64_t const ours = prev.positionNow(nowNs);
+            int64_t const lo   = t.s.positionMs;                                 // the song is at least here
+            if (ours >= lo - 12 && ours <= lo + 1012) {                          // inside the bound: our clock stands
+                t.s.positionMs = prev.s.positionMs;
+                t.sampledAtNs  = prev.sampledAtNs;
+            }                                                                    // else: t (the report, as of now) is taken
+            mStable = 0; mLastOffset = INT64_MIN;
+            coarseKept = true;
+        }
+    } else if (!t.s.playing) {
+        mCoarseFt = -1; mCoarseRaw = -1;   // (paused: the next update after resuming says nothing about a seek)
+    }
+    if (coarseKept) {
+    } else if (t.s.playing) {
         if (prev.s.playing) {
             int64_t ours    = prev.positionNow(nowNs);
             int64_t offset  = t.s.positionMs - ours;
