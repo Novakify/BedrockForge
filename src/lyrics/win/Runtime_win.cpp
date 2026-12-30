@@ -158,7 +158,7 @@ struct State {
     std::atomic<bool>       playerOnly{false};
     // [BF] Sky module (Purxiy "sky": living skies): one of LyricsForge's skies, always on, with or without LyricsForge
     struct SkyOv { bool on = false; std::string preset; float strength = 0.8f, speed = 1.0f, lively = 0.6f, breath = 1.0f; bool music = true, day = true;
-                   bool bigMoments = true, momentSky = true, gameAudio = true; } skyOv;
+                   bool bigMoments = true, momentSky = true, gameAudio = true; bool ownRain = false; } skyOv;
     // [BF] Big Moments (the match plays the sky) + the game's own sound
     struct Big {
         uint32_t beds = 0, elimMask = 0, frame = 0;
@@ -1252,6 +1252,10 @@ void skyStep(Actor& a, CameraState const& cam, float dt, GameWorld& world) {
         skyCfg.skyStrength = gS->skyOv.strength; skyCfg.skySpeed = gS->skyOv.speed; skyCfg.skyLively = gS->skyOv.lively;
         skyCfg.skyBreath = gS->skyOv.breath; skyCfg.fxSkyMusic = gS->skyOv.music; skyCfg.skyDay = gS->skyOv.day; skyCfg.enabled = true;
         skyCfg.awaken = false;   // always up: Awaken (the sky waits for music) is a LyricsForge thing, not the Sky module's
+        // (2026-12-30: the "one extra-long bright streak now and then" in the Thunderstorm was the Storm sky's OWN rain -
+        //  the sky layer's vertical white needles falling through the Weather module's slanted rain. While Weather draws
+        //  rain / snow / a storm of its own, the sky keeps its particles to itself.)
+        if (gS->skyOv.ownRain) skyCfg.fxWeather = false;
     }
     auto const& cfg = gS->skyOv.on ? skyCfg : gS->engine.config();
     int64_t     ms  = nowMsWall();
@@ -2282,6 +2286,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
             o.on = true;
             int const n = int(kSkyIds.size());
             int idx = int(me->num("style", 14) + 0.5f);
+            { auto* wx = reg.find("weather"); int const wm = wx ? int(wx->num("mode", 0) + 0.5f) : -1; o.ownRain = wx && wx->enabled && (wm == 0 || wm == 1 || wm == 3); }
             o.bigMoments = me->flag("moments", true); o.momentSky = me->flag("moment_sky", true); o.gameAudio = me->flag("game_audio", true);
             int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             static int64_t bigSeen = 0, bigUntil = 0;
