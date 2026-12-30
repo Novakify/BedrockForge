@@ -21,7 +21,8 @@ cbuffer Params : register(b0) {
     float4 d3;   // x = Showcase soft focus 0..1 (lens-style: sharp middle, blurred edges; no depth buffer here)
                  // y = world saturation, z = world exposure, w = sky keep (share of the world light above the horizon)
     float4 d4;   // xyz = world tint (the sky's colour on the world), w = world amount
-    float4 d5;   // x = camera pitch (radians, + = looking down)
+    float4 d5;   // x = camera pitch (radians, + = looking down), y = Cyberspace's TV start-up: 1 + seconds since it came on (0 = not playing)
+    float4 d6;   // xyz = the tube's phosphor tint (Cyberspace's colour, linear)
 };
 
 Texture2D t0 : register(t0);
@@ -190,8 +191,68 @@ float3 directorGrade(float3 c, float2 uv) {
 
 float ign(float2 p) { return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))); }
 
+// ---- Cyberspace's start-up: the set switches OFF and comes back ON (World FX, shaders/worldfx_atmos.hlsl cyTv -
+// the same 1.5 s, drawn here on the finished frame so the hand and the HUD go into the line and the dark with the
+// world; they used to stay on screen through the blackout, because the world pass runs before they are drawn).
+//   0.00 - 0.16  off: picture -> line        0.45 - 0.58  on: dot -> line
+//   0.16 - 0.28  line -> dot                 0.58 - 0.95  line -> picture
+//   0.28 - 0.45  the dot fades, dark         0.95 - 1.50  settles
+static float  gTvGain = 1.0, gTvScan = 0.0, gTvRoll = 0.0, gTvBlack = 0.0;
+static float3 gTvOver = float3(0, 0, 0);
+float2 tvUv(float2 uv) {
+    float a = d5.y - 1.0;
+    [branch] if (d5.y >= 1.0 && a < 1.5) {
+        float2 size = 1.0 / p0.xy, px = uv * size, h = size * 0.5, d = px - h, r = px;
+        float3 phos = float3(0.9, 0.95, 1.0) + d6.rgb * 0.6;
+        float  lw = size.y * 0.0022;                                 // the line's half thickness
+        if (a < 0.16) {                                              // off: the picture squeezes to a line, brighter as it goes
+            float u = a / 0.16, sc = lerp(1.0, 0.004, u * u * (3.0 - 2.0 * u));
+            float y = d.y / sc;
+            if (abs(y) > h.y) gTvBlack = 1.0;
+            gTvGain = 1.0 + 1.6 * u;
+            gTvOver = phos * exp(-pow(d.y / lw, 2.0)) * u * 0.8;
+            r.y = h.y + clamp(y, -h.y + 0.5, h.y - 0.5);
+        } else if (a < 0.45) {                                       // the line draws in to a dot, the dot glows on and dies
+            gTvBlack = 1.0;
+            float u = saturate((a - 0.16) / 0.12);
+            float hw = lerp(1.0, 0.006, u * u * (3.0 - 2.0 * u)) * h.x;
+            float ln = exp(-pow(d.y / lw, 2.0)) * smoothstep(hw, hw * 0.8, abs(d.x)) * (1.0 - u);
+            float dt = exp(-dot(d, d) / pow(size.y * 0.010, 2.0)) * u * exp(-max(a - 0.28, 0.0) * 16.0);
+            gTvOver = phos * (ln * 1.8 + dt * 2.2 + exp(-length(d) / (size.y * 0.05)) * 0.25 * dt);
+        } else if (a < 0.58) {                                       // on: a dot, then the line races out to both sides
+            gTvBlack = 1.0;
+            float u = (a - 0.45) / 0.13, e = 1.0 - (1.0 - u) * (1.0 - u);
+            float hw = lerp(0.006, 1.02, e) * h.x;
+            float ln = exp(-pow(d.y / (lw * (1.0 + u)), 2.0)) * smoothstep(hw, hw * 0.85, abs(d.x));
+            gTvOver = phos * (ln * 2.2 + exp(-abs(d.y) / (lw * 14.0)) * 0.25 * smoothstep(hw, hw * 0.5, abs(d.x)));
+        } else if (a < 0.95) {                                       // the line opens into the picture
+            float u = (a - 0.58) / 0.37, e = 1.0 - pow(1.0 - u, 3.0), sc = lerp(0.004, 1.0, e);
+            float y = d.y / sc;
+            if (abs(y) > h.y) gTvBlack = 1.0;
+            gTvGain = lerp(2.1, 1.25, e);
+            gTvScan = 0.30 * (1.0 - 0.5 * e);
+            gTvOver = phos * exp(-pow(d.y / (lw * 1.5), 2.0)) * (1.0 - e) * 1.2;
+            r.y = h.y + clamp(y, -h.y + 0.5, h.y - 0.5);
+        } else {                                                     // settles: the brightness comes down, a last shiver, one roll bar
+            float u = (a - 0.95) / 0.55, k = (1.0 - u) * (1.0 - u);
+            gTvGain = 1.0 + 0.25 * k;
+            gTvScan = 0.15 * k;
+            gTvRoll = exp(-pow((px.y / size.y - (u * 1.4 - 0.2)) / 0.07, 2.0)) * 0.10 * (1.0 - u);
+            r.y = clamp(px.y + sin(a * 46.0) * size.y * 0.0035 * k, 0.5, size.y - 0.5);
+        }
+        uv = r / size;
+    }
+    return uv;
+}
+float3 tvOut(float3 o, float2 px) {   // o: the finished pixel (as it is shown)
+    float h = 1.0 / p0.y;
+    if (gTvBlack > 0.5) o = 0;
+    o *= gTvGain * (1.0 - gTvScan * (0.5 + 0.5 * sin(px.y * 3.14159265 * 2.0 / max(3.0, h / 360.0))));
+    return o + gTvOver + gTvRoll;
+}
+
 float4 PSComposite(V2P i) : SV_Target {
-    float2 uv = i.uv;
+    float2 uv = tvUv(i.uv);
     float3 col;
     float mb = p1.w;
     if (mb > 0.0) {
@@ -241,5 +302,7 @@ float4 PSComposite(V2P i) : SV_Target {
         col += (max(dlt, 0.0) * smoothstep(0.30, 0.80, bl) + min(dlt, 0.0)) * p0.z;
     }
     float3 o = p2.w > 0.5 ? toSrgb(col) : saturate(col);
-    return float4(directorGrade(o, uv), 1.0);
+    o = directorGrade(o, i.uv);
+    [branch] if (d5.y >= 1.0 && d5.y - 1.0 < 1.5) o = tvOut(o, i.pos.xy);
+    return float4(o, 1.0);
 }

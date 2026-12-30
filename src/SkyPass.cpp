@@ -165,8 +165,10 @@ struct AtmosSet {
 // (Tried and removed, 2026-12-30: reading the game's depth buffer in place instead of copying it. The game makes its
 //  depth as a typed D24_UNORM_S8_UINT; a shader view of it loses the GPU device within three frames - and the copy
 //  it would have saved measures 0.15 ms.)
-struct WfxDev { bool wxFree = true, skipColour = true, skipDraws = false; int wetLite = -1; };
-std::atomic<int>      gDevBits{1 | 2};      // 1 wxFree, 2 skipColour, 16 skipDraws
+//   fog_full 0|1      Mist / Haze always through the full pass (default 0: in the one coarse draw when they can be)
+struct WfxDev { bool wxFree = true, skipColour = true, skipDraws = false, fogFull = false; int wetLite = -1; };
+bool                  gCyTvAtPresent = false;   // Cyberspace's TV start-up is being drawn by the post pass this frame (render thread)
+std::atomic<int>      gDevBits{1 | 2};      // 1 wxFree, 2 skipColour, 16 skipDraws, 32 fogFull
 std::atomic<int>      gDevWetLite{-1};
 std::mutex            gAtmosMutex;
 AtmosSet              gAtmos;
@@ -248,10 +250,10 @@ void pollAtmos() {
             while (din >> dk >> dv) {
                 if (dk == "wx_free") d.wxFree = dv != 0; else if (dk == "skip_colour") d.skipColour = dv != 0;
                 else if (dk == "wet_lite") d.wetLite = std::clamp(dv, -1, 2);
-                else if (dk == "skip_draws") d.skipDraws = dv != 0;
+                else if (dk == "skip_draws") d.skipDraws = dv != 0; else if (dk == "fog_full") d.fogFull = dv != 0;
             }
-            gDevBits = (d.wxFree ? 1 : 0) | (d.skipColour ? 2 : 0) | (d.skipDraws ? 16 : 0); gDevWetLite = d.wetLite;
-            ll_shim::info("[RF] WfxDev.txt: wx_free " + std::to_string(d.wxFree) + ", skip_colour " + std::to_string(d.skipColour) + ", skip_draws " + std::to_string(d.skipDraws) + ", wet_lite " + std::to_string(d.wetLite));
+            gDevBits = (d.wxFree ? 1 : 0) | (d.skipColour ? 2 : 0) | (d.skipDraws ? 16 : 0) | (d.fogFull ? 32 : 0); gDevWetLite = d.wetLite;
+            ll_shim::info("[RF] WfxDev.txt: wx_free " + std::to_string(d.wxFree) + ", skip_colour " + std::to_string(d.skipColour) + ", skip_draws " + std::to_string(d.skipDraws) + ", wet_lite " + std::to_string(d.wetLite) + ", fog_full " + std::to_string(d.fogFull));
         }
     }
     if (!atmosNew) return;
@@ -3196,10 +3198,15 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     // air: they go in their own blended draw (PSWorldFxAtmosSoft, coarse shading rate) and the full-rate pass - which
     // rewrites every pixel - only runs for the things that reshape the picture (haze, mist, cosmetics, Chroma, Radiance,
     // Bokeh, Cyberspace, Cute World, wet / lava ground, a lightning flash, hit / jump effects).
-    bool const softOn = atmosNeed && ((atm.amb && atm.aAmount > 0.f) || atm.wx);
+    bool softOn = atmosNeed && ((atm.amb && atm.aAmount > 0.f) || atm.wx);
     bool wxFull = false, oneCand = false;
     int const devBits = gDevBits.load(std::memory_order_relaxed);
     int const wetLite = gDevWetLite.load(std::memory_order_relaxed) >= 0 ? gDevWetLite.load(std::memory_order_relaxed) : atm.wxWetLite;
+    // the one coarse draw reads a half-size picture of the frame: the game's colour target has to be one a shader can
+    // sample; with Ambience on the lights keep their own overlay and the full pass draws the rest, as before
+    bool const oneOk = (devBits & 1) && (rd.Format == DXGI_FORMAT_R8G8B8A8_UNORM || rd.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || rd.Format == DXGI_FORMAT_B8G8R8A8_UNORM || rd.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS) &&
+                       !(rd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE) && g.numRt == 1 && g.dsv != DXGI_FORMAT_UNKNOWN && calls.setRts && rt0 && dsv && !(atm.amb && atm.aAmount > 0.f);
+    bool const fogOn = (atm.haze && atm.hStrength > 0.f) || (atm.mist && atm.mDensity > 0.f);
     if (atm.wx) {
         bool const rainLike = atm.wxMode < 0.5f || atm.wxMode > 2.5f;   // rain, thunderstorm
         if (!rainLike && atm.wxMode > 1.5f && atm.wxWet > 0.f) wxFull = true;   // fire: lava ground
@@ -3216,14 +3223,18 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             bool const look = atm.wxMode > 2.5f || atm.wxWet > 0.f;   // there is something to lay over the frame
             if (strike) wxFull = true;
             else if (look) {
-                bool const fmtOk = rd.Format == DXGI_FORMAT_R8G8B8A8_UNORM || rd.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || rd.Format == DXGI_FORMAT_B8G8R8A8_UNORM || rd.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
-                oneCand = (devBits & 1) && fmtOk && !(rd.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE) && g.numRt == 1 && g.dsv != DXGI_FORMAT_UNKNOWN && calls.setRts && rt0 && dsv &&
-                          (atm.wxWet <= 0.f || wetLite > 0) && !(atm.amb && atm.aAmount > 0.f);
+                oneCand = oneOk && (atm.wxWet <= 0.f || wetLite > 0);
                 if (!oneCand) wxFull = true;
             }
         }
     }
-    bool const fullMain = (atm.haze && atm.hStrength > 0.f) || (atm.mist && atm.mDensity > 0.f) || atm.cosmetics() || atm.chroma || atm.rad || atm.bk || atm.cy || atm.cu || wxFull;
+    // [Mist / Haze in the one coarse draw, 2026-12-30] alone, or with rain / a thunderstorm, they are laid over the frame
+    // by that draw (PSWorldFxWxOne): no frame copy, no full-rate rewrite. With snow / embers, Ambience, or anything
+    // that reshapes the picture, the full pass draws them as before. (WfxDev.txt "fog_full 1": always the full pass.)
+    bool const fogOne = fogOn && oneOk && !wxFull && !(devBits & 32) && (!atm.wx || atm.wxMode < 0.5f || atm.wxMode > 2.5f);
+    if (fogOne) oneCand = true;
+    bool const fullMain = (fogOn && !fogOne) || atm.cosmetics() || atm.chroma || atm.rad || atm.bk || atm.cy || atm.cu || wxFull;
+    if (fogOne && atmosNeed) softOn = true;   // (the coarse draw goes where the overlay goes)
     bool fullNeed = atmosNeed && fullMain;
     if (atmosNeed && !fullMain) {
         // only the hit / jump effects are on: the pass costs a frame copy and a full-screen draw - only while one plays
@@ -3381,11 +3392,11 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     }
     {
         static int lastMode = -1, notes = 0;
-        int const mode = (colourNeed ? 1 : 0) | (oneDraw ? 8 : 0);
+        int const mode = (colourNeed ? 1 : 0) | (oneDraw ? 8 : 0) | (oneDraw && fogOne ? 16 : 0);
         if (mode != lastMode && notes < 60) {
             lastMode = mode; ++notes;
             ll_shim::info(std::string("[RF] World FX pass: ") + (colourNeed ? "colour + depth copied" : "depth copied, no colour copy") +
-                          (oneDraw ? ", storm light + rain in one coarse draw" : "") + " (colour format " + std::to_string(int(rd.Format)) + ", depth format " + std::to_string(int(dd.Format)) + ", flags " + std::to_string(int(dd.Flags)) + ")");
+                          (oneDraw ? (fogOne ? ", mist / haze (+ storm light, rain) in one coarse draw" : ", storm light + rain in one coarse draw") : "") + " (colour format " + std::to_string(int(rd.Format)) + ", depth format " + std::to_string(int(dd.Format)) + ", flags " + std::to_string(int(dd.Flags)) + ")");
         }
     }
     D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
@@ -3838,6 +3849,14 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             static int64_t cyOnAt = 0; static bool cyWas = false;   // when Cyberspace came on: the sweep-in wavefront
             if (atm.cy && !cyWas) cyOnAt = nowMs;
             cyWas = atm.cy;
+            // the TV start-up (1.5 s) is drawn on the finished frame by the post pass when it is there (hand + HUD go
+            // dark with the world); this pass then leaves it out (flag 256)
+            gCyTvAtPresent = false;
+            if (atm.cy && nowMs - cyOnAt < 1500 && rf::postfx::tvReady()) {
+                float const col[3] = {lin(atm.cyC[0]), lin(atm.cyC[1]), lin(atm.cyC[2])};
+                rf::postfx::noteTv(float(nowMs - cyOnAt) / 1000.f, col);
+                gCyTvAtPresent = true;
+            }
             if (atm.cy) {
                 for (int k = 0; k < 3; ++k) acb.cy[0][k] = lin(atm.cyC[k]);
                 acb.cy[0][3] = std::max(atm.cyReality, 0.01f);
@@ -3887,7 +3906,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             std::memcpy(a, c, 12 * sizeof(float));                  // c0..c2: the camera (c2.w = time)
             static uint32_t aseed = 0;
             auto lin = [](float v) { return v * v; };               // the shader works in gamma-2 light
-            a[12] = (c[15] > 0.5f ? 1.f : 0.f) + (atm.haze ? 2.f : 0.f) + (atm.mist ? 4.f : 0.f) + (atm.hazeSpare ? 8.f : 0.f) + (atm.mistSpare ? 16.f : 0.f) + (softSplit ? 32.f : 0.f) + (wetLite == 1 ? 64.f : 0.f) + (wetLite == 2 ? 128.f : 0.f);
+            a[12] = (c[15] > 0.5f ? 1.f : 0.f) + (atm.haze ? 2.f : 0.f) + (atm.mist ? 4.f : 0.f) + (atm.hazeSpare ? 8.f : 0.f) + (atm.mistSpare ? 16.f : 0.f) + (softSplit ? 32.f : 0.f) + (wetLite == 1 ? 64.f : 0.f) + (wetLite == 2 ? 128.f : 0.f) + (gCyTvAtPresent ? 256.f : 0.f);
             a[13] = float(snap.pos[1]) - 1.62f;                     // the ground: your feet
             a[14] = gQuality.load(); a[15] = float(++aseed & 1023u);
             a[16] = c[16]; a[17] = c[17]; a[18] = c[18]; a[19] = c[19];

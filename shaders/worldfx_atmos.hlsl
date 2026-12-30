@@ -19,7 +19,7 @@ cbuffer C : register(b0) {
     float4 c0;  // xyz = camera forward, w = tan(fovx/2)
     float4 c1;  // xyz = camera right,   w = tan(fovy/2)
     float4 c2;  // xyz = camera up,      w = time (s)
-    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft, 64 puddles without the screen-space mirror, 128 (one-draw storm) puddles mirror the half-size picture of the frame), y = ground (world y), z = quality 0..1, w = frame seed
+    float4 c3;  // x = flags (1 BGRA, 2 haze on, 4 mist on, 8 haze spares creatures, 16 mist spares creatures, 32 the particles are drawn by PSWorldFxAtmosSoft, 64 puddles without the screen-space mirror, 128 (one-draw storm) puddles mirror the half-size picture of the frame, 256 Cyberspace's TV start-up is drawn at Present (PostFx: hand + HUD included), not here), y = ground (world y), z = quality 0..1, w = frame seed
     float4 c4;  // xy = target size, z = scene row pitch (bytes), w = depth row pitch (bytes)
     float4 c5;  // xyz = camera position (world, wrapped for noise), w = time of day (0 noon .. 1)
     float4 c6;  // haze colour A (linear), w = strength
@@ -2239,7 +2239,10 @@ static float  gTvBlack = 0.0;
 float2 cyTv(float2 px) {              // where on the frame this pixel of the tube looks
     float2 r = px;
     float a = abs(cy1.w) - 1.0;
-    [branch] if (cy0.w > 0.0 && a < 1.5) {
+    // (release audit 2026-12-30: the hand and the hotbar stayed on screen through the blackout - they are drawn after
+    //  this pass. The start-up is drawn on the finished frame now, shaders/postfx.hlsl tvUv / tvOut; this copy only
+    //  runs when the post pass is not there to do it.)
+    [branch] if (cy0.w > 0.0 && a < 1.5 && (uint(c3.x) & 256u) == 0u) {
         float2 h = c4.xy * 0.5;
         float2 d = px - h;
         float3 phos = float3(0.9, 0.95, 1.0) + cy0.rgb * 0.6;
@@ -2723,6 +2726,80 @@ float3 cuteWorld(float3 L, float3 P, float3 rd, float dist, bool sky, float t) {
     return o + hl;
 }
 
+// ---- Mist along one pixel's ray: the light it adds (acc) and how much of what is behind it comes through (trans).
+// (One function for the full pass and the one coarse draw below: the same mist either way.)
+void mistTA(float3 rd, float dist, float camY, float t, float jit, float night, float3 LIT, float litK, float spare, bool spareIt, inout float3 acc, inout float trans) {
+    float H = c10.x, clr = c10.y;
+    float g = c3.y;
+    float tMax = min(dist, 160.0);
+    // the part of the ray inside the layer [g - 2, g + H * 1.4]
+    float yTop = g + H * 1.4, yBot = g - 2.0;
+    float tA = 0.0, tB = tMax;
+    if (abs(rd.y) > 1e-4) {
+        float t1 = (yTop - camY) / rd.y, t2 = (yBot - camY) / rd.y;
+        tA = max(0.0, min(t1, t2)); tB = min(tMax, max(t1, t2));
+    } else if (camY > yTop || camY < yBot) tB = -1.0;
+    tA = max(tA, clr * 0.6);
+    [branch] if (tB > tA) {
+        int   N  = int(lerp(4.0, 9.0, saturate(c3.z) * saturate((tB - tA) / 40.0)));
+        float st = (tB - tA) / float(N);
+        float tt = tA + st * jit;
+        float3 wind = float3(1.0, 0.0, 0.35) * (t * 0.35 * c10.z);
+        float  mu   = dot(rd, LIT);
+        float  phase = lerp(0.55, 1.0, night) + (1.0 - night) * (0.9 * pow(saturate(mu), 6.0) + 0.25 * pow(saturate(mu), 2.0));
+        // beams: angular streaks around the sun's direction, slowly turning (cheap "light between the trees")
+        float3 sx = normalize(cross(LIT, float3(0, 0, 1))), sy = cross(LIT, sx);
+        float2 sp = float2(dot(rd, sx), dot(rd, sy));
+        float  ang = atan2(sp.y, sp.x);
+        float  beam = pow(0.5 + 0.5 * sin(ang * 23.0 + 1.7 * sin(ang * 7.0 + t * 0.05)), 3.0) * pow(0.5 + 0.5 * sin(ang * 11.0 - t * 0.04), 2.0);
+        beam *= smoothstep(0.55, 0.95, mu) * (1.0 - night) * c10.w;
+        float3 mc = c9.rgb * litK;
+        [loop] for (int k = 0; k < N; ++k, tt += st) {
+            float3 w  = rd * tt;                              // camera-relative sample
+            float  y  = camY + w.y;
+            float  hk = saturate(1.0 - (y - g) / H);          // thick at the ground, gone at H
+            hk = hk * hk * smoothstep(yBot, g + 0.5, y);
+            float3 wp = (c5.xyz + w) * float3(0.045, 0.11, 0.045) + wind * 0.045;
+            float  bank = smoothstep(0.28, 0.78, fbm2(wp));     // banks and gaps
+            float  dens = c9.w * 0.16 * hk * (0.25 + 0.75 * bank);
+            dens *= smoothstep(clr * 0.6, clr * 1.4 + 0.5, tt);   // clear around you, soft edge
+            float a = 1.0 - exp(-dens * st);
+            float3 L = mc * phase + float3(1.0, 0.78, 0.52) * beam * 1.6;
+            acc += trans * a * L;
+            trans *= 1.0 - a;
+            if (trans < 0.03) break;
+        }
+        float m = spareIt ? spare : 1.0;               // players and mobs show clearly through it
+        acc *= m; trans = lerp(1.0, trans, m);
+    }
+}
+// ---- Haze: what is behind it comes out as behind * hm + ha, per channel (closed form, no march).
+void hazeMA(float3 rd, float dist, bool sky, float camY, float t, float night, float3 LIT, float litK, float spare, bool spareIt, out float3 hm, out float3 ha) {
+    float H   = c7.w, clr = c8.x;
+    float t0  = min(clr, dist);
+    // (release audit 2026-12-29, Fernando: "like nothing really changed" - at the default strength a block 30 away
+    //  took a quarter of the tint. The air is denser now, it carries more of its own colour, and the whole picture
+    //  leans a little into the palette so the look is there even up close.)
+    float od  = hazeDepth(camY + rd.y * t0, rd, max(dist - t0, 0.0), c3.y, H * 0.5) * (0.018 + 0.052 * c6.w);
+    float fog = (1.0 - exp(-od)) * min(c6.w * 1.9, 1.0);
+    fog = saturate(fog) * smoothstep(clr * 0.5, clr * 1.5 + 1.0, dist);
+    // the colour drifts across the world between the palette's two colours
+    float3 wp  = (c5.xyz + rd * min(dist, 80.0)) * 0.012 + float3(t * 0.010 * c8.y, 0.0, t * 0.006 * c8.y);
+    float  mixk = smoothstep(0.25, 0.75, vnoise2(wp.xz + wp.y * 0.37));
+    float3 hc  = lerp(c6.rgb, c7.rgb, mixk);
+    hc *= lerp(1.0, 0.22, night);                                // dim at night
+    float  mu  = dot(rd, LIT);
+    hc += lerp(float3(1.0, 0.82, 0.62), float3(0.55, 0.62, 1.0), night) * pow(saturate(mu), 8.0) * c8.z * 0.6 * litK;   // glow toward the sun / moon
+    if (sky) fog *= 0.85 * smoothstep(0.62, 0.0, rd.y);         // the sky: a wide band of colour up from the horizon
+    float m = spareIt ? spare : 1.0;                     // players and mobs keep their colours
+    fog *= m;
+    float3 hn = hc / max(lum3(hc), 0.05);
+    float3 lean = lerp(1.0, hn, 0.16 * min(c6.w * 2.0, 1.0) * m);                              // the whole picture leans into the palette
+    // far things take the colour (behind * hc * 1.35), and the air itself holds it: half of each, by the fog
+    hm = lean * ((1.0 - fog) + fog * hc * 0.675);
+    ha = fog * hc * lerp(0.62, 0.07, night) * 0.5;
+}
+
 #if ATMOS_DEPTH
 struct AtmosOut { float4 c : SV_Target; float dep : SV_Depth; };
 AtmosOut PSWorldFxAtmos(VSOut i) {
@@ -2785,51 +2862,7 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     float3 outL = 0; bool drew = false;
 
     // ---- mist first (it is nearer the ground, in front of the haze behind it)
-    [branch] if ((fl & 4u) != 0u && c9.w > 0.0) {
-        float H = c10.x, clr = c10.y;
-        float g = c3.y;
-        float tMax = min(dist, 160.0);
-        // the part of the ray inside the layer [g - 2, g + H * 1.4]
-        float yTop = g + H * 1.4, yBot = g - 2.0;
-        float tA = 0.0, tB = tMax;
-        if (abs(rd.y) > 1e-4) {
-            float t1 = (yTop - camY) / rd.y, t2 = (yBot - camY) / rd.y;
-            tA = max(0.0, min(t1, t2)); tB = min(tMax, max(t1, t2));
-        } else if (camY > yTop || camY < yBot) tB = -1.0;
-        tA = max(tA, clr * 0.6);
-        [branch] if (tB > tA) {
-            int   N  = int(lerp(4.0, 9.0, saturate(c3.z) * saturate((tB - tA) / 40.0)));
-            float st = (tB - tA) / float(N);
-            float tt = tA + st * jit;
-            float3 wind = float3(1.0, 0.0, 0.35) * (t * 0.35 * c10.z);
-            float  mu   = dot(rd, LIT);
-            float  phase = lerp(0.55, 1.0, night) + (1.0 - night) * (0.9 * pow(saturate(mu), 6.0) + 0.25 * pow(saturate(mu), 2.0));
-            // beams: angular streaks around the sun's direction, slowly turning (cheap "light between the trees")
-            float3 sx = normalize(cross(LIT, float3(0, 0, 1))), sy = cross(LIT, sx);
-            float2 sp = float2(dot(rd, sx), dot(rd, sy));
-            float  ang = atan2(sp.y, sp.x);
-            float  beam = pow(0.5 + 0.5 * sin(ang * 23.0 + 1.7 * sin(ang * 7.0 + t * 0.05)), 3.0) * pow(0.5 + 0.5 * sin(ang * 11.0 - t * 0.04), 2.0);
-            beam *= smoothstep(0.55, 0.95, mu) * (1.0 - night) * c10.w;
-            float3 mc = c9.rgb * litK;
-            [loop] for (int k = 0; k < N; ++k, tt += st) {
-                float3 w  = rd * tt;                              // camera-relative sample
-                float  y  = camY + w.y;
-                float  hk = saturate(1.0 - (y - g) / H);          // thick at the ground, gone at H
-                hk = hk * hk * smoothstep(yBot, g + 0.5, y);
-                float3 wp = (c5.xyz + w) * float3(0.045, 0.11, 0.045) + wind * 0.045;
-                float  bank = smoothstep(0.28, 0.78, fbm2(wp));     // banks and gaps
-                float  dens = c9.w * 0.16 * hk * (0.25 + 0.75 * bank);
-                dens *= smoothstep(clr * 0.6, clr * 1.4 + 0.5, tt);   // clear around you, soft edge
-                float a = 1.0 - exp(-dens * st);
-                float3 L = mc * phase + float3(1.0, 0.78, 0.52) * beam * 1.6;
-                acc += trans * a * L;
-                trans *= 1.0 - a;
-                if (trans < 0.03) break;
-            }
-            float m = (fl & 16u) != 0u ? spare : 1.0;               // players and mobs show clearly through it
-            acc *= m; trans = lerp(1.0, trans, m);
-        }
-    }
+    [branch] if ((fl & 4u) != 0u && c9.w > 0.0) mistTA(rd, dist, camY, t, jit, night, LIT, litK, spare, (fl & 16u) != 0u, acc, trans);
     float3 ambL = 0;
     bool const softSplit = (fl & 32u) != 0u;   // the drifting lights and the falling weather have their own draw (PSWorldFxAtmosSoft)
     [branch] if (amb0.w > 0.0 && !softSplit) ambL = ambience(rd, sky ? 1e4 : dist, night, t, px);
@@ -2846,29 +2879,9 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     [branch] if (bo0.w > 0.0) ambL += blockOutline(rd, q, sky ? 1e4 : dist, sky);
     // ---- haze: everything the mist let through takes on the haze colour with distance (closed form)
     [branch] if ((fl & 2u) != 0u && c6.w > 0.0) {
-        float H   = c7.w, clr = c8.x;
-        float t0  = min(clr, dist);
-        // (release audit 2026-12-29, Fernando: "like nothing really changed" - at the default strength a block 30 away
-        //  took a quarter of the tint. The air is denser now, it carries more of its own colour, and the whole picture
-        //  leans a little into the palette so the look is there even up close.)
-        float od  = hazeDepth(camY + rd.y * t0, rd, max(dist - t0, 0.0), c3.y, H * 0.5) * (0.018 + 0.052 * c6.w);
-        float fog = (1.0 - exp(-od)) * min(c6.w * 1.9, 1.0);
-        fog = saturate(fog) * smoothstep(clr * 0.5, clr * 1.5 + 1.0, dist);
-        // the colour drifts across the world between the palette's two colours
-        float3 wp  = (c5.xyz + rd * min(dist, 80.0)) * 0.012 + float3(t * 0.010 * c8.y, 0.0, t * 0.006 * c8.y);
-        float  mixk = smoothstep(0.25, 0.75, vnoise2(wp.xz + wp.y * 0.37));
-        float3 hc  = lerp(c6.rgb, c7.rgb, mixk);
-        hc *= lerp(1.0, 0.22, night);                                // dim at night
-        float  mu  = dot(rd, LIT);
-        hc += lerp(float3(1.0, 0.82, 0.62), float3(0.55, 0.62, 1.0), night) * pow(saturate(mu), 8.0) * c8.z * 0.6 * litK;   // glow toward the sun / moon
-        if (sky) fog *= 0.85 * smoothstep(0.62, 0.0, rd.y);         // the sky: a wide band of colour up from the horizon
-        float m = (fl & 8u) != 0u ? spare : 1.0;                     // players and mobs keep their colours
-        fog *= m;
-        float3 behind = col * trans + acc;
-        float3 hn = hc / max(lum3(hc), 0.05);
-        behind = lerp(behind, behind * hn, 0.16 * min(c6.w * 2.0, 1.0) * m);                     // the whole picture leans into the palette
-        float3 tinted = lerp(behind * hc * 1.35, hc * lerp(0.62, 0.07, night), 0.5);            // far things take the colour, and the air itself holds it
-        outL = lerp(behind, tinted, fog);
+        float3 hm, ha;
+        hazeMA(rd, dist, sky, camY, t, night, LIT, litK, spare, (fl & 8u) != 0u, hm, ha);
+        outL = (col * trans + acc) * hm + ha;
         drew = true;
     }
     // audit: Radiance alone only writes its outlines (it cost 0.85 ms at 4K writing every pixel with nobody near)
@@ -2906,7 +2919,7 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
     }
     [branch] if (wxStorm) outL = stormImpact(outL, sky, sky ? 1e4 : dist, rd);
     float3 o = sqrt(max(outL + ambL, 0.0)) + (ign(px.yx + 13.7) - 0.5) / 255.0;
-    [branch] if (cy0.w > 0.0 && abs(cy1.w) - 1.0 < 1.5) o = cyTvOut(o, pxScreen);
+    [branch] if (cy0.w > 0.0 && abs(cy1.w) - 1.0 < 1.5 && (uint(c3.x) & 256u) == 0u) o = cyTvOut(o, pxScreen);
 #if ATMOS_DEPTH
     AtmosOut r;
     r.c = float4(o, 1.0);
@@ -2938,9 +2951,9 @@ float4 PSWorldFxAtmos(VSOut i) : SV_Target {
 //    takes its nearest depth.
 //  * A lightning strike (flash, bolt, impact frame: brighter than the frame, monochrome) is drawn by the full pass for
 //    its second and a half.
-float3 wxLookAt(float3 c, bool sky, float3 wm, float3 wa, float dist, float3 rd, float night) {   // c: stored (gamma 2)
-    float3 L = c * c * wm + wa;
-    if (wx0.x > 2.5) L = stormGrade(L, sky, dist, rd, night);
+float3 wxLookAt(float3 c, bool sky, float3 fm, float3 fa, float3 wm, float3 wa, float dist, float3 rd, float night) {   // c: stored (gamma 2)
+    float3 L = (c * c * fm + fa) * wm + wa;               // mist / haze first, then the wet ground: the full pass's order
+    if (wx1.w > 0.5 && wx0.x > 2.5) L = stormGrade(L, sky, dist, rd, night);
     return sqrt(max(L, 0.0));
 }
 struct WxFreeOut { float4 add : SV_Target0; float4 mul : SV_Target1; };
@@ -2966,24 +2979,47 @@ WxFreeOut PSWorldFxWxOne(VSOut i) {
     float  night = smoothstep(-0.05, -0.25, SUN.y);
     gPx = int2(px); gPxF = px;
     float3 wm = 1.0, wa = 0.0;
-    [branch] if (!sky && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, (uint(c3.x) & 128u) != 0u, wm, wa);
+    [branch] if (!sky && wx1.w > 0.5 && wx1.y > 0.0) wetLite(int2(px), q, rd, dist, c2.w, night, (uint(c3.x) & 128u) != 0u, wm, wa);
+    // [Mist / Haze in the same draw, 2026-12-30] both are, per pixel, "what is there times something, plus some light of
+    // the air's own" - the same shape as the storm's light, so they ride in this draw too: no frame copy and one shader
+    // run per 2x2 pixels at 4K (Mist alone: 165 -> 122 FPS through the full pass at Fernando's settings).
+    uint   fl = uint(c3.x);
+    float3 fm = 1.0, fa = 0.0;
+    [branch] if (((fl & 4u) != 0u && c9.w > 0.0) || ((fl & 2u) != 0u && c6.w > 0.0)) {
+        float  fd   = sky ? 600.0 : dist;                 // (the full pass's reach for the sky)
+        float3 LIT  = SUN.y > -0.1 ? SUN : -SUN;
+        float  litK = SUN.y > -0.1 ? 1.0 : 0.35;
+        float  spare = 1.0;
+        [branch] if (!sky && (fl & 24u) != 0u) spare = stillWorld(q);
+        float  trans = 1.0;
+        [branch] if ((fl & 4u) != 0u && c9.w > 0.0) mistTA(rd, fd, c5.y, c2.w, ign(px + c3.w * 5.588238), night, LIT, litK, spare, (fl & 16u) != 0u, fa, trans);
+        fm = trans;
+        [branch] if ((fl & 2u) != 0u && c6.w > 0.0) {
+            float3 hm, ha;
+            hazeMA(rd, fd, sky, c5.y, c2.w, night, LIT, litK, spare, (fl & 8u) != 0u, hm, ha);
+            fm *= hm; fa = fa * hm + ha;
+        }
+    }
+    bool const fog = any(abs(fm - 1.0) > 0.002) || dot(fa, 1.0) > 0.0005;
     float3 m = 1.0, a = 0.0;
-    bool const look = wx0.x > 2.5 || wm.x < 0.999 || dot(wa, 1.0) > 0.0005;
+    bool const look = (wx1.w > 0.5 && wx0.x > 2.5) || wm.x < 0.999 || dot(wa, 1.0) > 0.0005 || fog;
     [branch] if (look) {
         float2 uv = clamp(px / c4.xy, 2.5 / c4.xy, 1.0 - 2.5 / c4.xy);
         float3 cB = gLow.SampleLevel(gLin, uv, 0.0).rgb;                    // the frame around this pixel (stored values)
         cB = max(cB, 0.02);
         float3 c1 = cB * 0.70, c2 = min(cB * 1.30, 1.0);
-        float3 g1 = wxLookAt(c1, sky, wm, wa, dist, rd, night);
-        float3 g2 = wxLookAt(c2, sky, wm, wa, dist, rd, night);
+        float3 g1 = wxLookAt(c1, sky, fm, fa, wm, wa, dist, rd, night);
+        float3 g2 = wxLookAt(c2, sky, fm, fa, wm, wa, dist, rd, night);
         m = (g2 - g1) / max(c2 - c1, 1e-3);
         a = g1 - m * c1;
         float3 mo = g2 / max(c2, 1e-3);            // where the line would start below black: through black and the upper point
         m = lerp(m, mo, step(a, 0.0)); a = max(a, 0.0);
-        m = saturate(m);
+        // (the blend's factor stops at 1: where the haze's lean into its palette asks for more, the rest goes into the
+        //  light added, so a pixel of the colour around it still lands exactly where the full pass puts it)
+        float3 ms = saturate(m); a += (m - ms) * cB; m = ms;
     }
     float4 veil = 0;
-    weather(rd, dist, c2.w, night, veil);
+    [branch] if (wx1.w > 0.5) weather(rd, dist, c2.w, night, veil);
     if (!look && veil.a < 0.002) discard;
     WxFreeOut o;
     o.add = float4(max(a * (1.0 - veil.a) + veil.rgb + (ign(px.yx + 13.7) - 0.5) / 255.0, 0.0), 0.0);
