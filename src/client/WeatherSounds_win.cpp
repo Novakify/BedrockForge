@@ -19,6 +19,7 @@
 #include <fstream>
 #include <mutex>
 #include <random>
+#include <cstdio>
 #include <thread>
 #include <chrono>
 #include <atomic>
@@ -250,6 +251,18 @@ void thunder(float volume, float closeK) {
     if (FAILED(v->SubmitSourceBuffer(&b))) { v->DestroyVoice(); return; }
     v->Start();
     gOneShots.push_back(v);
+    // Dev builds (config/dev.txt): a line per clap, so a silent screen capture can be given the same sounds afterwards.
+    try {
+        auto const mod = gDir.parent_path().parent_path().parent_path().parent_path();
+        if (std::filesystem::exists(mod / "config" / "dev.txt")) {
+            if (FILE* f = _wfopen((mod / "logs" / "weather_sounds.txt").c_str(), L"a")) {
+                long long const ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+                XAUDIO2_VOICE_DETAILS d{}; v->GetVoiceDetails(&d); float vol = 0.f, fr = 1.f; v->GetVolume(&vol); v->GetFrequencyRatio(&fr);
+                std::fprintf(f, "%lld thunder %s %d vol %.3f ratio %.4f\n", ms, closeK >= 0.6f ? "close" : "far", pick + 1, vol, fr);
+                std::fclose(f);
+            }
+        }
+    } catch (...) {}
 }
 
 } // namespace bedrock_forge::client::weathersounds
