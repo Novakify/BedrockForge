@@ -24,6 +24,7 @@
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/Mob.h"
 #include "mc/util/Timer.h"
+#include "mc/client/options/IOptionRegistry.h"
 
 #include <thread>
 
@@ -102,6 +103,29 @@ void onCamera(mce::Camera& cam) {
         }
     }
     if (you.valid) { std::lock_guard l(gMutex); gYou = you; }
+    // [Third person, 2026-12-30] (Novak: "the halo flickers when you move the mouse ... looking straight down the halo
+    // fully disappears".) In third person the game only refreshes the camera that stands behind you while the view is
+    // changing; while it is still, the calls that keep coming are for a camera at your eye. Taking that one for the
+    // view put the "camera" inside your head: everything anchored on you was drawn from the wrong place (or hidden as
+    // first person) until the mouse moved again - on, off, on. The offset of the real camera from your eye is kept
+    // (in the camera's own axes, so it turns with the view) and put back on whenever the call is the eye's.
+    static glm::vec3 farLocal{0, 0, 0}, farFwd{0, 0, 1};
+    static int64_t   farAt = 0;
+    static bool      third = false;
+    static int       lastOpt = 0;
+    glm::vec3 const  ieye = you.valid ? glm::vec3(float(you.feet[0]), float(you.feet[1]) + 1.62f, float(you.feet[2])) : eye;
+    auto rebuild = [&](glm::vec3 const& r3, glm::vec3 const& u3, glm::vec3 const& f3, glm::vec3& out) {
+        int opt = lastOpt;
+        try { opt = int(ci->getOptions().getPlayerViewPerspective()); } catch (...) {}
+        int64_t const now = nowMs();
+        if (opt == 0 && lastOpt != 0) third = false;                                   // F5 back to first person
+        if (opt != 0 && farAt) third = true;
+        // (a camera set by command does not show in the option: there, "still third person" holds until the view has
+        //  turned and the far camera still did not come)
+        if (third && opt == 0 && now - farAt > 400 && glm::dot(f3, farFwd) < 0.9998f) third = false;
+        lastOpt = opt;
+        if (third && farAt) out = ieye + r3 * farLocal.x + u3 * farLocal.y + f3 * farLocal.z;
+    };
     glm::vec3 pos = *cam.mPosition;
     if (glm::length(pos - eye) >= 8.0f) { // not the camera at the eye
         // The world itself is drawn camera-relative: its camera sits at the origin and carries the real view. The
@@ -111,8 +135,10 @@ void onCamera(mce::Camera& cam) {
         if (glm::length(pos) < 0.5f) {
             CameraSnap w;
             w.valid = true;
-            w.pos[0] = eye.x; w.pos[1] = eye.y; w.pos[2] = eye.z;
             glm::vec3 r2 = *cam.mRight, u2 = *cam.mUp, f2 = *cam.mForward;
+            glm::vec3 wp = ieye;
+            rebuild(r2, u2, f2, wp);
+            w.pos[0] = wp.x; w.pos[1] = wp.y; w.pos[2] = wp.z;
             std::memcpy(w.right, &r2[0], sizeof w.right);
             std::memcpy(w.up, &u2[0], sizeof w.up);
             std::memcpy(w.forward, &f2[0], sizeof w.forward);
@@ -127,8 +153,13 @@ void onCamera(mce::Camera& cam) {
     }
     CameraSnap s;
     s.valid = true;
-    s.pos[0] = pos.x; s.pos[1] = pos.y; s.pos[2] = pos.z;
     glm::vec3 r = *cam.mRight, u = *cam.mUp, f = *cam.mForward;
+    {
+        glm::vec3 const off = pos - ieye;
+        if (glm::length(off) > 0.35f) { farLocal = glm::vec3(glm::dot(off, r), glm::dot(off, u), glm::dot(off, f)); farFwd = f; farAt = nowMs(); third = true; }
+        else rebuild(r, u, f, pos);
+    }
+    s.pos[0] = pos.x; s.pos[1] = pos.y; s.pos[2] = pos.z;
     std::memcpy(s.right, &r[0], sizeof s.right);
     std::memcpy(s.up, &u[0], sizeof s.up);
     std::memcpy(s.forward, &f[0], sizeof s.forward);
