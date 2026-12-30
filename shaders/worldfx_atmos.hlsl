@@ -1345,6 +1345,10 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
                 // (release audit: the longest drops of the nearest shell, 2.4 blocks long 1.6 blocks from your eye,
                 //  crossed half the screen: the near shells are capped.)
                 len = min(len, (1.5 + 0.5 * fk) * size);
+                // (2026-12-30, seen again in the puddle capture: one hard white line ~12 degrees tall across the view. A
+                //  block-length cap is still a long line for a shell 1.6 - 5 blocks away, so the cap is also an angle:
+                //  no drop is taller than ~9 degrees of view, whichever shell it falls in.)
+                len = min(len, 0.16 * R);
                 float wA  = max(0.0019 * size / (1.0 + 0.35 * fk), 1.3 * pxA);   // half width, as an angle
                 float tilt = ((hd - 0.5) * 0.16 + (h - 0.5) * 0.10) * (storm ? 1.5 : 1.0);   // sideways blocks per block of fall
                 float fo  = fu - (hd2 - 0.5) * 0.42;
@@ -1352,7 +1356,7 @@ float3 weather(float3 rd, float dist, float t, float night, out float4 veil) {
                 [branch] if (abs(dx) < 3.5 * wA && ph < len) {
                 float across = exp(-dx * dx / (wA * wA)) * smoothstep(0.5, 0.40, abs(fu));
                 float along  = smoothstep(0.0, 0.05 * len, ph) * pow(saturate(1.0 - ph / len), 1.6);
-                a = across * along * (k == 0 ? 0.30 : 0.46) * (0.7 + 0.5 * h) * (0.6 + 0.7 * hd3) * (storm ? gust : 1.0);
+                a = across * along * (k == 0 ? 0.26 : k == 1 ? 0.34 : k == 2 ? 0.40 : 0.46) * (0.7 + 0.5 * h) * (0.6 + 0.7 * hd3) * (storm ? gust : 1.0);
                 }
                 }
             } else {
