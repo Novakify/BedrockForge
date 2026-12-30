@@ -156,7 +156,14 @@ void onCamera(mce::Camera& cam) {
     glm::vec3 r = *cam.mRight, u = *cam.mUp, f = *cam.mForward;
     {
         glm::vec3 const off = pos - ieye;
-        if (glm::length(off) > 0.35f) { farLocal = glm::vec3(glm::dot(off, r), glm::dot(off, u), glm::dot(off, f)); farFwd = f; farAt = nowMs(); third = true; }
+        // (third pass: one or two frames at a time the wings / halo still dropped out - some other camera a step
+        //  from the eye was being taken for the one behind you. The camera behind you stands a block or more away; a
+        //  nearer one only counts when it lies the same way as the last real one - the game pulling the camera in
+        //  against a wall.)
+        glm::vec3 const loc(glm::dot(off, r), glm::dot(off, u), glm::dot(off, f));
+        float const     len = glm::length(off), was = glm::length(farLocal);
+        bool const      sameWay = farAt && was > 0.1f && len > 0.1f && glm::dot(loc, farLocal) / (len * was) > 0.9f;
+        if (len > 1.0f || (len > 0.35f && sameWay)) { farLocal = loc; farFwd = f; farAt = nowMs(); third = true; }
         else rebuild(r, u, f, pos);
     }
     s.pos[0] = pos.x; s.pos[1] = pos.y; s.pos[2] = pos.z;
