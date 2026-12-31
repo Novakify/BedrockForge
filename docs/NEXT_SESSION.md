@@ -1,3 +1,26 @@
+# Addendum 7 (2026-12-31 ~17:40 local, pass 11) - READ FIRST
+
+**Two chats are using the same PC.** At 17:23 another session wrote seq_lf10_*.json, lyricsflow.json.before-lf10 and
+modules.json.before-lf10 into bf_demo_work and merged "LyricsFlow 1.0" (PRs 230, 234) into main. This session stopped
+touching the PC at that point. Agree with Novak which chat drives the game before running anything.
+
+On the PC when this session stopped: RF 66112c3, BF 3dcc51a, in a Hive BedWars match, sky.mode 2, look_res 0.
+Built, NOT installed by this session: BF main e5b4cb9 (holds this session's 7b2f5f1 AND the other chat's LyricsFlow 1.0),
+RF 137e235 (note wording only; merged while its PR check was still running - the build on worldfx/rf then passed).
+
+- **Novak said yes to Performance as the PvP default**: PvP Preset on -> Atmos.txt look_res 2 (seen: 2 with it on, 0 off).
+- **LyricsForge hint line seen in game**: "Sky reacts" -> "The sky moves and flashes with the music", "Beat pulse" ->
+  "Words pulse with the beat". Fits. The enter / exit animation names (Pop, Fade, Shatter...) have no hint.
+- **Block-swap bug, cause found on Hive** (new log line): a server opens the block shader once when you connect (hub: 73
+  opens) and never again between its lobbies and games. Cloud Sea -> Novak Glass in the lobby: two worlds later still
+  "latest block shader open got CloudSea, 89 s ago" = glass city sky over cloud blocks. A local world reopens it on
+  every join. Fix (7b2f5f1, not seen in game): BF_LoadedAtmosphere reports the pack really opened, so RF's sky stays
+  with the blocks; the note now says "from your next world, or the next time you connect to a server". A true mid-server
+  swap needs the game to reload its materials - not attempted.
+- **FPS in Performance, Hive BedWars at 4K**: with Cloud Sea blocks 150-169 (pass 2.4-3.1 ms even at quarter rate: the
+  floor is the frame + depth copies); with Novak Glass blocks 108-120. The gap left is Novak Glass's own block shader.
+- LyricsForge lyrics timing is still +1600 ms in his file.
+
 # Addendum 6 (2026-12-31 ~16:40 local, pass 10: pass-9 builds installed and measured) - READ FIRST
 
 On the PC: **RF 66112c3, BF 657ff57**. Game left on Play > Worlds. sky.mode 0, sky.look_res 0 (Full), sky.fade 1.
