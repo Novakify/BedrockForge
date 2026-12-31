@@ -90,6 +90,7 @@ struct Ui {
     // reports end in the fade as well. A switch without the fade is one hard cut and has never been in a crash report.
     // The fade comes back on by default once it is rebuilt to draw from states it has seen in its own list.
     bool  skyFade    = false;
+    int   lookRes    = 0;      // Cloud Sea / Novak Glass block pixels: 0 full, 1 = 2x1, 2 = 2x2 (Atmos.txt "look_res"; the Sky module's "Look resolution")
 } gUi;
 // [Sky] crossfade: 1 = keep the next frame (the old sky), 2 = kept -> switch now, 3 = the old sky fading out
 std::atomic<int>     gFadeStage{0}, gFadePending{-1};
@@ -271,6 +272,7 @@ void pollAtmos() {
         else if (k == "livesky_rate") { int v = 2; in >> v; gUi.liveRate = std::clamp(v, 0, 2); }
         else if (k == "soft_rate") { int v = -1; in >> v; gUi.softRate = std::clamp(v, -1, 2); }
         else if (k == "sky_fade") { int v = 1; in >> v; gUi.skyFade = v != 0; }
+        else if (k == "look_res") { int v = 0; in >> v; gUi.lookRes = std::clamp(v, 0, 2); }
         else if (k == "haze") { int v = 0; in >> v; a.haze = v != 0; }
         else if (k == "mist") { int v = 0; in >> v; a.mist = v != 0; }
         else if (k == "haze_a") rd3(a.hA); else if (k == "haze_b") rd3(a.hB);
@@ -3522,7 +3524,11 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     // shaded per pixel). Clouds are soft: 2x2 at 4K, 2x1 at 1440p; 1080p stays per pixel.
     int const glassRate = int(look.skyRate + 0.5f);
     int const seaRate   = rd.Height >= 1800 ? glassRate : rd.Height >= 1300 ? std::min(glassRate, 1) : 0;
-    int const rate = matchDraw ? 0 : look.glass > 0.0f ? glassRate : seaRate;
+    // "Look resolution" (Novak, 2026-12-31: a full-resolution look or a faster PvP one, his switch): the block half of the
+    // split is shaded 2x1 (Balanced) or 2x2 (Performance) as well - the world under the look at half resolution, hand and
+    // HUD untouched (they draw after the pass). With it on the split runs at every resolution and the sky half goes 2x2.
+    int const terRate = matchDraw ? 0 : gUi.lookRes;
+    int const rate = matchDraw ? 0 : terRate > 0 ? 2 : look.glass > 0.0f ? glassRate : seaRate;
     if (rate > 0 && SUCCEEDED(list->QueryInterface(IID_PPV_ARGS(&l5)))) {
         static int vrs = -1;
         if (vrs < 0) {
@@ -3552,7 +3558,9 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
         c[40] = 0.0f;
         calls.setConsts(list, 0, 44, c, 0);
         calls.setPso(list, psoTer);
+        if (terRate > 0) l5->RSSetShadingRate(terRate == 1 ? D3D12_SHADING_RATE_2X1 : D3D12_SHADING_RATE_2X2, nullptr);
         calls.draw(list, 3, 1, 0, 0);
+        if (terRate > 0) l5->RSSetShadingRate(D3D12_SHADING_RATE_1X1, nullptr);
         vp.MinDepth = 0.0f;
         list->RSSetViewports(1, &vp);
     } else {
