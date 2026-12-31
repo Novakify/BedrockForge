@@ -75,7 +75,7 @@ Map const kAbout = {
     {"bokeh", "Camera-style depth of field: what you look at stays sharp and the background melts into soft light."},
     {"place_animation", "Blocks you place or break flash with a soft light for a moment."},
     {"fullbright", "See in the dark: brightens the light baked into nearby blocks. Chunks relight when you toggle it."},
-    {"pvp_preset", "Turns Smooth Lighting off while it's on: chunks build faster, so fewer stutters when new chunks load. Your old setting comes back when you turn it off."},
+    {"pvp_preset", "For fights: Smooth Lighting off (chunks build faster, fewer stutters) and Cloud Sea / Novak Glass drawn at the Performance resolution for more FPS. Both go back when you turn it off."},
     {"time_changer", "Sets the time of day for you only (rendering), so you can play in a sunset or at night. Doesn't change the server's time."},
     {"post_processing", "Bloom, colour fringe and sharpening on the whole picture. Overrides the shaderpack's own post effects while on."},
     {"sky", "One place to pick your sky. Living Skies: all 14 LyricsForge skies (galaxies, auroras, sunsets, sakura, storms...) without the lyrics. Shuffle sweeps in a new one every few minutes, and can include Cloud Sea and Novak Glass too. In Hive matches big moments play the sky, and booms in the game kick it. Cloud Sea / Novak Glass: the full World FX atmospheres (Ctrl+F6 still swaps them). Vanilla: Minecraft's own sky."},

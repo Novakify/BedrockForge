@@ -72,6 +72,9 @@ std::atomic<bool> gYield{false}; // Renderer Foundation is loaded: it owns mater
 // (0 Cloud Sea, 1 Novak Glass, 2 another pack / vanilla, -1 not seen yet). Renderer Foundation's sky follows it, so
 // sky and blocks never show two atmospheres at once (the game takes new block shaders only when it loads a world).
 std::atomic<int> gLoadedAtmos{-1};
+std::atomic<int>  gRcLastAtmos{-1};   // the pack the game got at its latest RenderChunk.material.bin open (0 Cloud Sea, 1 Novak Glass, 2 other / vanilla)
+std::atomic<long long> gRcLastAt{0};
+std::atomic<long> gRcVanilla{0};
 std::atomic<long> gRcOpens{0};   // RenderChunk.material.bin opens seen (when does the game really take block shaders?)
 int atmosOf(std::string const& pack) { return pack == "NovakGlass" ? 1 : pack == "CloudSea" ? 0 : 2; }
 
@@ -80,7 +83,10 @@ bool redirect(int api, wchar_t const* path, wchar_t* out, unsigned long outLen) 
     std::wstring_view p(path);
     if (!endsWithI(p, L".material.bin")) return false;
     auto st = gState.load();
-    if (st->packDir.empty() && st->rpDir.empty()) return false;
+    if (st->packDir.empty() && st->rpDir.empty()) {
+        if (endsWithI(p, L"RenderChunk.material.bin")) { ++gRcVanilla; gRcLastAtmos = 2; gRcLastAt = (long long)GetTickCount64(); }
+        return false;
+    }
     if (api >= 0 && api < 4) ++gSeen[api];
     {
         std::lock_guard lock(gNamesMutex);
@@ -96,7 +102,11 @@ bool redirect(int api, wchar_t const* path, wchar_t* out, unsigned long outLen) 
     if (!hit && !st->packDir.empty())
         hit = tryCandidate(st->packDir + L"\\renderer\\materials\\" + name, out, outLen)
            || tryCandidate(st->packDir + L"\\" + name, out, outLen);
-    if (endsWithI(name, L"RenderChunk.material.bin")) ++gRcOpens;
+    if (endsWithI(name, L"RenderChunk.material.bin")) {
+        ++gRcOpens;
+        gRcLastAtmos = !hit ? 2 : containsI(st->packDir, L"NovakGlass") ? 1 : containsI(st->packDir, L"CloudSea") ? 0 : 2;
+        gRcLastAt    = (long long)GetTickCount64();
+    }
     if (!hit) return false;
     ++gRedirects;
     if (fromRp) ++gRpRedirects;
@@ -127,8 +137,10 @@ std::string noteWorldJoined() {
     // the game takes its block shaders when it loads (and, as far as seen, when it loads a world): the pack active now
     // is the one the world shows
     gLoadedAtmos = atmosOf(gActiveName);
-    return gActiveName +
-           " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ")";
+    static char const* const nm[] = {"none yet", "CloudSea", "NovakGlass", "other / vanilla"};
+    long long const ago = gRcLastAt.load() ? ((long long)GetTickCount64() - gRcLastAt.load()) / 1000 : -1;
+    return gActiveName + " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ", with no pack: " + std::to_string(gRcVanilla.load()) +
+           "; the game's latest block shader open got " + nm[std::clamp(gRcLastAtmos.load() + 1, 0, 3)] + ", " + std::to_string(ago) + " s ago)";
 }
 
 // E-024: with Renderer Foundation loaded, BF stopped redirecting and RF's own loader served nothing (vanilla terrain on
