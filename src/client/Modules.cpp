@@ -118,6 +118,7 @@ void pushFxEvent(uint32_t kind, float x, float y, float z, float a = 0.f) {
 namespace bedrock_forge::client {
 
 void installVisualHooks();
+void hookStress(int n, bool guard);
 void setHandHook(bool on); // VisualModules.cpp (Hand Movement)
 extern std::atomic<int> gSkyWorldPick;   // Runtime_win.cpp (Sky module Shuffle: Cloud Sea / Novak Glass turn)
 namespace keysounds { void press(int vk); } // KeySounds_win.cpp (Creamy Keys)
@@ -1481,7 +1482,7 @@ void registerBuiltins() {
     // are not touched. Without the pack, or with the module off, the game's arm shows as always.
     r.add("no_hands", "No Hands", Category::Camera, "Hide your arm in first person: only what you hold is drawn (needs the BF Cosmetics pack)", false);
     {   // [Purxiy "hand_movement"] where your held item sits and how big it is
-        auto& hm = r.add("hand_movement", "Hand Movement", Category::Camera, "Move and scale the item in your hand", false);
+        auto& hm = r.add("hand_movement", "Hand Movement", Category::Camera, "Move and scale your hand and what it holds (first person)", false);
         hm.slider("x", "Left / right", 0.f, -1.f, 1.f, 0.02f).slider("y", "Down / up", 0.f, -1.f, 1.f, 0.02f)
             .slider("z", "Back / forward", 0.f, -1.f, 1.f, 0.02f).slider("scale", "Size", 1.f, 0.4f, 1.6f, 0.02f);
         hm.onToggle = [](bool on) { try { setHandHook(on); } catch (...) {} };
@@ -1953,6 +1954,7 @@ void installRuntime() {
                         }
                         if (c == "swing" || c == "hitswing") cosmetics::testSwing();
                         if (c == "jump") pushFxEvent(1u, pos.x, pos.y - 1.62f, pos.z);
+                        if (c.rfind("hookstress ", 0) == 0) { int n = 0, g = 1; std::istringstream hs(c.substr(11)); hs >> n >> g; hookStress(std::clamp(n, 1, 20000), g != 0); }
                         if (c.rfind("lf ", 0) == 0) ::bf::lyrics::win::testCommand(c.substr(3));   // LyricsForge: panel / tab N / {json}
                         {   // set <module> <setting> <value> | on <module> | off <module>: flip settings for a remote check
                             std::istringstream ss(c);
