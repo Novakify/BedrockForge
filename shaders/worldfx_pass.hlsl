@@ -1822,6 +1822,11 @@ float4 wfxMain(VSOut i, inout bool MO, inout float3 moO, inout float3 moRd, inou
     // schedule is fixed; lower quality walks every other step of it.
     int   shStride = 1;
     if (NG_IS) nSh = z < 25.0 ? 12 : (z < 60.0 ? 8 : 5);   // (cheap and fixed: 70 FPS seen with the full schedule)
+    // 4K: four times the pixels walk the ray, and the per-pixel jitter is four times finer on screen - Cloud Sea takes
+    // Novak Glass's fixed schedule there (measured on Hive at 3840x2160, 2026-12-31: the shadow walk 1.6 ms and the
+    // occlusion 0.7 ms of a 4.7 ms pass; a BedWars match at 110 FPS against 155 without the look)
+    bool  HI = c4.x > 2600.0;
+    if (HI && !NG_IS) nSh = z < 25.0 ? 12 : (z < 60.0 ? 8 : 5);
     float tMax = z < 25.0 ? 30.0 : (z < 60.0 ? 26.0 : 18.0);   // the low sun throws long shadows: ~1 block steps
     // (Novak: at full night the light is the city's neon, not the moon - the shadow walk is skipped and its ~0.8 ms
     //  goes back to the frame rate)
@@ -1847,6 +1852,7 @@ float4 wfxMain(VSOut i, inout bool MO, inout float3 moO, inout float3 moRd, inou
     float3 tA = normalize(abs(n.y) > 0.5 ? cross(n, float3(1, 0, 0)) : cross(n, float3(0, 1, 0)));
     float3 tB = cross(n, tA);
     int   nAo = (c6.x <= 0.0 || c9.z < 0.2) ? 0 : (z < 30.0 ? (c9.z > 0.5 ? 6 : 4) : (z < 70.0 ? 3 : 0));
+    if (HI && !NG_IS && nAo > 0) nAo = z < 30.0 ? 3 : (z < 60.0 ? 2 : 0);
     if (NG_IS) nAo = c6.x <= 0.0 ? 0 : (NIGHT > 0.85 ? (z < 25.0 ? 2 : 0) : (z < 30.0 ? 3 : (z < 60.0 ? 1 : 0)));   // (measured on Hive: AO was 0.82 ms of the 3.3 ms night pass)   // (fixed: see the shadow steps)
     [loop] for (int k2 = 0; k2 < nAo; k2++) {
         float a = (float(k2) + j) * 2.39996;
