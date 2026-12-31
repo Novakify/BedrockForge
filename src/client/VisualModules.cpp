@@ -6,6 +6,7 @@
 #include <memory>
 #include <thread>
 
+#include "core/HookSafe.h"
 #include "client/Diag.h"
 
 #include "ll/api/memory/Hook.h"
@@ -396,6 +397,7 @@ void setHandHook(bool on) {
     static bool hooked = false;
     if (on == hooked) return;
     hooked = on;
+    bf::HookHold hookHold;   // a toggle in the menu: the game is running (see core/HookSafe.h)
     if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); BfHandFirstPersonHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); BfHandFirstPersonHook::unhook(); }
     fogLog().info("[BF] hand hook {}", on ? "installed" : "removed");
 }

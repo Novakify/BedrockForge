@@ -9,6 +9,7 @@
 // (client thread): chat through TextPacketPayload::createChat, commands through a CommandRequest packet. On The Hive
 // the mode to re-queue for comes from its own /connection command ("You are connected to server name SKY-DUOS12" ->
 // /q sky-duos), whose answer is kept out of chat. Nothing Hive-specific is sent before The Hive was seen.
+#include "core/HookSafe.h"
 #include "Dev.h"
 #include <algorithm>
 #include <atomic>
@@ -399,12 +400,14 @@ LL_TYPE_INSTANCE_HOOK(BfTitlePacketHook, ll::memory::HookPriority::Normal, Clien
 
 namespace bedrock_forge::client::serverauto {
 void install() {
+    bf::HookHold hookHold;
     BfTextPacketHook::hook();
     BfTitlePacketHook::hook();
     BfActorEventHook::hook();
     BfAnimatePacketHook::hook();
 }
 void uninstall() {
+    bf::HookHold hookHoldOut;
     BfTextPacketHook::unhook();
     BfTitlePacketHook::unhook();
     BfActorEventHook::unhook();

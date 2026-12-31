@@ -3,6 +3,7 @@
 // implemented from scratch on LeviLamina. Display/quality-of-life only: no module gives a gameplay advantage
 // that vanilla doesn't (no reach/aim/velocity changes).
 
+#include "core/HookSafe.h"
 #include "core/ImpactFrames.h"
 #include "client/Module.h"
 #include "client/PvpCoach.h"
@@ -1786,15 +1787,21 @@ void installRuntime() {
     gSubs.on<ll::event::KeyInputEvent>([](ll::event::KeyInputEvent& ev) {
         try { onModuleKey(ev.keyCode() == 0x10 ? (w32::keyDown(0xA1) ? 0xA1 : 0xA0) : ev.keyCode(), ev.isDown()); } catch (...) {}
     });
-    installVisualHooks();
-    installChatHooks();
+    {   // (see core/HookSafe.h: no thread is suspended while it holds the heap lock)
+        bf::HookHold hookHold;
+        installVisualHooks();
+        installChatHooks();
+    }
     serverauto::install();
     matchfx::install();
-    BfFovHook::hook();
-    BfTurnHook::hook();
-    BfCrosshairHook::hook();
-    BfAttackHook::hook();
-    BfSurvivalAttackHook::hook();
+    {
+        bf::HookHold hookHold;
+        BfFovHook::hook();
+        BfTurnHook::hook();
+        BfCrosshairHook::hook();
+        BfAttackHook::hook();
+        BfSurvivalAttackHook::hook();
+    }
 
     // Clicks: counted from the game's own mouse events (no per-frame sampling misses), CPS cap + wheel disabler.
     gSubs.on<ll::event::MouseInputEvent>([](ll::event::MouseInputEvent& ev) {
@@ -2022,10 +2029,10 @@ void installRuntime() {
 }
 
 void uninstallRuntime() {
-    uninstallVisualHooks();
-    uninstallChatHooks();
+    { bf::HookHold hookHold; uninstallVisualHooks(); uninstallChatHooks(); }
     serverauto::uninstall();
     gSubs.clear();
+    bf::HookHold hookHoldOut;
     BfFovHook::unhook();
     BfTurnHook::unhook();
     BfCrosshairHook::unhook();

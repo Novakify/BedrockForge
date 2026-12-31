@@ -23,6 +23,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include "core/HookSafe.h"
 #include "ll/api/memory/Hook.h"
 #include "ll/api/mod/NativeMod.h"
 #include "Dev.h"
@@ -228,11 +229,13 @@ void install(fs::path const& modDir) {
         .toggleSetting("auto_reload", "Reload materials when packs change (experimental)", false)
         .toggleSetting("reload_now", "Reload materials now (experimental)", false)
         .toggleSetting("vibrant", "Vibrant Visuals", false);
+    bf::HookHold hookHold;
     BfPacksChangedHook::hook();
     BfCleanReloadHook::hook();
 }
 
 void uninstall() {
+    bf::HookHold hookHoldOut;
     BfPacksChangedHook::unhook();
     BfCleanReloadHook::unhook();
     shaderpacks::uninstall();
