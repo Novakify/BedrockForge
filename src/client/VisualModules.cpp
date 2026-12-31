@@ -312,6 +312,12 @@ LL_TYPE_INSTANCE_HOOK(BfHandHook, ll::memory::HookPriority::Normal, ItemInHandRe
                       ::MatrixStack::MatrixStackRef& worldMatrix, ::ItemStack const& item, bool isInHandItem, ::BlockType const* blockType,
                       ::BlockShape blockShape, ::ItemRenderCall const* renderObjectCall, float heldItemScale, bool posAndRotSetByJSON) {
     origin(worldMatrix, item, isInHandItem, blockType, blockShape, renderObjectCall, heldItemScale, posAndRotSetByJSON);
+    {   // release audit 2026-12-30: the sliders moved nothing in game - say what this hook sees (a line every 3 s while it runs)
+        static std::atomic<long> calls{0}, inHand{0}, json{0}; static std::atomic<int64_t> at{0};
+        ++calls; if (isInHandItem) ++inHand; if (posAndRotSetByJSON) ++json;
+        int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (now - at.load() > 3000) { at = now; fogLog().info("[BF] hand hook: {} calls, {} in hand, {} placed by JSON, matrix {}", calls.exchange(0), inHand.exchange(0), json.exchange(0), worldMatrix.mat ? "ok" : "null"); }
+    }
     auto* m = Registry::get().find("hand_movement");
     if (!m || !m->enabled || !isInHandItem) return;
     ::Matrix* mat = worldMatrix.mat;
@@ -326,6 +332,7 @@ void setHandHook(bool on) {
     if (on == hooked) return;
     hooked = on;
     if (on) BfHandHook::hook(); else BfHandHook::unhook();
+    fogLog().info("[BF] hand hook {}", on ? "installed" : "removed");
 }
 
 void installVisualHooks() {
