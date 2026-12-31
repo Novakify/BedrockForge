@@ -410,6 +410,8 @@ int    gFovN = 0;
 long   gCineWrites = 0;
 // The world is drawn relative to LevelRendererCamera::mCameraPos (the mce::Camera sits at 0,0,0): in first person that
 // origin follows the player's eyes, not the camera component, so the scene's position goes there too (pose of the frame)
+float  gLevelCam[3] = {0, 0, 0};
+std::atomic<uint32_t> gLevelCamSeq{0};
 bool   gCineHavePos = false;
 glm::vec3 gCinePos{};
 std::atomic_bool gShowcaseNow{false}; // [LyricsForge] the Showcase camera wrote the components this frame
@@ -895,6 +897,15 @@ void applyComponent() {
     avatarApply(actor, yawP, mx, my, !fp);
 }
 } // namespace
+// The position the level is rendered from this frame (LevelRendererCamera, after preRenderUpdate): first person your
+// eye, third person the camera behind you (pulled in by walls as the game pulls it). seq steps once per frame.
+bool levelCamera(float out[3], uint32_t& seq) {
+    std::lock_guard l(gMutex);
+    seq = gLevelCamSeq.load(std::memory_order_relaxed);
+    if (!seq) return false;
+    out[0] = gLevelCam[0]; out[1] = gLevelCam[1]; out[2] = gLevelCam[2];
+    return true;
+}
 void setFreelook(int key, int mode, float dist) {
     gFlKey.store(key, std::memory_order_relaxed); gFlMode.store(mode, std::memory_order_relaxed);
     gFlDist.store(std::clamp(dist, 0.0f, 12.0f), std::memory_order_relaxed);
@@ -991,7 +1002,12 @@ void afterPreRender(Vec3* cameraPos, Vec3* targetPos) {
     gRcBefore[0] = cameraPos->x; gRcBefore[1] = cameraPos->y; gRcBefore[2] = cameraPos->z;
     if (targetPos) { gRcTarget[0] = targetPos->x; gRcTarget[1] = targetPos->y; gRcTarget[2] = targetPos->z; }
     bool const menu = gMenuHavePos && !gActive.load(); // set by applyComponent this frame only
-    if (!menu && (!gCineHavePos || !(rf::cine::active() || gShowcaseNow.load()))) return;
+    // [the camera the level is drawn from, for World FX - see levelCamera()] noted on every way out of here
+    struct Note { Vec3* p; ~Note() { if (p) { gLevelCam[0] = p->x; gLevelCam[1] = p->y; gLevelCam[2] = p->z; gLevelCamSeq.fetch_add(1, std::memory_order_relaxed); } } } note{cameraPos};
+    // (2026-12-30, freelook: "far terrain missing when the orbit looks where you were not facing" - the render origin
+    //  and with it what the level culls stayed at your eyes while the orbit camera stood elsewhere. Freelook moves
+    //  the origin now, like the cinematic camera always did.)
+    if (!menu && (!gCineHavePos || !(rf::cine::active() || gShowcaseNow.load() || gFlActive.load()))) return;
     glm::vec3 const want = menu ? gMenuPos : gCinePos;
     Vec3 d{want.x - cameraPos->x, want.y - cameraPos->y, want.z - cameraPos->z};
     cameraPos->x = want.x; cameraPos->y = want.y; cameraPos->z = want.z;
