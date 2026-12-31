@@ -20,6 +20,11 @@ On the PC: RF 146e278 / BF e2cef69, game left on the Play > Worlds list.
 - 8 LyricsForge config fields nothing read are gone (starDensity, moteDensity, streakDensity, weatherRain, weatherSnow,
   weatherEmbers, showOnlyWhenPlaying, fxSkyColor). `motes` and `streaks` stay (other code uses the names). 2485 checks pass.
 
+- **LyricsForge panel explains itself** (he asked: "very understandable and not confusing"): resting the pointer on any
+  switch, option or slider swaps the song line under the panel's name for one plain sentence saying what it does
+  (hintFor() in Panel.cpp, ~95 labels; the short labels like Grade / Motes / Cuts / Ribbon stay because the buttons are
+  52 px wide). NOT seen in game: check the line fits (158 px, shrinks to fit) on every page, especially FX > Director.
+
 ## First thing when the PC is back (in this order)
 1. bf_boot2.py with both DLLs, look at _shot_boot_list.jpg, click the island tile, look before the first command.
 2. Boot check: game starts without the PvP module (log clean, menu Combat tab has no PvP Coach).
