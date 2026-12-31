@@ -128,5 +128,6 @@ bool srvView(size_t cpuHandle, SrvView& out);
 std::vector<SrvView> largestTextures(size_t n);
 /// Last transition StateAfter seen for a resource (barriers are noted while tracking()), else `fallback`.
 unsigned stateOf(ID3D12Resource* r, unsigned fallback);
+bool stateFresh(ID3D12Resource* r, unsigned state, long within);   // last seen transition was to `state`, within that many frames
 
 } // namespace rf::glassarmor

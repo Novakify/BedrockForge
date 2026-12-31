@@ -2890,6 +2890,7 @@ float worldFxGpuMs() { return wfxperf::ms.load(); }
 bool  worldFxBenchRunning() { return wfxperf::bench.on; }
 
 static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls);
+static thread_local bool tGameDrewHere = false;   // set around the end-of-world anchor: the game drew blocks into the bound targets on this list
 bool drawWorldFxPass(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls) {
     ++gWfxCalls;
     if (gFxSinceClear.load()) { wfxStatusQuiet("already drawn since the world's clear"); return false; } // once per world
@@ -3038,7 +3039,9 @@ bool leaveWorldWanted(size_t rt, size_t ds) {
 bool leaveWorldFx(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls) {
     GameState s2 = st;
     s2.pso = gFxPso.load();
+    tGameDrewHere = true;
     bool const ok = drawWorldFxPassImpl(list, s2, calls);
+    tGameDrewHere = false;
     if (ok) { gFxSinceClear = true; ++gDbgDome; ++gLvOk; } else ++gLvFail;
     if (st.pso) calls.setPso(list, st.pso);
     if (st.haveTopo) calls.setTopo(list, st.topo);
@@ -3338,8 +3341,22 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     //  on those frames but left the colour target in RENDER_TARGET where the game expects COPY_SOURCE - a state the
     //  NVIDIA driver forgives and others may not. 2026-12-28: facts are used as they are and put back exactly.)
     int const inRt = rf::glassarmor::stateInList(list, rt), inDs = rf::glassarmor::stateInList(list, ds);
-    auto const rtState = D3D12_RESOURCE_STATES(inRt >= 0 ? unsigned(inRt) : rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET));
-    auto const dsState = D3D12_RESOURCE_STATES(inDs >= 0 ? unsigned(inDs) : rf::glassarmor::stateOf(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE));
+    auto rtState = D3D12_RESOURCE_STATES(inRt >= 0 ? unsigned(inRt) : rf::glassarmor::stateOf(rt, D3D12_RESOURCE_STATE_RENDER_TARGET));
+    auto dsState = D3D12_RESOURCE_STATES(inDs >= 0 ? unsigned(inDs) : rf::glassarmor::stateOf(ds, D3D12_RESOURCE_STATE_DEPTH_WRITE));
+    // [Looking down, 2026-12-30] The end-of-world anchor only fires on a list the game itself has just drawn blocks on,
+    // into these very targets (tGameDrewHere). A draw needs its colour target in RENDER_TARGET and its depth in
+    // DEPTH_WRITE, so with no transition on this list that IS their state here - whatever the any-list table says. The
+    // table said COPY_SOURCE (last frame's end of the world list, recorded in parallel with this one) about once a
+    // second looking straight down in third person: the pass sat those frames out = cape / wings / halo blinking.
+    // Only that one case is read this way, and only for targets the game moved within the last two frames: a target it
+    // let go of (server join: the 2026-12-25 crash, guessed state COMMON) still sits the frame out.
+    if (tGameDrewHere && inRt < 0 && inDs < 0 && rtState == D3D12_RESOURCE_STATE_COPY_SOURCE && dsState == D3D12_RESOURCE_STATE_COPY_SOURCE &&
+        rf::glassarmor::stateFresh(rt, unsigned(D3D12_RESOURCE_STATE_COPY_SOURCE), 2) && rf::glassarmor::stateFresh(ds, unsigned(D3D12_RESOURCE_STATE_COPY_SOURCE), 2)) {
+        rtState = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        dsState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        static std::atomic<long> n{0};
+        if (long const k = ++n; k <= 3 || k % 2000 == 0) ll_shim::info("[RF] World FX pass: targets read as being drawn to (the game drew blocks on this list), " + std::to_string(k) + " so far");
+    }
     bool const rtOk = rtState == D3D12_RESOURCE_STATE_RENDER_TARGET || (inRt >= 0 && rtState == D3D12_RESOURCE_STATE_COPY_SOURCE);
     bool const dsOk = dsState == D3D12_RESOURCE_STATE_DEPTH_WRITE || dsState == D3D12_RESOURCE_STATE_DEPTH_READ || (inDs >= 0 && dsState == D3D12_RESOURCE_STATE_COPY_SOURCE);
     if (!rtOk || !dsOk) {
