@@ -1,3 +1,37 @@
+# Addendum 3 (2026-12-30 ~23:50 local, pass 7: the main-menu freeze + Hand Movement) - READ FIRST
+
+Installed on the PC now: RF f86c9f5 (worldfx-rf-builds), BF 6161f65 (builds). Game left running in the test island.
+
+THE MAIN-MENU FREEZE (item 15) - caught live, cause found:
+- Boot of BF e3027c0 froze on the title screen: window "not responding", process CPU time not moving at all.
+- Facts from the PC: 118 of 124 threads had suspend count 1; the six that did not were RF's panel prewarm worker and
+  threads made later, all waiting on a critical section inside the heap. Main thread stopped inside RtlFreeHeap.
+- Minidump (bf_demo_work\bf_freeze.dmp), worker's stack: SpatialPanel.cpp prewarmTick lambda -> ensureInputHooks ->
+  installSourceHooks -> hookExport("PeekMessageW") -> rf::ll_shim::hook -> PreLoader -> RtlEnterCriticalSection.
+- So: LeviLamina's hook suspends every other thread, then allocates. If a suspended thread holds a heap lock, the
+  hooking thread waits forever and nobody is resumed. RF's hang watchdog cannot fire (it is suspended too) and
+  LeviLamina's CrashLogger sees no exception - hence no report, ever.
+- Fix (RF PRs 212 + 216, BF PRs 213 + 215): a guard takes the lock of EVERY heap of the process (GetProcessHeaps +
+  HeapLock) before any hook / unhook - rf::ll_shim::HookHold (LLShim.h), bf::HookHold (core/HookSafe.h). First try held
+  only the default heap: the stress test below still froze once (hooking thread in RtlReAllocateHeap on another heap,
+  bf_freeze3.dmp, 130 of 131 threads suspended).
+- Evidence, honestly: dev command "hookstress <n> <guard>" (config/test.txt) hooks + unhooks n times on the game thread.
+  All-heaps guard: 2,100 rounds, no freeze. NO guard: 2,100 rounds, also no freeze - in an idle test world the game
+  thread rarely meets a held heap lock, so this A/B does not prove the fix. Default-heap-only guard: froze once within
+  2,000 rounds. The fix rests on the dump, not on the stress numbers. Keep rounds <= 300 per command (15 s): RF's
+  watchdog ends a game that draws nothing for 30 s.
+- Still open: other locks a suspended thread could hold (the loader lock). Not seen in either dump.
+- Tools in bf_demo_work: bf_hung.py, bf_susp.py <pid> (suspend count per thread), bf_dump_pid.py <pid> <name>,
+  bf_ps.py, bf_exports.py (nearest ntdll export for an offset). Symbolise with llvm-symbolizer --obj=<dll> (the PDBs
+  are on the builds branches).
+
+Hand Movement (BF PRs 208-211, 214): works again. On 1.26.51 the held item in first person is drawn inside
+ItemInHandRenderer::renderFirstPerson (renderItem's once-a-frame call is the HUD paper doll, flags UIPass|InHand;
+_applyDefaultItemTransforms is never called with isInHandItem). The hook shifts the camera's world matrix around
+renderFirstPerson: arm and item move together. Stills: left / right / up / closer / bigger / smaller all move it. The
+"+ = forward" sign flip (PR 214) is merged but NOT looked at in game yet. Size shrinks toward a guessed pivot
+(0.45, -0.45, -0.6): at 0.4 the item slides down-right a little.
+
 # Addendum 2 (2026-12-30 ~21:20 local, pass 6: non-pack work) - READ FIRST, then the 19:05 addendum and pass 5 below
 
 Novak: "keep working on anything else other than the packs" (the Blue Lock x Novak and Event Horizon reworks wait until
