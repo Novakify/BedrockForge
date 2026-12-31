@@ -5,7 +5,7 @@
 #include "ll/api/mod/NativeMod.h"
 
 extern "C" {
-__declspec(dllimport) void* __stdcall GetProcessHeap();
+__declspec(dllimport) unsigned long __stdcall GetProcessHeaps(unsigned long count, void** heaps);
 __declspec(dllimport) int __stdcall   HeapLock(void* heap);
 __declspec(dllimport) int __stdcall   HeapUnlock(void* heap);
 }
@@ -20,15 +20,17 @@ namespace {
 // -> installSourceHooks -> ll_shim::hook -> PreLoader -> RtlEnterCriticalSection).
 // Taking the heap lock first means no thread can be suspended while it owns it; this thread owns it already (the lock
 // is recursive), so the allocations inside the hook call go through.
-struct HeapHold {
-    void* heap;
-    bool  held;
-    HeapHold() : heap(GetProcessHeap()), held(heap && HeapLock(heap)) {}
-    ~HeapHold() { if (held) HeapUnlock(heap); }
-};
+// (2026-12-30, stress test: with only the default heap held the game still froze - the hooking thread waited in
+//  RtlReAllocateHeap on the loader's heap. Every heap of the process is held now; heaps without a lock are skipped.)
+struct HeapHold : HookHold {};
 }
-HookHold::HookHold() : heap(GetProcessHeap()), held(heap && HeapLock(heap)) {}
-HookHold::~HookHold() { if (held) HeapUnlock(heap); }
+HookHold::HookHold() : n(GetProcessHeaps(256, heaps)) {
+    if (n > 256) n = 0;
+    for (unsigned long i = 0; i < n; ++i) held[i] = heaps[i] && HeapLock(heaps[i]);
+}
+HookHold::~HookHold() {
+    for (unsigned long i = n; i-- > 0;) if (held[i]) HeapUnlock(heaps[i]);
+}
 int hook(void* target, void* detour, void** original) {
     HeapHold hold;
     return ll::memory::hook(target, detour, original, ll::memory::HookPriority::Normal);

@@ -9,8 +9,9 @@ void unhook(void* target, void* detour);
 // Around any direct LeviLamina hook()/unhook() call (the LL_*_HOOK classes): holds the process heap's lock so no thread
 // is suspended inside the heap while LeviLamina patches (see LLShim.cpp: the main-menu freeze).
 struct HookHold {
-    void* heap;
-    bool  held;
+    void*         heaps[256];
+    bool          held[256];
+    unsigned long n;
     HookHold();
     ~HookHold();
     HookHold(HookHold const&)            = delete;
