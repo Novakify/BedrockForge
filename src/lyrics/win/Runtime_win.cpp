@@ -1936,7 +1936,8 @@ void togglePanel() { // caller holds gS->mutex
         gS->panel.close(t);
         flushConfig(true);
     } else if (gS->haveCam) {
-        gS->panel.open(gS->camPos, lookOf(gS->camYaw, gS->camPitch), t);
+        BfPostFxV1 const* fx = BF_GetPostFx();
+        gS->panel.open(gS->camPos, lookOf(gS->camYaw, gS->camPitch), t, fx ? fx->fov : 0.0f);
     }
     host::open = gS->panel.isOpen();
 }
@@ -2403,6 +2404,17 @@ void mediaCommand(int which) {   // 0 play / pause, 1 next, 2 previous (the medi
     if (!gS) return;
     std::lock_guard l(gS->mutex);
     gS->mediaCmds.push_back({which == 1 ? PanelAction::Kind::Next : which == 2 ? PanelAction::Kind::Prev : PanelAction::Kind::PlayPause});
+}
+// [BF] dev test hook (config/test.txt, needs config/dev.txt): "lf panel" opens / closes the settings panel, "lf tab <0-7>"
+// shows one of its pages, "lf {json}" applies settings to the live config in memory (not saved) - so every LyricsForge
+// setting can be checked in game from a script (release audit 2026-12-30).
+void testCommand(std::string const& c) {
+    if (!gS) return;
+    std::lock_guard l(gS->mutex);
+    if (c == "panel") { togglePanel(); return; }
+    if (c.rfind("tab ", 0) == 0) { gS->panel.setTab(Panel::Tab(std::clamp(std::atoi(c.c_str() + 4), 0, 7))); return; }
+    if (!c.empty() && c[0] == '{')
+        if (auto j = json::parse(c)) applyJson(gS->engine.config(), *j);
 }
 bool nowPlaying(NowPlaying& out) {
     if (!gS) return false;

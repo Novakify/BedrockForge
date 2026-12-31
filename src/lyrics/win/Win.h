@@ -121,6 +121,7 @@ void setPlayerOnly(bool on);
 bool playerOnly();
 /// [BF] media keys: 0 play / pause, 1 next, 2 previous (Apple Music, Spotify, any player that shows in Windows' media controls)
 void mediaCommand(int which);
+void testCommand(std::string const& c);   // dev test hook: "panel", "tab N", "{json settings}"
 
 } // namespace bf::lyrics::win
 #endif

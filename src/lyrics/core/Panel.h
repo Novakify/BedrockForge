@@ -80,7 +80,9 @@ public:
     enum class Tab { Home, Sky, Lyrics, Look, Fx, More, Fps, Screen };
 
     /// Open in front of the camera (WorldPanel constructor). eye/look = camera at that moment.
-    void open(Vec3 eye, Vec3 look, int64_t nowMs);
+    /// fovY: the game's vertical field of view in degrees (0 = unknown: the Java mod's fixed 3.2 blocks)
+    void open(Vec3 eye, Vec3 look, int64_t nowMs, float fovY = 0.0f);
+    static double openDistance(float fovY);   // how far in front of the eye the panel opens
     void close(int64_t nowMs);                // starts the closing animation
     bool isOpen() const { return mBorn >= 0 && mClosing < 0; }
     bool visible(int64_t nowMs) const;        // drawn (open, or still animating closed)

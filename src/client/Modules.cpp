@@ -1946,6 +1946,7 @@ void installRuntime() {
                         }
                         if (c == "swing" || c == "hitswing") cosmetics::testSwing();
                         if (c == "jump") pushFxEvent(1u, pos.x, pos.y - 1.62f, pos.z);
+                        if (c.rfind("lf ", 0) == 0) ::bf::lyrics::win::testCommand(c.substr(3));   // LyricsForge: panel / tab N / {json}
                         {   // set <module> <setting> <value> | on <module> | off <module>: flip settings for a remote check
                             std::istringstream ss(c);
                             std::string verb, mid, sid; float v = 0;

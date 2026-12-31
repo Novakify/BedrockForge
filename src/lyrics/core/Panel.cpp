@@ -95,10 +95,20 @@ std::vector<Panel::SkyPresetInfo> const& Panel::skyOrder() { // SkyPreset.order(
 }
 
 // ---------------------------------------------------------------- open / close / mapping
-void Panel::open(Vec3 eye, Vec3 look, int64_t nowMs) {
+double Panel::openDistance(float fovY) {
+    // [BF] release audit 2026-12-30 (Novak: "rework the ui ... bigger for more space, better readable text"): at the
+    // Java mod's fixed 3.2 blocks the whole panel was a quarter of the screen at his FOV 110 - the text a few pixels
+    // tall. It now opens at the distance where it is 62 % of the screen's height at whatever FOV you play on (about
+    // 57 % of the width on 16:9), never further than the old 3.2 and never closer than 1.1 blocks.
+    if (!(fovY > 1.0f && fovY < 179.0f)) return 3.2;
+    double const t = std::tan(double(fovY) * 3.14159265358979 / 360.0);
+    return std::clamp(double(kPanelH) * kPanelK / (0.62 * 2.0 * t), 1.1, 3.2);
+}
+void Panel::open(Vec3 eye, Vec3 look, int64_t nowMs, float fovY) {
     double len = std::sqrt(look.x * look.x + look.z * look.z);
     float  fx = len < 1e-4 ? 0.0f : float(look.x / len), fz = len < 1e-4 ? 1.0f : float(look.z / len);
-    mPos = {eye.x + fx * 3.2, eye.y - 0.05, eye.z + fz * 3.2};
+    double const dist = openDistance(fovY);
+    mPos = {eye.x + fx * dist, eye.y - 0.05, eye.z + fz * dist};
     mNx = -fx; mNz = -fz;
     mRx = -fz; mRz = fx;
     mBorn = nowMs; mClosing = -1; mPageTime = 0;
@@ -1078,7 +1088,7 @@ void Panel::fps(Ctx& c, Config& cfg) {
                         float(cfg.targetFps) / 240.0f, a);
     cfg.targetFps = int(std::lround(tv * 240.0f / 5.0f)) * 5;
     if (cfg.targetFps > 0 && cfg.targetFps < 30) cfg.targetFps = 0; // the low end of the track = auto
-    c.toggle2("boost", 206, 141, 160, "FPS boost (game, next start)", cfg.fpsBoost, [&] { cfg.fpsBoost = !cfg.fpsBoost; }, a);
+    // (the Java mod's "FPS boost (game, next start)" switch did nothing in this port: removed, release audit 2026-12-30)
     std::string st = !cfg.autoPerf ? "Auto off"
                    : c.in.perfLevel > 0 ? "Auto is saving: level " + std::to_string(c.in.perfLevel) + " of 6"
                                         : std::string("All on - FPS are fine");
@@ -1146,25 +1156,23 @@ void Panel::home(Ctx& c, Config& cfg) {
 
 void Panel::more(Ctx& c, Config& cfg) {
     float const a = c.pageA;
+    // [BF] release audit 2026-12-30: Clock, FPS, Ping, Glass hotbar and Menu sounds were switches from the Java mod
+    // that nothing in this port reads - they did nothing. Gone; clock / FPS / ping are Bedrock Forge HUD modules.
     c.toggle(0, "Top bar", cfg.showTopBar, [&] { cfg.showTopBar = !cfg.showTopBar; }, a);
-    c.toggle(1, "Clock", cfg.clock, [&] { cfg.clock = !cfg.clock; }, a);
-    c.toggle2("fps", 206, 87, 78, "FPS", cfg.fps, [&] { cfg.fps = !cfg.fps; }, a);
-    c.toggle2("png", 288, 87, 78, "Ping", cfg.ping, [&] { cfg.ping = !cfg.ping; }, a);
-    c.toggle2("hb", 206, 107, 78, "Glass hotbar", cfg.customHotbar, [&] { cfg.customHotbar = !cfg.customHotbar; }, a);
-    c.toggle2("snd", 288, 107, 78, "Menu sounds", cfg.uiSounds, [&] { cfg.uiSounds = !cfg.uiSounds; }, a);
-    c.option("m0", 206, 128, 78, 15, "Full menu", false, [&] { c.actions.push_back({PanelAction::Kind::OpenFullMenu, 0}); }, a);
+    c.toggle2("m1", 206, 67, 78, "My picture", cfg.skyImage, [&] { cfg.skyImage = !cfg.skyImage; }, a); // [BF] moved here
+    c.option("m4", 288, 67, 78, 16, "FPS & quality", false, [&] { mPage = 6; mPageTime = c.in.nowMs; }, a);
+    c.option("m0", 206, 88, 78, 15, "Full menu", false, [&] { c.actions.push_back({PanelAction::Kind::OpenFullMenu, 0}); }, a);
     // [BF] your own lyrics for this song: written next to the config, opened in Notepad, picked up when you save
-    c.option("m2", 288, 128, 78, 15, "Edit lyrics", false, [&] { c.actions.push_back({PanelAction::Kind::EditLyrics, 0}); }, a);
-    c.toggle2("m1", 206, 145, 78, "My picture", cfg.skyImage, [&] { cfg.skyImage = !cfg.skyImage; }, a); // [BF] moved here
-    c.option("m4", 288, 145, 78, 16, "FPS & quality", false, [&] { mPage = 6; mPageTime = c.in.nowMs; }, a);
+    c.option("m2", 288, 88, 78, 15, "Edit lyrics", false, [&] { c.actions.push_back({PanelAction::Kind::EditLyrics, 0}); }, a);
+    // [LyricsForge] video screen page (a window from your PC playing in the world)
+    c.option("m5", 206, 108, 160, 15, cfg.screenOn ? "Video screen (on)" : "Video screen", cfg.screenOn,
+             [&] { mPage = 7; mPageTime = c.in.nowMs; c.actions.push_back({PanelAction::Kind::ScreenRefresh, 0}); }, a);
     // [BF] player card look (replaces a second "open the full menu" button)
-    c.text("Player", 206, 166, 0.62f, WHITE, 0.6f * a);
+    c.text("Player", 206, 134, 0.62f, WHITE, 0.6f * a);
     static char const* const ps[] = {"Classic", "Glass", "Neon"};
     for (int i = 0; i < 3; ++i)
-        c.option("ps" + std::to_string(i), 238 + float(i) * 43, 162, 41, 15, ps[i], cfg.playerStyle == i, [&cfg, i] { cfg.playerStyle = i; }, a);
-    // [LyricsForge] video screen page (a window from your PC playing in the world)
-    c.option("m5", 206, 179, 78, 15, cfg.screenOn ? "Video screen (on)" : "Video screen", cfg.screenOn,
-             [&] { mPage = 7; mPageTime = c.in.nowMs; c.actions.push_back({PanelAction::Kind::ScreenRefresh, 0}); }, a);
+        c.option("ps" + std::to_string(i), 238 + float(i) * 43, 130, 41, 15, ps[i], cfg.playerStyle == i, [&cfg, i] { cfg.playerStyle = i; }, a);
+    c.text("Clock, FPS and ping: Bedrock Forge menu, HUD", 206, 156, 0.5f, ACCENT2, 0.7f * a);
     c.option("m3", 288, 179, 78, 15, "Close", false, [&] { c.actions.push_back({PanelAction::Kind::Close, 0}); }, a);
 }
 
