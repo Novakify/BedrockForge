@@ -1,3 +1,4 @@
+#include "core/HookSafe.h"
 #include "client/ShaderPacks.h"
 #include "client/AsyncFile.h"
 #include <sstream>
@@ -267,6 +268,7 @@ void install(fs::path const& modDir) {
     win32::files::HookSite sites[6];
     int n = win32::files::hookSites(sites, 6);
     for (int i = 0; i < n; ++i) {
+        bf::HookHold hookHold;   // core/HookSafe.h
         int rc = ll::memory::hook(sites[i].target, sites[i].detour, sites[i].original, ll::memory::HookPriority::Normal);
         log.info("[BF] shaderpacks: hooked {} (rc {})", sites[i].name, rc);
         if (rc == 0) gSites.push_back(sites[i]);

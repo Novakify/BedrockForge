@@ -1,3 +1,4 @@
+#include "core/HookSafe.h"
 #include "core/ImpactFrames.h"
 
 #include <algorithm>
@@ -135,6 +136,7 @@ void reportServerCrit(uint64_t rid) {
 int64_t lastCritMs() { return gLastCritAt.load(); }
 
 void uninstall() {
+    bf::HookHold hookHoldOut;
     BfCritHook::unhook();
     BfLocalCritHook::unhook();
     gSettings = nullptr;
@@ -142,6 +144,7 @@ void uninstall() {
 
 void install(bf::events::Subscriptions& subs, ll::mod::NativeMod& mod, Settings const& s) {
     gSettings = &s;
+    bf::HookHold hookHold;
     BfCritHook::hook();
     BfLocalCritHook::hook();
     // Integrated-server thread in single-player. Only atomics / the rule mutex are touched here.
