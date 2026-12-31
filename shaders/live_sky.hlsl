@@ -909,6 +909,232 @@ void eclipse(float x, float y, float z, float el) {
     over(vec3(0.01, 0.008, 0.012), disc);
 }
 
+// ================================================================ LyricsFlow 1.0: ten more skies (Vortex, Plasma, Kaleidoscope,
+// Hologram, Twin Suns, Crystal, Fireworks, Giant Planet, Biolume, Meteor Shower)
+// ported from live_sky.fsh 1.0 (cmonmanx, MIT): vec3(k) -> SPLAT3(k), noise -> lfNoise, line / lit renamed, ivec3 -> int3.
+// LyricsFlow draws them as presets 34..43; here they are 48..57 (34..47 are LyricsForge skies).
+
+vec2 hexCell(vec2 p) {
+    vec2 r = vec2(1.0, 1.7320508), h = r * 0.5;
+    vec2 a = mod(p, r) - h, b = mod(p - h, r) - h;
+    return dot(a, a) < dot(b, b) ? a : b;
+}
+
+float hexEdge(vec2 g) {
+    g = abs(g);
+    return max(g.x * 0.5 + g.y * 0.8660254, g.x);
+}
+
+// 48 (LyricsFlow 34): a spiral whirlpool turning around the zenith, a dark eye with a bright rim in the middle
+void vortex(float x, float y, float z, float az, float el) {
+    if (el < -10.0) return;
+    float r = (90.0 - el) / 90.0;
+    float th = radians(az);
+    float t = T * 0.08 * (0.5 + LIVELY);
+    float sp = th * 3.0 + log(r + 0.03) * 6.0 - t * 3.0;
+    float band = pow(0.5 + 0.5 * cos(sp), 3.0);
+    float n = fbm(x * 3.0 + t, y * 3.0, z * 3.0 - t, 3);
+    float dens = band * (0.6 + 0.8 * n) * exp(-r * 1.6);
+    addMix(n, dens * 0.9 * PATTERN * BREATH);
+    add(A1, exp(-r * 4.0) * 0.25);
+    float rr = (r - 0.08) / 0.025;
+    add(SPLAT3(1.0), exp(-rr * rr) * 0.8 * PATTERN);
+    over(SPLAT3(0.0), 1.0 - sm(0.035, 0.07, r));
+}
+
+// 49 (LyricsFlow 35): a plasma ball low in the sky, electric arms wandering out of it
+void plasma(float x, float y, float z) {
+    vec3 d = vec3(x, y, z), c = sdir(30.0, 20.0);
+    float ang = degrees(acos(clamp(dot(d, c), -1.0, 1.0)));
+    float th = angAround(d, c);
+    float bolts = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        float base = fi * 1.0472 + 0.6 * sin(T * 0.3 + fi * 1.7);
+        float wig = (lfNoise(ang * 0.3 + fi * 13.0, T * 0.9, fi) - 0.5) * 0.9 + (lfNoise(ang * 1.4, T * 1.7, fi + 5.0) - 0.5) * 0.25;
+        float dth = abs(mod(th - base - wig * min(ang / 25.0, 1.2) + 3.14159265, 6.2831853) - 3.14159265);
+        float w = (0.012 + 0.0009 * ang) * 25.0 / max(ang, 4.0);
+        float reach = exp(-ang / (16.0 + 7.0 * sin(T * 0.8 + fi))) * (1.0 - sm(30.0, 45.0, ang));
+        bolts += exp(-dth * dth / (w * w)) * reach;
+    }
+    add(mix(SPLAT3(1.0), A1, 0.35), bolts * 0.9 * PATTERN);
+    add(A1, exp(-ang / 6.0) * 0.6 * BREATH);
+    add(SPLAT3(1.0), exp(-ang / 1.5));
+    add(A2, exp(-ang / 25.0) * 0.18);
+}
+
+// 50 (LyricsFlow 36): a kaleidoscope, eight mirrored slices of shifting colour around the zenith
+void kaleido(float x, float y, float z, float az, float el) {
+    if (el < -8.0) return;
+    float r = (90.0 - el) / 90.0;
+    float th = radians(az);
+    float seg = 6.2831853 / 8.0;
+    float a = mod(th + T * 0.02, seg);
+    a = abs(a - seg * 0.5);
+    vec2 p = vec2(cos(a), sin(a)) * r * 4.0;
+    float n = fbm(p.x + T * 0.05, p.y - T * 0.03, r * 2.0, 3);
+    float rings = 0.5 + 0.5 * sin(r * 28.0 - T * 0.6 + n * 6.0);
+    vec3 col = hsv(n * 1.5 + r * 0.5 + T * 0.01, 0.85, 1.0);
+    float k = rings * rings * (0.35 + 0.65 * n);
+    float petal = pow(0.5 + 0.5 * cos(a * 16.0 + r * 9.0 - T * 0.3), 6.0) * exp(-r * 1.2);
+    add(mix(col, mix(A1, A2, n), 0.3), (k * 0.8 + petal * 0.45) * PATTERN * BREATH * sm(1.15, 0.7, r));
+    add(SPLAT3(1.0), pow(rings, 24.0) * 0.25 * PATTERN);
+}
+
+// 51 (LyricsFlow 37): a hologram dome, a glowing hex grid with blinking cells and a scan lfLine sweeping up
+void holoGrid(float az, float el) {
+    if (el < -2.0) return;
+    vec2 p = vec2(az / 360.0 * 60.0, el / 90.0 * 16.0);
+    vec2 g = hexCell(p);
+    float e = hexEdge(g);
+    float le = (0.5 - e) / 0.025;
+    float lfLine = exp(-le * le);
+    float fade = sm(-2.0, 8.0, el) * (0.4 + 0.6 * sm(80.0, 30.0, el));
+    vec2 id = p - g;
+    float h = hash3(int(floor(id.x * 2.0)), int(floor(id.y * 2.0)), 7);
+    float blink = sm(0.85, 1.0, fract(h * 7.0 + T * 0.05 * (0.3 + h)));
+    float sc = (el - mod(T * 4.0, 110.0) + 10.0) / 2.5;
+    float scan = exp(-sc * sc);
+    add(A1, lfLine * 0.55 * fade * PATTERN * (0.7 + 0.3 * BREATH));
+    add(A2, blink * 0.35 * fade * PATTERN);
+    add(SPLAT3(1.0), scan * (0.25 + lfLine * 0.8) * fade);
+    add(A1, exp(-max(0.0, el) / 8.0) * 0.25);
+}
+
+// 52 (LyricsFlow 38): two suns setting together, an alien dusk
+void twinSuns(float x, float y, float z, float el) {
+    vec3 d = vec3(x, y, z), c1 = sdir(200.0, 9.0), c2 = sdir(222.0, 4.5);
+    float a1 = degrees(acos(clamp(dot(d, c1), -1.0, 1.0)));
+    float a2 = degrees(acos(clamp(dot(d, c2), -1.0, 1.0)));
+    add(A1, exp(-max(0.0, el) / 10.0) * 0.5 * BREATH);
+    add(A1, exp(-a1 / 14.0) * 0.45 + exp(-a1 / 3.0) * 0.6);
+    add(A2, exp(-a2 / 12.0) * 0.4 + exp(-a2 / 2.5) * 0.6);
+    over(mix(SPLAT3(1.0), A1, 0.25), 1.0 - sm(2.6, 3.0, a1));
+    over(mix(SPLAT3(1.0), A2, 0.3), 1.0 - sm(1.7, 2.0, a2));
+    float haze = fbm(x * 2.0 + T * 0.01, y * 6.0, z * 2.0, 3);
+    add(mix(A1, A2, 0.5), haze * haze * haze * exp(-max(0.0, el) / 18.0) * 0.35 * PATTERN);
+}
+
+// 53 (LyricsFlow 39): a crystal sky, faceted shards with bright seams
+void crystal(float x, float y, float z) {
+    vec3 p = vec3(x, y, z) * 4.0 + vec3(0.0, T * 0.01, 0.0);
+    vec3 ip = floor(p);
+    float f1 = 8.0, f2 = 8.0, id = 0.0;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
+        int3 c = int3(ip) + int3(i, j, k);
+        vec3 o = vec3(hash3(c.x, c.y, c.z), hash3(c.x + 31, c.y, c.z), hash3(c.x, c.y + 57, c.z));
+        float dd = length(vec3(c) + o - p);
+        if (dd < f1) { f2 = f1; f1 = dd; id = hash3(c.x, c.y + 11, c.z + 5); }
+        else if (dd < f2) f2 = dd;
+    }
+    float edge = f2 - f1;
+    float facet = 0.5 + 0.5 * sin(id * 40.0 + T * 0.4);
+    add(mix(A1, A2, id), (0.12 + 0.28 * facet) * PATTERN * BREATH);
+    add(SPLAT3(1.0), exp(-edge / 0.035) * 0.55 * PATTERN);
+    add(hsv(id + f1 * 0.3 + T * 0.02, 0.6, 1.0), exp(-edge / 0.12) * 0.18 * PATTERN);
+}
+
+// 54 (LyricsFlow 40): fireworks, bursts opening all over the sky
+void fireworks(float x, float y, float z) {
+    vec3 d = vec3(x, y, z);
+    float t = T * 0.45 * (0.6 + LIVELY * 0.6);
+    for (int i = 0; i < 7; i++) {
+        float fi = float(i);
+        float per = 3.0 + fi * 0.55;
+        float u = (t + fi * 1.3) / per;
+        int n = int(floor(u));
+        float ph = u - floor(u);
+        vec3 c = sdir(hash3(n, i, 1) * 360.0, 20.0 + hash3(n, i, 2) * 45.0);
+        float ang = degrees(acos(clamp(dot(d, c), -1.0, 1.0)));
+        if (ang > 28.0) continue;
+        float R = sqrt(ph) * 17.0;
+        float sr = (ang - R) / (0.6 + R * 0.06);
+        float shell = exp(-sr * sr);
+        float spark = pow(0.5 + 0.5 * cos(angAround(d, c) * 24.0 + hash3(n, i, 4) * 10.0), 16.0);
+        float fade = (1.0 - ph) * (1.0 - ph) * sm(0.0, 0.05, ph);
+        add(hsv(hash3(n, i, 3), 0.8, 1.0), shell * (0.25 + spark * 1.2) * fade * PATTERN);
+        add(SPLAT3(1.0), exp(-ang / 1.2) * (1.0 - sm(0.0, 0.12, ph)) * 1.2);
+    }
+}
+
+// 55 (LyricsFlow 41): a giant ringed planet hanging in the sky
+void saturn(float x, float y, float z) {
+    vec3 d = vec3(x, y, z), c = sdir(70.0, 30.0);
+    float ang = degrees(acos(clamp(dot(d, c), -1.0, 1.0)));
+    if (ang > 45.0) return;
+    float th = angAround(d, c);
+    float lx = ang * cos(th), ly = ang * sin(th);
+    float Rp = 13.0;
+    float a = radians(-18.0);
+    float rx = lx * cos(a) + ly * sin(a), ry0 = -lx * sin(a) + ly * cos(a);
+    float rr = length(vec2(rx, ry0 / 0.3)) / Rp;
+    float ringA = sm(1.3, 1.38, rr) * sm(2.2, 2.08, rr) * (0.55 + 0.45 * sin(rr * 40.0))
+            * (1.0 - 0.7 * sm(1.62, 1.66, rr) * sm(1.74, 1.70, rr));
+    vec3 ringC = mix(A1, SPLAT3(1.0), 0.35);
+    add(A2, exp(-max(0.0, ang - Rp) / 2.5) * 0.35 * BREATH);
+    if (ry0 > 0.0) add(ringC, ringA * 0.55 * PATTERN);
+    if (ang < Rp) {
+        float nx = lx / Rp, ny = ly / Rp, nz = sqrt(max(0.0, 1.0 - nx * nx - ny * ny));
+        float lfLit = max(0.0, dot(vec3(nx, ny, nz), normalize(vec3(-0.55, 0.45, 0.7))));
+        float band = 0.5 + 0.5 * sin(ny * 16.0 + (lfNoise(nx * 4.0, ny * 22.0, T * 0.02) - 0.5) * 3.0);
+        vec3 pc = mix(A2 * 0.55, A1, band);
+        over(pc * (0.08 + 0.92 * lfLit), 1.0 - sm(Rp - 0.25, Rp, ang));
+    }
+    if (ry0 <= 0.0) add(ringC, ringA * 0.7 * PATTERN);
+}
+
+// 56 (LyricsFlow 42): bioluminescence, soft glowing orbs drifting up like in a deep sea
+void biolume(float az, float el) {
+    if (el < -5.0) return;
+    float t = T * 0.03 * (0.5 + LIVELY);
+    for (int L = 0; L < 2; L++) {
+        float fl = float(L);
+        float sc = 14.0 + fl * 10.0;
+        vec2 p = vec2(az / 360.0 * sc, el / 90.0 * sc * 0.25 - t * (0.6 + fl * 0.5));
+        vec2 ip = floor(p), fp = p - ip;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 c = ip + vec2(float(i), float(j));
+            int cx = int(mod(c.x, sc)), cy = int(c.y);
+            float h = hash3(cx, cy, 3 + L);
+            if (h < 0.55) continue;
+            vec2 o = vec2(hash3(cx, cy, 11 + L), hash3(cx, cy, 21 + L));
+            vec2 q = vec2(float(i), float(j)) + o - fp;
+            float dd = length(q);
+            float pulse = 0.6 + 0.4 * sin(T * 0.8 * (0.5 + h) + h * 40.0);
+            float glow = exp(-dd * dd / 0.012) * 1.2 + exp(-dd / 0.16) * 0.4;
+            add(mix(A1, A2, o.x), glow * pulse * (0.9 - fl * 0.35) * PATTERN);
+        }
+    }
+    add(A2, exp(-max(0.0, el) / 10.0) * 0.18);
+}
+
+// 57 (LyricsFlow 43): a meteor shower, streaks flying out of one radiant point
+void meteors(float x, float y, float z) {
+    vec3 d = vec3(x, y, z), c = sdir(300.0, 62.0);
+    float ang = degrees(acos(clamp(dot(d, c), -1.0, 1.0)));
+    float th = angAround(d, c);
+    float lanes = 240.0;
+    float lf = (th / 6.2831853 + 0.5) * lanes;
+    float lane = floor(lf);
+    int li = int(lane);
+    float w = max(0.0, 1.0 - abs(lf - lane - 0.5) * 2.0);
+    float h = hash3(li, 7, 3), h2 = hash3(li, 2, 8), h3 = hash3(li, 9, 1);
+    float per = 4.0 + h * 7.0;
+    float u = (T * 0.3 * (0.6 + LIVELY) + h2 * per) / per;
+    float ph = u - floor(u);
+    float on = step(0.3, hash3(li, int(floor(u)), 5)) * (1.0 - step(0.16, ph));
+    float p2 = ph / 0.16;
+    float fade = sm(0.0, 0.08, p2) * (1.0 - sm(0.7, 1.0, p2)) * on;
+    float head = 8.0 + h3 * 30.0 + p2 * 70.0;
+    float dr = head - ang;
+    float len = 6.0 + h * 10.0;
+    float streak = dr >= 0.0 ? (dr <= len * 4.0 ? exp(-dr / len) : 0.0) : exp(dr / 0.4);
+    float wf = w * w;
+    add(mix(SPLAT3(1.0), A1, 0.3 + 0.4 * h3), streak * wf * fade * 2.6 * PATTERN);
+    add(SPLAT3(1.0), exp(-dr * dr * 2.0) * wf * fade * 1.4);
+    add(A2, exp(-ang / 30.0) * 0.08);
+}
+
 float soft(float v) {
     if (v <= 0.8) return max(0.0, v);
     float o = v - 0.8;
@@ -2404,7 +2630,7 @@ vec4 skyOne(vec3 skyDir, vec4 skyInfo4) {
         realSky(x, y, z, el, rk);
         if (PRESET == 45) mirrorFx(dir);
         if (BKIND >= 0 && (PRESET < 46 || PRESET > 47)) bodyGlow(x, y, z, az, el); // Lake / Lupine Sunset have their own sun
-    } else if ((PRESET >= 20 && PRESET <= 28) || PRESET >= 34) { // painted (34..37: the LyricsForge skies)
+    } else if ((PRESET >= 20 && PRESET <= 28) || (PRESET >= 34 && PRESET <= 47)) { // painted (34..37: the LyricsForge skies; 48+: LyricsFlow 1.0, classic path)
         // gemalte Himmel: komplett eigene Rechnung (Zeit in Sekunden)
         C = styledSky(dir, PRESET <= 28 ? PRESET - 20 : PRESET - 25, T / 2.2);
     } else {
@@ -2475,10 +2701,33 @@ vec4 skyOne(vec3 skyDir, vec4 skyInfo4) {
         silk(az, el);
         add(A1, 0.12 * lowGlow);
     } else if (PRESET == 33) eclipse(x, y, z, el);
+    else if (PRESET == 48) { // LyricsFlow 1.0 (its presets 34..43)
+        milkyWay(x, y, z, 0.18);
+        vortex(x, y, z, az, el);
+    } else if (PRESET == 49) {
+        milkyWay(x, y, z, 0.2);
+        plasma(x, y, z);
+    } else if (PRESET == 50) kaleido(x, y, z, az, el);
+    else if (PRESET == 51) holoGrid(az, el);
+    else if (PRESET == 52) twinSuns(x, y, z, el);
+    else if (PRESET == 53) {
+        crystal(x, y, z);
+        add(A1, 0.08 * lowGlow);
+    } else if (PRESET == 54) {
+        milkyWay(x, y, z, 0.15);
+        fireworks(x, y, z);
+    } else if (PRESET == 55) {
+        milkyWay(x, y, z, 0.3);
+        saturn(x, y, z);
+    } else if (PRESET == 56) biolume(az, el);
+    else if (PRESET == 57) {
+        milkyWay(x, y, z, 0.35);
+        meteors(x, y, z);
+    }
     if (BKIND >= 0) bodyGlow(x, y, z, az, el);
     }
 
-    if (WAVE >= 0.0 && !deepSpace(PRESET) && PRESET < 43) { // [LyricsForge] the chorus light wave: a soft sweep down the dome in the sky's own colours (not on the newer skies 43+: their own effects carry the drop)
+    if (WAVE >= 0.0 && !deepSpace(PRESET) && (PRESET < 43 || PRESET >= 48)) { // [LyricsForge] the chorus light wave: a soft sweep down the dome in the sky's own colours (not on the newer skies 43+: their own effects carry the drop)
         float e = 1.0 - (1.0 - WAVE) * (1.0 - WAVE);
         float dd = el - (78.0 - 76.0 * e);
         float wa = sin(3.14159265 * min(1.0, WAVE * 1.05)) * min(1.0, WAVE * 6.0);
