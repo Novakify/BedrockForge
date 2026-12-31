@@ -18,6 +18,10 @@
 #include "mc/client/renderer/game/LevelRenderer.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
 #include "mc/deps/renderer/MatrixStack.h"
+#include "mc/common/Brightness.h"
+#include "mc/deps/renderer/Camera.h"
+#include "mc/deps/minecraft_renderer/game/ItemContextFlags.h"
+#include "mc/client/renderer/BaseActorRenderContext.h"
 #include "mc/deps/core/math/Matrix.h"
 #include "mc/client/renderer/game/LevelRendererCamera.h"
 #include "mc/world/level/block/BrightnessPair.h"
@@ -327,11 +331,55 @@ LL_TYPE_INSTANCE_HOOK(BfHandHook, ll::memory::HookPriority::Normal, ItemInHandRe
     M = glm::translate(M, glm::vec3(m->num("x", 0.f), m->num("y", 0.f), m->num("z", 0.f)));
     M = glm::scale(M, glm::vec3(sc));
 }
+// [BF] release audit 2026-12-30: on 1.26.51 the game never calls _applyDefaultItemTransforms for what you hold in first
+// person (logged: hook installed, 0 calls) - the sliders moved nothing. The item is drawn by renderItem / renderItemNew
+// with the first-person flag set: move the world matrix those start from (the camera's stack), draw, put it back.
+namespace {
+std::atomic<long> gHandCalls[2]{}, gHandFp[2]{};
+struct HandShift {
+    glm::mat4* top = nullptr; glm::mat4 keep{};
+    HandShift(::BaseActorRenderContext& ctx, ::ItemContextFlags flags, int which) {
+        ++gHandCalls[which];
+        if (!(uchar(flags) & uchar(::ItemContextFlags::FirstPersonPass))) return;
+        ++gHandFp[which];
+        auto* m = Registry::get().find("hand_movement");
+        if (!m || !m->enabled) return;
+        ::MatrixStack& st = *ctx.mScreenContext.camera.worldMatrixStack;
+        if (st.stack->empty()) return;
+        st._isDirty = true;
+        top  = reinterpret_cast<glm::mat4*>(&st.stack->back());
+        keep = *top;
+        float const sc = m->num("scale", 1.f);
+        glm::vec3 const pivot(m->num("px", 0.45f), m->num("py", -0.45f), m->num("pz", -0.6f));   // about where the hand is (dev: px / py / pz)
+        glm::mat4 M = glm::translate(*top, glm::vec3(m->num("x", 0.f), m->num("y", 0.f), m->num("z", 0.f)) * 0.5f);
+        M = glm::translate(M, pivot); M = glm::scale(M, glm::vec3(sc)); M = glm::translate(M, -pivot);
+        *top = M;
+    }
+    ~HandShift() {
+        if (top) *top = keep;
+        static std::atomic<int64_t> at{0};
+        int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (now - at.load() > 5000) { at = now; fogLog().info("[BF] hand: renderItem {} calls ({} first person), renderItemNew {} ({})", gHandCalls[0].exchange(0), gHandFp[0].exchange(0), gHandCalls[1].exchange(0), gHandFp[1].exchange(0)); }
+    }
+};
+}
+LL_TYPE_INSTANCE_HOOK(BfHandItemHook, ll::memory::HookPriority::Normal, ItemInHandRenderer, &ItemInHandRenderer::renderItem, void,
+                      ::BaseActorRenderContext& renderContext, ::Actor& entity, ::ItemStack const& item, bool posAndRotSetByJSON,
+                      ::ItemContextFlags itemFlags, bool useMatrixAsIs, bool renderingMainHand) {
+    HandShift shift(renderContext, itemFlags, 0);
+    origin(renderContext, entity, item, posAndRotSetByJSON, itemFlags, useMatrixAsIs, renderingMainHand);
+}
+LL_TYPE_INSTANCE_HOOK(BfHandItemNewHook, ll::memory::HookPriority::Normal, ItemInHandRenderer, &ItemInHandRenderer::renderItemNew, void,
+                      ::BaseActorRenderContext& renderContext, ::Actor& entity, ::ItemStack const& item, ::ItemContextFlags itemFlags,
+                      ::Brightness lightEmission) {
+    HandShift shift(renderContext, itemFlags, 1);
+    origin(renderContext, entity, item, itemFlags, lightEmission);
+}
 void setHandHook(bool on) {
     static bool hooked = false;
     if (on == hooked) return;
     hooked = on;
-    if (on) BfHandHook::hook(); else BfHandHook::unhook();
+    if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); }
     fogLog().info("[BF] hand hook {}", on ? "installed" : "removed");
 }
 
