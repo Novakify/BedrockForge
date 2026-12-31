@@ -541,7 +541,11 @@ void atmosTick() {
         out += std::format("skyshuffle {}\n", mode == 0 && pick ? 1 : 0);
         int const q = sk ? int(sk->num("quality", 0) + 0.5f) : 0;   // Fast = 2x2, Balanced = 2x1, Sharp = full (RF's VRS on the dome)
         out += std::format("livesky_rate {}\n", q <= 0 ? 2 : q == 1 ? 1 : 0);
-        out += std::format("look_res {}\n", sk ? int(sk->num("look_res", 0) + 0.5f) : 0);   // Cloud Sea / Novak Glass: Full / Balanced (2x1) / Performance (2x2) - RF shades the world under the look coarser
+        {   // PvP Preset on = the Performance resolution for Cloud Sea / Novak Glass (Novak, 2026-12-31: "yes" to making it the PvP default)
+            auto* pp = Registry::get().find("pvp_preset");
+            int const res = sk ? int(sk->num("look_res", 0) + 0.5f) : 0;
+            out += std::format("look_res {}\n", pp && pp->enabled ? 2 : res);
+        }   // Cloud Sea / Novak Glass: Full / Balanced (2x1) / Performance (2x2) - RF shades the world under the look coarser
         out += std::format("sky_fade {}\n", sk && sk->flag("fade", true) ? 1 : 0);   // RF keeps a frame of the old sky and dissolves it (off until the stress test is green on Hive)
     }
     if (out == gAtmosLast) return;
