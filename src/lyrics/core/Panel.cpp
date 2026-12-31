@@ -137,6 +137,120 @@ std::optional<std::array<float, 2>> Panel::aimAt(Vec3 eye, Vec3 look) const {
 }
 
 // ---------------------------------------------------------------- frame context
+// [BF] What each switch does, in one plain line. Shown in place of the song line while the pointer rests on a control
+// (Novak, 2026-12-31: "make sure the LyricsForge UI is very understandable and not confusing"). Keyed by the label.
+char const* hintFor(std::string const& label) {
+    static std::map<std::string, char const*> const h{
+        // Sky
+        {"Sky", "Replace the Minecraft sky with a LyricsForge sky"},
+        {"Random", "A different sky for every song"},
+        {"Strength", "How much the effect shows"},
+        {"Speed", "How fast it moves"},
+        {"Pattern", "Size of the sky's shapes: small and busy or big and calm"},
+        // Lyrics
+        {"Lyrics in the sky", "Show the song's lyrics in the world"},
+        {"Floating words", "Words float near you instead of far up in the sky"},
+        {"Beat pulse", "Words pulse with the beat"},
+        {"Music notes", "Little notes float up while music plays"},
+        {"Sky reacts", "The sky moves and flashes with the music"},
+        {"Underground", "Keep showing lyrics in caves and indoors"},
+        {"Spread out", "Spread the words wider around you"},
+        {"Whole line", "Show the full lyric line in one row"},
+        {"Opacity", "How see-through it is"},
+        {"Size", "How big it is"},
+        {"Distance", "How far away the lyrics sit"},
+        // Look
+        {"Capitals", "WRITE THE LYRICS IN CAPITALS"},
+        {"Glow", "Soft glow around the letters"},
+        {"Typed out", "Letters appear one by one, like typing"},
+        {"3D colours", "Two-colour letters with a 3D edge"},
+        {"No shadow", "No shadow under the letters"},
+        {"Strong", "A dark shadow: easiest to read"},
+        // FX
+        {"Wave", "Letters ride a wave"},
+        {"Rainbow", "Letters cycle through rainbow colours"},
+        {"Beat shake", "Letters shake on heavy beats"},
+        {"Land flat", "Fallen letters lie flat on the ground"},
+        {"Ground look (video)", "One click: block letters that drop and land on the ground"},
+        {"Break power", "How hard words burst apart when they leave"},
+        {"Director", "Auto-pilot: picks looks and effects to fit each part of the song"},
+        {"Title card", "Show the song's name when it starts"},
+        {"Hero words", "Make the most important words bigger"},
+        {"Contrast", "Keep lyrics readable against a bright or busy sky"},
+        {"Sky writes", "Stars draw key words in the sky"},
+        {"Memory", "Remember the look you used for each song"},
+        {"Album", "Take colours from the album cover"},
+        {"Motes", "Glowing specks around you that sparkle with the music"},
+        {"Grade", "Movie-style colour tint on the whole screen"},
+        {"Impact", "Quick flash frames on the biggest beats"},
+        {"Bars", "Black movie bars top and bottom"},
+        {"FOV breath", "Your view gently zooms with the music"},
+        {"Dynamic", "Big contrast between parts of the song"},
+        {"Cinema", "Everything goes off at the drop"},
+        {"Words", "Important words move and stretch"},
+        {"Cuts", "The look changes at each new part of the song"},
+        {"Tint", "Colour the world to match the song"},
+        {"Outro", "A closing moment when the song ends"},
+        {"Sky light", "The sky's colours light up the world"},
+        {"PvP calm", "Tone everything down while you are fighting"},
+        {"Remember per song", "Each song keeps the scene you picked for it"},
+        {"Ribbon", "Sung words trail behind in a ribbon"},
+        {"Impacts", "Falling letters kick up sparks where they land"},
+        {"Stereo drift", "Words lean left or right with the sound"},
+        {"Showcase", "Demo mode: cycles through the looks by itself"},
+        {"Snow", "Let it snow with any sky"},
+        {"Lyrics", "Show or hide the lyrics"},
+        {"Beats", "Keep the effects going in parts with no singing"},
+        {"Start tap sync", "Fix the timing yourself: tap as each line starts"},
+        {"Tap sync (needs lyrics)", "Needs a song with lyrics first"},
+        {"Undo", "Take back the last tap"},
+        {"Save", "Save your timing for this song"},
+        {"Cancel", "Stop without saving"},
+        {"Pin here", "Lock floating lyrics to this spot in the world"},
+        {"Unpin", "Lyrics follow you again"},
+        {"Show it", "Show the small music player on screen"},
+        {"Lyrics in it", "Show the current lyric line inside the player"},
+        {"Rounded", "Rounded corners on the player"},
+        {"Cover colour", "Player takes its colour from the album cover"},
+        {"Translate", "Show a translation under foreign lyrics"},
+        {"Portals", "Windows in the sky that open on big moments"},
+        {"Framing", "Lyrics placed like camera shots"},
+        // Home
+        {"Intensity", "How strong the whole show is"},
+        {"Chorus", "A bigger look during the chorus"},
+        {"Drops", "A big moment when the beat drops"},
+        {"Save as my scene", "Save the current look as your own scene"},
+        {"Advanced \xE2\x80\xBA", "Every detail switch (the FX tab)"},
+        // More / FPS / screen
+        {"Top bar", "The bar at the top with the current lyric line"},
+        {"My picture", "Use your own picture as the sky"},
+        {"FPS & quality", "Speed settings: trade looks for FPS"},
+        {"Full menu", "Open the Bedrock Forge menu"},
+        {"Edit lyrics", "Fix or add the lyrics for this song"},
+        {"Video screen", "Show a window from your PC as a screen in the world"},
+        {"Video screen (on)", "Show a window from your PC as a screen in the world"},
+        {"Close", "Close this panel"},
+        {"Chill", "Everything on: best for building and exploring"},
+        {"PvP", "Calm and out of your way: best for fights"},
+        {"Fast", "Most FPS, simpler look"},
+        {"Pretty", "Best look, costs FPS"},
+        {"Automatic FPS", "Turns effects down by itself when FPS drop"},
+        {"Screen", "Turn the video screen on or off"},
+        {"Fade in fights", "The screen fades out while you fight"},
+        {"Put it here", "Move the screen to where you are looking"},
+        {"Refresh list", "Look again for open windows"},
+        {"Sharp", "Sharpen the video (good for anime)"},
+        {"Max", "Strongest sharpening, costs FPS"},
+        {"Normal", "Open the Bedrock Forge menu"},
+    };
+    auto it = h.find(label);
+    if (it != h.end()) return it->second;
+    if (label.rfind("Auto: ", 0) == 0) return "Auto: every song gets a scene that fits it";
+    if (label.rfind("Clip mode", 0) == 0) return "Saves a replay clip of your best moments";
+    if (label.rfind("Target", 0) == 0) return "The FPS that Automatic tries to hold";
+    return nullptr;
+}
+
 struct Panel::Ctx {
     Panel&                   p;
     PanelInput const&        in;
@@ -150,6 +264,10 @@ struct Panel::Ctx {
     Vec3                     base, ax, by; // px -> world (relative to origin): P = base + ax * x + by * y
     bool                     changed = false;
     std::string              hotNow;
+    char const*              hint = nullptr;   // [BF] the control under the pointer, explained (see hintFor)
+    void tip(std::string const& id, std::string const& label) {
+        if (p.mHovered && p.mHot == id) { if (char const* h = hintFor(label)) hint = h; }
+    }
 
     void frame(Vec3 b, Vec3 x, Vec3 y) { base = b; ax = x; by = y; }
     Vec3 at(float x, float y) const { return base + ax * double(x) + by * double(y); }
@@ -349,6 +467,7 @@ struct Panel::Ctx {
         float const h  = 16;
         float       hv = hit(id, x, y, w, h);
         box(x, y, w, h, 6, hv, a);
+        tip(id, label);
         float const ts = fit(label, w - 34, 0.68f);
         text(ellip(label, w - 34, ts), x + 7, y + 5 + (0.68f - ts) * 3.5f, ts, WHITE, 0.92f * a);
         float sx = x + w - 25, sy = y + 4;
@@ -362,6 +481,7 @@ struct Panel::Ctx {
     void option(std::string const& id, float x, float y, float w, float h, std::string const& label, bool sel, std::function<void()> const& run, float a) {
         float hv = hit(id, x, y, w, h);
         box(x, y, w, h, 6, hv, a, sel);
+        tip(id, label);
         float const ts = fit(label, w - 12, 0.66f);
         text(ellip(label, w - 12, ts), x + 7, y + (h - 6) / 2 + (0.66f - ts) * 3.5f, ts, WHITE, (sel ? 1.0f : 0.8f + 0.2f * hv) * a);
         if (clicked(id)) { run(); changed = true; }
@@ -371,6 +491,7 @@ struct Panel::Ctx {
         v = clamp01(v);
         float const x0 = 258, w = 366 - x0;
         claim(id, x0 - 4, y - 4, w + 8, 14);
+        tip(id, label);
         float hvv = hv(id, (p.mHovered && p.mHot == id) || p.mActive == id);
         if (clicked(id)) p.mActive = id;
         if (p.mActive == id && in.down && p.mHovered) {
@@ -725,9 +846,6 @@ void Panel::body(Ctx& c, Config& cfg, PanelMedia const& np) {
         c.text(lab, tx + (tw - c.textW(lab, ts)) / 2, 207 + (0.62f - ts) * 3.5f, ts, WHITE, (sel ? 1.0f : 0.7f + 0.3f * h) * a);
         if (c.clicked(id) && !sel) { mPage = i; mPageTime = c.in.nowMs; }
     }
-    std::string const line = np.hasTrack ? np.title + "  \xC2\xB7  " + np.artist : std::string("No music");
-    c.image("icon.music", 206, 28, 5, 5, 0.75f * a, ACCENT2, true);
-    c.text(c.ellip(line, 150, 0.62f), 214, 28, 0.62f, ACCENT2, 0.75f * a);
 
     c.pageA = a * outCubic(clamp01(float(c.in.nowMs - mPageTime) / 220.0f));
     switch (mPage) {
@@ -739,6 +857,17 @@ void Panel::body(Ctx& c, Config& cfg, PanelMedia const& np) {
     case 6: fps(c, cfg); break;
     case 7: screen(c, cfg); break;
     default: more(c, cfg); break;
+    }
+    if (c.clicked("nrm") || (mHovered && mHot == "nrm")) c.hint = hintFor("Normal");
+    // the line under the panel's name: the song - or, while the pointer rests on a control, what that control does
+    if (c.hint) {
+        std::string const hs = c.hint;
+        float const       ts = c.fit(hs, 158, 0.6f);
+        c.text(c.ellip(hs, 158, ts), 206, 28, ts, WHITE, 0.95f * a);
+    } else {
+        std::string const line = np.hasTrack ? np.title + "  \xC2\xB7  " + np.artist : std::string("No music");
+        c.image("icon.music", 206, 28, 5, 5, 0.75f * a, ACCENT2, true);
+        c.text(c.ellip(line, 150, 0.62f), 214, 28, 0.62f, ACCENT2, 0.75f * a);
     }
 }
 

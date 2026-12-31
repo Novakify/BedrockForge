@@ -566,4 +566,3 @@ packs/HysteriaVV*/
 
 # generated from Mojang files by tools/HurtColorGen (regenerate, never commit)
 packs/BedrockForgeImpact/render_controllers/
-tests/pvplab/build/

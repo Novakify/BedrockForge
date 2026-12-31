@@ -1,3 +1,42 @@
+# Addendum 5 (2026-12-31 ~12:30 local, pass 9: Novak's answers, built but NOT installed) - READ FIRST
+
+Novak answered the three questions from pass 8. His PC dropped off the bridge before anything could be installed, so
+everything below is built and CI-green but has never run in the game.
+
+Builds to install: **RF 66112c3** (worldfx-rf-builds), **BF = whatever `builds` holds after the cleanup PR** (8e20642 + cleanup).
+On the PC: RF 146e278 / BF e2cef69, game left on the Play > Worlds list.
+
+## What changed
+- **Sky crossfade on by default** (he watched sky_crossfade_test.mp4: "looks right"). His modules.json still holds
+  `sky.fade false` from the tests: send `set sky fade 1` once.
+- **PvP Coach + PvP Lab scrapped** ("completely scrap PVP Coach in PVP lab"): module pvp_coach, PvpCoach*.cpp, the chat /
+  crit / knockback hooks, resources/pvplab, tools/PvPLab, tests/pvplab, the CI test + packaging steps, and the lab-world
+  detection in ShaderPacks.cpp. docs/pvp (the research) stays. His "PvP Lab" world and the PvPLab_BP folder on the PC are
+  untouched; a `pvp_coach` block left in modules.json is ignored. If he only meant the coach HUD: `git revert` 338cab02.
+- **"Cloud Sea / Novak Glass resolution"** (Sky module, `look_res`: Full / Balanced / Performance (PvP), default Full) ->
+  Atmos.txt `look_res 0|1|2` -> RF shades the block half of the split 2x1 / 2x2 (VRS). With it on the split runs at every
+  resolution and the sky half goes 2x2. Hand, hotbar, HUD draw after the pass and stay sharp. Kill frames whose halves
+  are not built yet still take the one full-rate draw.
+- 8 LyricsForge config fields nothing read are gone (starDensity, moteDensity, streakDensity, weatherRain, weatherSnow,
+  weatherEmbers, showOnlyWhenPlaying, fxSkyColor). `motes` and `streaks` stay (other code uses the names). 2485 checks pass.
+
+- **LyricsForge panel explains itself** (he asked: "very understandable and not confusing"): resting the pointer on any
+  switch, option or slider swaps the song line under the panel's name for one plain sentence saying what it does
+  (hintFor() in Panel.cpp, ~95 labels; the short labels like Grade / Motes / Cuts / Ribbon stay because the buttons are
+  52 px wide). NOT seen in game: check the line fits (158 px, shrinks to fit) on every page, especially FX > Director.
+
+## First thing when the PC is back (in this order)
+1. bf_boot2.py with both DLLs, look at _shot_boot_list.jpg, click the island tile, look before the first command.
+2. Boot check: game starts without the PvP module (log clean, menu Combat tab has no PvP Coach).
+3. `set sky fade 1`; `set sky mode 1`; rejoin the island; `set sky look_res 0 / 1 / 2` with 1:1 crops (shotc) of blocks,
+   a player in third person, text on signs / nametags. Then pass ms + FPS for each (pass_ms.txt, perf.txt).
+4. Same for `set sky mode 2` (Novak Glass). Watch the glass rim and the refraction at 2x2: they are thin features.
+5. Hive: BedWars Solos with Cloud Sea, then Novak Glass, each at look_res 0 and 2: FPS in lobby + match (indoors and
+   open sky), a kill (death scene must still play), crash guard. Target he set: 150+ in Performance.
+6. Clip for him: the same view Full vs Performance side by side, with the FPS counter in frame.
+Risks to look for: VRS 2x2 on the block half reads the scene at the coarse pixel's centre - expect a half-resolution
+world under the look; if it shimmers when moving, try 2x1 as the PvP default instead. Unknown until seen.
+
 # Addendum 4 (2026-12-31 ~03:00 local, pass 8: Hive round, night fixes, Cloud Sea speed-up) - READ FIRST
 
 Builds on the PC at the time of writing (~04:00): RF 146e278 (worldfx-rf-builds: PRs 220 + 222 + 223), BF e2cef69 (builds).
