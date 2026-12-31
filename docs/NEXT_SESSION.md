@@ -1,6 +1,7 @@
 # Addendum 4 (2026-12-31 ~03:00 local, pass 8: Hive round, night fixes, Cloud Sea speed-up) - READ FIRST
 
-Builds on the PC at the time of writing: RF 940253b (worldfx-rf-builds: PRs 220 + 222), BF e2cef69 (builds). Packs (Blue Lock x Novak, Event Horizon) are being reworked in ANOTHER chat: not touched here.
+Builds on the PC at the time of writing (~04:00): RF 146e278 (worldfx-rf-builds: PRs 220 + 222 + 223), BF e2cef69 (builds).
+The game was left on the Play > Worlds list (not in a world), sky.mode 0. Packs (Blue Lock x Novak, Event Horizon) are being reworked in ANOTHER chat: not touched here.
 
 ## Done and seen in game this pass
 - **Hive, real matches (4K, RF f86c9f5):** hub, BedWars lobby, a Squads/Duels match, a Solos match. No crash, no GPU loss,
@@ -26,6 +27,13 @@ Builds on the PC at the time of writing: RF 940253b (worldfx-rf-builds: PRs 220 
     (`skyrate 0 2 seconds 12 hold 1`, three runs): pass 4.24 -> 2.56, 4.16 -> 2.80, 4.54 -> 3.19 ms; frames per 6 s
     542 -> 673, 492 -> 579, 489 -> 602 (about 113 -> 140 FPS). Match FPS log with the split: 120-130. Lobby: 5.28 -> 4.01 ms.
     Looked at a 1:1 4K crop: blocks sharp, no seam at the sky edge, cloud-deck edges step by 2 px.
+  - PR 223 (build 146e278): sun shafts take 5-9 taps at 4K instead of 7-16. Novak Glass on the still test island at 4K
+    (wfxbench, hold 1): before - pass ~5.3 ms, rays 0 -> 1 = 3.82 -> 5.77, skyrate 0 -> 2 = 8.15 -> 5.53, quality 0 -> 1 =
+    3.13 -> 5.34, shadows 4.52 -> 5.05; after - rays 3.92 -> 5.06, quality 2.97 -> 4.84. About 0.8 ms with the sun in view.
+  - Final build on Hive (Cloud Sea, BedWars Solos, 146e278): hub 85-113, lobby 72-92, match 82-103 FPS in a view that was
+    all walls (inside the base). So the honest Cloud Sea range at 4K is ~85 (indoors, all block pixels) to ~135 (open sky).
+  - Novak Glass clouds show straight cut lines in both the old and the new build (1:1 crops shots\n5\rays_ab.jpg) - not
+    from tonight; either the prism look or a seam worth a look.
   - Still under 150 at 4K in matches; the rest of the pass is block pixels (see the rebuild note above).
   - Novak Glass on 940253b: renders (test island 105 FPS at 4K, an empty world 176-182). Not re-run in a Hive match on this build.
   - SkyWars Solos with Cloud Sea (before PR 222): triggers, holds, 90-117 FPS in the match. Clip hive_cloudsea_skywars.mp4.
@@ -72,7 +80,7 @@ Builds on the PC at the time of writing: RF 940253b (worldfx-rf-builds: PRs 220 
 - MISTAKE to know about: the Worlds list is not stable - LAN worlds (CubeCraft, Lifeboat) appear in front after a few
   seconds and vanish again, and the last-played world sorts first. One click meant for the test island landed on his
   world "test" (12/25): I was in it ~1 minute, sent no command, left with Save & Quit. Its date is now 12/31 and its
-  thumbnail changed. bf_boot.py / seq_world.json click the first tile blind: ALWAYS take a shot of the list, click within a
+  thumbnail changed. bf_boot2.py (new) stops at the list and takes _shot_boot_list.jpg. bf_boot.py / seq_world.json click the first tile blind: ALWAYS take a shot of the list, click within a
   second, and look at the world before the first command.
 - How to reach a Hive match by script: Servers tab, select The Hive (list order changes - use Down), PLAY, slot 1 +
   right click (compass), BEDWARS tile (0.367, 0.2875), then in the BedWars lobby the same again opens "Play BedWars":
