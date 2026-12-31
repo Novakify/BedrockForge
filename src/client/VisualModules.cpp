@@ -335,11 +335,13 @@ LL_TYPE_INSTANCE_HOOK(BfHandHook, ll::memory::HookPriority::Normal, ItemInHandRe
 // person (logged: hook installed, 0 calls) - the sliders moved nothing. The item is drawn by renderItem / renderItemNew
 // with the first-person flag set: move the world matrix those start from (the camera's stack), draw, put it back.
 namespace {
-std::atomic<long> gHandCalls[2]{}, gHandFp[2]{}; std::atomic<int> gHandFlags{0};
+std::atomic<long> gHandCalls[2]{}, gHandFp[2]{}; std::atomic<int> gHandFlags{0}; std::atomic<bool> gHandWhole{false};
 struct HandShift {
     glm::mat4* top = nullptr; glm::mat4 keep{};
-    HandShift(::BaseActorRenderContext& ctx, ::ItemContextFlags flags, int which) {
+    HandShift(::BaseActorRenderContext& ctx, ::ItemContextFlags flags, int which, bool whole = false) {
         ++gHandCalls[which];
+        if (whole) flags = ::ItemContextFlags::FirstPersonPass;   // renderFirstPerson: the whole first-person draw (arm + item)
+        else if (gHandWhole.load(std::memory_order_relaxed)) return;   // already shifted by the hook around it
         gHandFlags.store(int(uchar(flags)) | (ctx.mScreenContext.isDrawingFirstPersonObjects ? 0x100 : 0));
         // (logged in game: the flags never carry FirstPersonPass on 1.26.51 - the screen context says it instead)
         if (!(uchar(flags) & uchar(::ItemContextFlags::FirstPersonPass)) && !ctx.mScreenContext.isDrawingFirstPersonObjects) return;
@@ -371,6 +373,19 @@ LL_TYPE_INSTANCE_HOOK(BfHandItemHook, ll::memory::HookPriority::Normal, ItemInHa
     HandShift shift(renderContext, itemFlags, 0);
     origin(renderContext, entity, item, posAndRotSetByJSON, itemFlags, useMatrixAsIs, renderingMainHand);
 }
+// (logged in game: renderItem's one call a frame is the HUD paper doll, flags UIPass | InHand - the hand in first person
+//  is drawn inside renderFirstPerson. Shift the matrix around that whole draw: arm and item move together.)
+LL_TYPE_INSTANCE_HOOK(BfHandFirstPersonHook, ll::memory::HookPriority::Normal, ItemInHandRenderer, &ItemInHandRenderer::renderFirstPerson, void,
+                      ::BaseActorRenderContext& renderContext, ::Matrix const& prevProj, ::ItemContextFlags itemFlags) {
+    static std::atomic<long> n{0}; static std::atomic<int64_t> at{0};
+    ++n;
+    int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now - at.load() > 5000) { at = now; fogLog().info("[BF] hand: renderFirstPerson {} calls, flags {:#x}", n.exchange(0), int(uchar(itemFlags))); }
+    HandShift shift(renderContext, itemFlags, 0, true);
+    gHandWhole = shift.top != nullptr;
+    origin(renderContext, prevProj, itemFlags);
+    gHandWhole = false;
+}
 LL_TYPE_INSTANCE_HOOK(BfHandItemNewHook, ll::memory::HookPriority::Normal, ItemInHandRenderer, &ItemInHandRenderer::renderItemNew, void,
                       ::BaseActorRenderContext& renderContext, ::Actor& entity, ::ItemStack const& item, ::ItemContextFlags itemFlags,
                       ::Brightness lightEmission) {
@@ -381,7 +396,7 @@ void setHandHook(bool on) {
     static bool hooked = false;
     if (on == hooked) return;
     hooked = on;
-    if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); }
+    if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); BfHandFirstPersonHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); BfHandFirstPersonHook::unhook(); }
     fogLog().info("[BF] hand hook {}", on ? "installed" : "removed");
 }
 
