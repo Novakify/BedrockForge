@@ -1483,6 +1483,7 @@ ID3D12PipelineState* derived(ID3D12Device* dev, GamePso const& g, int which) { /
         } else
             // World FX: 5 Cloud Sea, 6 glass, 7 / 8 glass sky / terrain halves; +10 the same with the death scenes
             made.push_back({key, which == 28 || which == 29 ? makeWfxPso(d.Get(), g, false, which == 28 ? 1 : 2, false, false, false, false, false, false, 4)   // the one-draw storm: its sky / world halves
+                           : which >= 32 && which <= 35 ? makeWfxPso(d.Get(), g, false, which % 2 == 0 ? 1 : 2, which >= 34)                                             // Cloud Sea's sky / world halves (+ death scenes)
                            : which == 31 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, false, 6)                                           // the half-size picture of the frame
                            : which == 23 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, false, true) : which == 22 ? makeWfxPso(d.Get(), g, false, 0, false, false, false, false, true) : which == 20 ? makeWfxPso(d.Get(), g, false, 0, false, false, true, true) : which == 19 ? makeWfxPso(d.Get(), g, false, 0, false, false, true) : which == 9 ? makeWfxPso(d.Get(), g, false, 0, false, true) : which >= 5 ? makeWfxPso(d.Get(), g, which % 10 >= 6, which % 10 == 7 ? 1 : which % 10 == 8 ? 2 : 0, which >= 15)
                                             : which == 4 ? makeWsPso(d.Get(), g) : makeExtraPso(d.Get(), g, which)});
@@ -3516,7 +3517,12 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     // shading: one shader run per 2x2 pixels), blocks and players in a second draw at full rate - they stay sharp.
     ComPtr<ID3D12GraphicsCommandList5> l5;
     ID3D12PipelineState* psoSky = nullptr; ID3D12PipelineState* psoTer = nullptr;
-    int const rate = look.glass > 0.0f && !matchDraw ? int(look.skyRate + 0.5f) : 0;
+    // Cloud Sea takes the same split from 1440p up (Hive BedWars at 3840x2160, 2026-12-31: the pass 4-5 ms, a match at
+    // 90-110 FPS against 155 without the look; islands in the air = most of the screen is sky and cloud deck, all of it
+    // shaded per pixel). Clouds are soft: 2x2 at 4K, 2x1 at 1440p; 1080p stays per pixel.
+    int const glassRate = int(look.skyRate + 0.5f);
+    int const seaRate   = rd.Height >= 1800 ? glassRate : rd.Height >= 1300 ? std::min(glassRate, 1) : 0;
+    int const rate = matchDraw ? 0 : look.glass > 0.0f ? glassRate : seaRate;
     if (rate > 0 && SUCCEEDED(list->QueryInterface(IID_PPV_ARGS(&l5)))) {
         static int vrs = -1;
         if (vrs < 0) {
@@ -3524,8 +3530,14 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             vrs = SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS6, &o6, sizeof o6)) && o6.VariableShadingRateTier != D3D12_VARIABLE_SHADING_RATE_TIER_NOT_SUPPORTED ? 1 : 0;
         }
         if (vrs == 1) {
-            if (killPso) { psoSky = derived(dev.Get(), g, 17); psoTer = derived(dev.Get(), g, 18); }
-            if (!psoSky || !psoTer) { psoSky = derived(dev.Get(), g, 7); psoTer = derived(dev.Get(), g, 8); }
+            if (look.glass > 0.0f) {
+                if (killPso) { psoSky = derived(dev.Get(), g, 17); psoTer = derived(dev.Get(), g, 18); }
+                if (!psoSky || !psoTer) { psoSky = derived(dev.Get(), g, 7); psoTer = derived(dev.Get(), g, 8); }
+            } else {   // Cloud Sea's halves: 32 / 33, with the death scenes 34 / 35. Until both are built (or while a kill
+                       // plays and its halves are not there yet) the one full draw below stays - never a kill without its scene
+                psoSky = derived(dev.Get(), g, killPso ? 34 : 32); psoTer = derived(dev.Get(), g, killPso ? 35 : 33);
+                if (!killPso) { (void)derived(dev.Get(), g, 34); (void)derived(dev.Get(), g, 35); }   // warm them before the first kill
+            }
         }
     }
     if (psoSky && psoTer) {
