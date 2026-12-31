@@ -335,12 +335,14 @@ LL_TYPE_INSTANCE_HOOK(BfHandHook, ll::memory::HookPriority::Normal, ItemInHandRe
 // person (logged: hook installed, 0 calls) - the sliders moved nothing. The item is drawn by renderItem / renderItemNew
 // with the first-person flag set: move the world matrix those start from (the camera's stack), draw, put it back.
 namespace {
-std::atomic<long> gHandCalls[2]{}, gHandFp[2]{};
+std::atomic<long> gHandCalls[2]{}, gHandFp[2]{}; std::atomic<int> gHandFlags{0};
 struct HandShift {
     glm::mat4* top = nullptr; glm::mat4 keep{};
     HandShift(::BaseActorRenderContext& ctx, ::ItemContextFlags flags, int which) {
         ++gHandCalls[which];
-        if (!(uchar(flags) & uchar(::ItemContextFlags::FirstPersonPass))) return;
+        gHandFlags.store(int(uchar(flags)) | (ctx.mScreenContext.isDrawingFirstPersonObjects ? 0x100 : 0));
+        // (logged in game: the flags never carry FirstPersonPass on 1.26.51 - the screen context says it instead)
+        if (!(uchar(flags) & uchar(::ItemContextFlags::FirstPersonPass)) && !ctx.mScreenContext.isDrawingFirstPersonObjects) return;
         ++gHandFp[which];
         auto* m = Registry::get().find("hand_movement");
         if (!m || !m->enabled) return;
@@ -359,7 +361,7 @@ struct HandShift {
         if (top) *top = keep;
         static std::atomic<int64_t> at{0};
         int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (now - at.load() > 5000) { at = now; fogLog().info("[BF] hand: renderItem {} calls ({} first person), renderItemNew {} ({})", gHandCalls[0].exchange(0), gHandFp[0].exchange(0), gHandCalls[1].exchange(0), gHandFp[1].exchange(0)); }
+        if (now - at.load() > 5000) { at = now; fogLog().info("[BF] hand: renderItem {} calls ({} first person), renderItemNew {} ({}), last flags {:#x}", gHandCalls[0].exchange(0), gHandFp[0].exchange(0), gHandCalls[1].exchange(0), gHandFp[1].exchange(0), gHandFlags.load()); }
     }
 };
 }
