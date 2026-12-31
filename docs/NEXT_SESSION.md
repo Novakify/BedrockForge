@@ -1,3 +1,20 @@
+# Addendum 6 (2026-12-31 ~16:40 local, pass 10: pass-9 builds installed and measured) - READ FIRST
+
+On the PC: **RF 66112c3, BF 657ff57**. Game left on Play > Worlds. sky.mode 0, sky.look_res 0 (Full), sky.fade 1.
+- Boots clean without the PvP module (215 FPS on the island, menu opens, log clean).
+- **Look resolution, 4K, test island (still scene):** Cloud Sea Full 122 / Balanced 141 / Performance 152 FPS.
+  Novak Glass Full 115 / Balanced 125 / Performance 141. 1:1 crops (shots\lr\cs_ab.jpg, ng_ab.jpg): Performance shows
+  2 px steps on block edges and textures, glass rims still read, hand / HUD sharp.
+- **Hive BedWars Solos, 4K, same match, flipping every 12 s** (look_res is live, no rejoin):
+  Novak Glass Full 78-88 -> Performance 108-120. Cloud Sea sky (see the mix-up below) Full 72-109 -> Performance 94-142;
+  pairs 79->115, 73->100, 75->92, 78->125, 100->140, 87->118. No crash. Clip: look_resolution_full_vs_performance.mp4.
+  150 is reached on the island in Performance, not yet in every Hive view.
+- **Found: switching sky mode does not always swap the block look on the next join.** `set sky mode 2` then a rejoin 2 s
+  later loaded CloudSea again ("world look: CloudSea"), the second rejoin loaded NovakGlass. On Hive after mode 2 -> 1 the
+  log said "world look: CloudSea" but "block shader opens" stayed at 77 and the blocks kept Novak Glass's rims under the
+  Cloud Sea sky. Not caused by tonight's change (ShaderPacks only lost the lab code) - needs a look.
+- NOT checked: the LyricsForge hint line in game (LAN worlds were sitting in front of the island tile; did not gamble a click).
+
 # Addendum 5 (2026-12-31 ~12:30 local, pass 9: Novak's answers, built but NOT installed) - READ FIRST
 
 Novak answered the three questions from pass 8. His PC dropped off the bridge before anything could be installed, so
