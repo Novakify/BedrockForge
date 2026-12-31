@@ -7,23 +7,32 @@
 // threads suspended, the hooking thread and three later ones parked on the heap's critical section, the main thread
 // stopped inside RtlFreeHeap.
 //
-// HookHold takes the process heap's lock BEFORE the hook call, so no thread can be suspended while it owns it; this
-// thread already owns it (the lock is recursive), so its own allocations go through. Put one around every hook() /
+// HookHold takes the lock of every heap of the process BEFORE the hook call, so no thread can be suspended while it owns one; this
+// thread already owns them (the locks are recursive), so its own allocations go through. Put one around every hook() /
 // unhook() call that can run while the game is running.
 #pragma once
 
 extern "C" {
-__declspec(dllimport) void* __stdcall GetProcessHeap();
-__declspec(dllimport) int __stdcall   HeapLock(void* heap);
-__declspec(dllimport) int __stdcall   HeapUnlock(void* heap);
+__declspec(dllimport) unsigned long __stdcall GetProcessHeaps(unsigned long count, void** heaps);
+__declspec(dllimport) int __stdcall           HeapLock(void* heap);
+__declspec(dllimport) int __stdcall           HeapUnlock(void* heap);
 }
 
 namespace bf {
+// Every heap of the process, not only the default one: the stress test (hookstress, 2026-12-30) still froze with the
+// default heap held - the hooking thread sat in RtlReAllocateHeap on another heap (the loader's, under its resource
+// lookup) whose lock a suspended thread owned. Heaps without a lock (HEAP_NO_SERIALIZE) refuse HeapLock and are skipped.
 struct HookHold {
-    void* heap;
-    bool  held;
-    HookHold() : heap(GetProcessHeap()), held(heap && HeapLock(heap)) {}
-    ~HookHold() { if (held) HeapUnlock(heap); }
+    void*         heaps[256];
+    bool          held[256];
+    unsigned long n;
+    HookHold() : n(GetProcessHeaps(256, heaps)) {
+        if (n > 256) n = 0;   // more heaps than fit: the list was not filled in
+        for (unsigned long i = 0; i < n; ++i) held[i] = heaps[i] && HeapLock(heaps[i]);
+    }
+    ~HookHold() {
+        for (unsigned long i = n; i-- > 0;) if (held[i]) HeapUnlock(heaps[i]);
+    }
     HookHold(HookHold const&)            = delete;
     HookHold& operator=(HookHold const&) = delete;
 };
