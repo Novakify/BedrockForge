@@ -2487,5 +2487,14 @@ std::vector<SrvView> largestTextures(size_t n) {
     return v;
 }
 unsigned stateOf(ID3D12Resource* r, unsigned fallback) { return unsigned(knownState(r, D3D12_RESOURCE_STATES(fallback))); }
+// The last transition seen for r on any list was to `state`, and the game recorded it within the last `within` displayed
+// frames (so r is a live target the game is working with right now, not one it let go of).
+bool stateFresh(ID3D12Resource* r, unsigned state, long within) {
+    uint64_t const life = r ? aliveSerial(r) : 0;
+    std::lock_guard l(gMutex);
+    auto it = gResState.find(r);
+    if (it == gResState.end() || !life || it->second.life != life) return false;
+    return it->second.state == state && gPresentNo.load(std::memory_order_relaxed) - it->second.frame <= within;
+}
 
 } // namespace rf::glassarmor
