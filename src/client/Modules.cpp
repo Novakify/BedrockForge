@@ -1254,11 +1254,11 @@ void registerBuiltins() {
     // [Purxiy "custom_crosshair": "your aim, in Purxiy colours"] shapes, colour, outline + glow, spread while you move, a
     // kick when you swing, a tint while you aim at someone, a hit marker (gold on a critical). Drawn over the vanilla one
     r.add("crosshair", "Custom Crosshair", Category::Hud, "Your aim, in your colours: shapes, spread, hit markers")
-        .choice("style", "Style", {"Cross", "Plus gap", "Dot", "Circle", "Circle + dot", "T"}, 1)
+        .choice("style", "Style", {"Cross", "Plus gap", "Dot", "Circle", "Circle + dot", "T", "X", "Square"}, 1) // X, Square: LyricsFlow 1.0
         .slider("size", "Length", 4, 1, 14, 0.5f).slider("thickness", "Thickness", 1, 0.5f, 4, 0.5f).slider("gap", "Gap", 2, 0, 8, 0.5f)
         .toggleSetting("dot", "Centre dot", false).toggleSetting("outline", "Outline", true).slider("glow", "Glow", 0.4f, 0.f, 1.f, 0.05f)
         .slider("opacity", "Opacity", 0.95f, 0.1f, 1.f, 0.05f)
-        .choice("color", "Colour", {"Accent", "White", "Ice", "Mint", "Rose", "Gold"}, 0)
+        .choice("color", "Colour", {"Accent", "White", "Ice", "Mint", "Rose", "Gold", "Rainbow"}, 0) // Rainbow: LyricsFlow 1.0
         .slider("spread", "Spread while moving", 0.5f, 0.f, 1.5f, 0.05f).slider("kick", "Kick on swing", 0.5f, 0.f, 1.5f, 0.05f)
         .toggleSetting("target_tint", "Tint on a target", true).toggleSetting("hit_marker", "Hit marker", true)
         .toggleSetting("breathing", "Breathing", false)
@@ -1272,12 +1272,21 @@ void registerBuiltins() {
             if (v > 0 && st - v > 250) return;
         }
         float cx = std::round(f.width / 2), cy = std::round(f.height / 2);
-        int const style = std::clamp(int(m->num("style", 1)), 0, 5);
+        int const style = std::clamp(int(m->num("style", 1)), 0, 7);
         float len = m->num("size", 4), th = m->num("thickness", 1), gap = m->num("gap", 2);
         float const op = m->num("opacity", 0.95f);
         static constexpr Rgba kCols[6] = {{0, 0, 0, 0}, {1, 1, 1, 1}, {0.6f, 0.9f, 1.f, 1}, {0.45f, 1.f, 0.75f, 1}, {1.f, 0.55f, 0.75f, 1}, {1.f, 0.82f, 0.35f, 1}};
-        int const ci = std::clamp(int(m->num("color", 0)), 0, 5);
-        Rgba c = ci == 0 ? kNeon : kCols[ci];
+        int const ci = std::clamp(int(m->num("color", 0)), 0, 6);
+        Rgba c = ci == 0 ? kNeon : kCols[std::min(ci, 5)];
+        if (ci == 6) { // LyricsFlow 1.0 "Rainbow": once round the colour wheel every 3 s, at 85 % saturation
+            float const h6 = float(now % 3000) / 3000.f * 6.f;
+            int const   hi = int(h6) % 6;
+            float const fr = h6 - float(int(h6)), s = 0.85f, q = 1.f - fr * s, p0 = 1.f - s, t = 1.f - (1.f - fr) * s;
+            switch (hi) {
+            case 0: c = {1.f, t, p0, 1}; break;  case 1: c = {q, 1.f, p0, 1}; break;  case 2: c = {p0, 1.f, t, 1}; break;
+            case 3: c = {p0, q, 1.f, 1}; break;  case 4: c = {t, p0, 1.f, 1}; break;  default: c = {1.f, p0, q, 1}; break;
+            }
+        }
         // aiming at someone: tint toward a warm red
         bool onTarget = false;
         try { auto& hr = f.player->getLevel().getHitResult(); onTarget = hr.mType == HitResultType::Entity; } catch (...) {}
@@ -1316,6 +1325,25 @@ void registerBuiltins() {
         case 2: bar(cx - th, cy - th, 2 * th, 2 * th); break;
         case 3:
         case 4: ring(gap + len * 0.5f); if (style == 4) bar(cx - ht, cy - ht, th, th); break;
+        case 6: { // X (LyricsFlow 1.0): four diagonal arms, open in the middle by the gap
+            float const step = std::max(0.5f, th * 0.5f);
+            for (int pass = 0; pass < 3; ++pass) { // glow, outline, then the fill on top (the steps overlap)
+                if ((pass == 0 && glow <= 0) || (pass == 1 && !outl)) continue;
+                float const e = pass == 0 ? 1.5f : pass == 1 ? 0.5f : 0.f;
+                Rgba const  pc = pass == 0 ? Rgba{c.r, c.g, c.b, 0.06f * glow * op} : pass == 1 ? Rgba{0, 0, 0, 0.55f * op} : c;
+                for (float r = gap; r <= gap + len; r += step)
+                    for (int q = 0; q < 4; ++q)
+                        bf::hud::fillBox(f.ctx, cx + ((q & 1) ? 1.f : -1.f) * r * 0.7071f - ht - e, cy + ((q & 2) ? 1.f : -1.f) * r * 0.7071f - ht - e,
+                                         th + 2 * e, th + 2 * e, pc);
+            }
+            break;
+        }
+        case 7: { // Square (LyricsFlow 1.0): an outline, half as wide as gap + length
+            float const h = gap + len;
+            bar(cx - h, cy - h, 2 * h, th); bar(cx - h, cy + h - th, 2 * h, th);
+            bar(cx - h, cy - h + th, th, 2 * h - 2 * th); bar(cx + h - th, cy - h + th, th, 2 * h - 2 * th);
+            break;
+        }
         }
         if (m->flag("dot", false) && style != 2 && style != 4) bar(cx - ht, cy - ht, th, th);
         // the hit marker: four short diagonal ticks; gold on a critical

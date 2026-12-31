@@ -89,6 +89,8 @@ struct ClientUiAssets {
 ClientUiAssets clientUiAssets();
 /// Open the LyricsFlow world panel on the next HUD frame (the menu closes first, the panel needs the HUD view).
 void requestPanel();
+/// ... and on a page (Panel::Tab as int; fxPage = the FX tab's sub page or -1). The menu's settings search uses it.
+void requestPanelAt(int tab, int fxPage);
 /// [LyricsForge] Video screen (Screen_win.cpp). A window the screen can show: key = "exe|title" (or "@monitor:N").
 struct ScreenSource {
     std::string key, label;

@@ -14,7 +14,7 @@
 
 namespace bf::lyrics {
 
-enum class Source : int { Spotify, Youtube, Any, AppleMusic }; // [BF] AppleMusic (Windows app via SMTC)
+enum class Source : int { Spotify, Youtube, Any, AppleMusic, YtMusic, SoundCloud }; // [BF] AppleMusic (Windows app via SMTC); YtMusic, SoundCloud: LyricsFlow 1.0
 enum class LyricsStyle : int { Sky, Floating, Screen, Wall };
 enum class TextStyle : int { Neon, Clean };
 enum class EnterAnim : int { Word, Fade, Rise, Neon, Drop, Spin, Zoom, Glitch }; // Neon = 2.1 "Typed out"; Drop..Glitch [BF]
@@ -33,6 +33,8 @@ enum class LetterLand : int { Flat, Tumble }; // [BF] falling letters: lie flat 
     B(skyWords, false)                                                                                                 \
     B(followView, false)                                                                                               \
     B(viewLock, false)                                                                                                 \
+    C(menuColor, 0)                    /* LyricsFlow 1.0 "Menu color": the panel's colour, 0 = the default purple */        \
+    B(skyFollow, false)                /* LyricsFlow 1.0 "Sky lyrics follow your view": the line in the sky turns with you */ \
     B(showUnderground, false)                                                                                          \
     B(musicNotes, true)                                                                                                \
     B(randomPosition, true)                                                                                            \

@@ -161,9 +161,14 @@ bool sourceMatches(Source src, std::string const& appId) {
     if (src == Source::Spotify) return text::contains(a, "spotify");
     if (src == Source::AppleMusic) return isAppleMusicApp(appId);
     static char const* browsers[] = {"chrome", "msedge", "edge", "firefox", "308046b0af4a39cb", "opera", "brave", "vivaldi", "yandex", "arc", "zen"};
+    bool browser = false;
     for (auto b : browsers)
-        if (text::contains(a, b)) return true;
-    return text::contains(a, "youtube");
+        if (text::contains(a, b)) browser = true;
+    // LyricsFlow 1.0: YT Music = its desktop app or a browser tab; SoundCloud plays in a browser (or its own app)
+    bool const ytMusicApp = text::contains(a, "youtube music") || text::contains(a, "youtube-music") || text::contains(a, "music.youtube") || text::contains(a, "ytmusic");
+    if (src == Source::YtMusic) return ytMusicApp || browser;
+    if (src == Source::SoundCloud) return browser || text::contains(a, "soundcloud");
+    return browser || text::contains(a, "youtube");
 }
 
 } // namespace bf::lyrics

@@ -450,6 +450,11 @@ TEST(text_misc) {
     CHECK(!sourceMatches(Source::Spotify, "chrome"));
     CHECK(sourceMatches(Source::AppleMusic, "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"));
     CHECK(!sourceMatches(Source::AppleMusic, "Spotify.exe"));
+    CHECK(sourceMatches(Source::YtMusic, "th-ch.YouTube Music"));   // LyricsFlow 1.0 sources
+    CHECK(sourceMatches(Source::YtMusic, "chrome"));
+    CHECK(!sourceMatches(Source::YtMusic, "Spotify.exe"));
+    CHECK(sourceMatches(Source::SoundCloud, "MSEdge"));
+    CHECK(!sourceMatches(Source::SoundCloud, "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"));
     CHECK(sourceMatches(Source::Any, "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"));
     {
         MediaSample am;
@@ -807,6 +812,38 @@ TEST(scene_sky_is_above_horizon) {
     for (auto const& p : sc.visible()) {
         CHECK(p.pitch < 0); // negative pitch = looking up
         CHECK(p.a.y > cam.pos.y + 5);
+    }
+}
+TEST(scene_sky_follow_turns_with_the_view) { // LyricsFlow 1.0 "Sky lyrics follow your view"
+    auto width = [](std::string_view s, std::string_view) { return 0.5f * float(text::length(s)); };
+    for (int follow = 0; follow < 2; ++follow) {
+        Lyrics     l = testLyrics();
+        Scene      sc;
+        Config     c;
+        c.lyricsStyle = LyricsStyle::Sky;
+        c.skyFollow   = follow == 1;
+        SceneInput in;
+        in.lyrics = &l; in.lyricsState = LyricsState::Found; in.songSeq = 1; in.playing = true; in.t = 12400;
+        auto cam = testCam();
+        sc.tick(in, c, cam, nullptr, width);
+        CHECK(!sc.visible().empty());
+        if (sc.visible().empty()) return;
+        float const yaw0 = sc.visible()[0].yaw;
+        Vec3 const  a0   = sc.visible()[0].a;
+        cam.yaw += 90.0f; // look away
+        for (int i = 0; i < 120; ++i) { in.t += 8; sc.tick(in, c, cam, nullptr, width); } // ~1 s of song, 2 s of frames
+        if (sc.visible().empty() || sc.visible()[0].exitAt >= 0) continue;
+        auto const& p = sc.visible()[0];
+        if (follow) {
+            CHECK(std::fabs(wrap(cam.yaw - p.yaw)) < 40.0f);        // it came after you (stops 26 deg short)
+            CHECK(std::fabs(wrap(cam.yaw - p.yaw)) > 20.0f);
+            CHECK(p.pitch < 0);                                      // still above the horizon
+            Vec3 const d = p.a - cam.pos;
+            CHECK_NEAR(wrap(float(yawOf(d)) - p.yaw), 0.0, 0.5);     // the anchor moved with it
+        } else {
+            CHECK_NEAR(p.yaw, yaw0, 1e-4);                           // off: the line stays where it appeared
+            CHECK_NEAR(p.a.x, a0.x, 1e-6);
+        }
     }
 }
 TEST(scene_combat_safe_avoids_crosshair) {
@@ -1233,10 +1270,10 @@ TEST(panel_widgets) {
     r.click(206 + 2 * 56 + 20, 78);
     CHECK_EQ(r.e.config().skyPreset, std::string("dusk"));
     CHECK(!r.e.config().skyShuffle);
-    // pager >, then the first tile of page 2 = Supernova
+    // pager >, then the first tile of page 2 = Plasma (LyricsFlow 1.0's ten sit right after the five realistic skies)
     r.click(358, 151);
     r.click(206 + 20, 78);
-    CHECK_EQ(r.e.config().skyPreset, std::string("supernova"));
+    CHECK_EQ(r.e.config().skyPreset, std::string("plasma"));
     // Strength slider: click at the far right of the track (258 + 108) -> 1.0
     r.click(369, 165);
     CHECK_NEAR(r.e.config().skyStrength, 1.0, 1e-3);
@@ -1244,8 +1281,11 @@ TEST(panel_widgets) {
     r.click(206 + 2 * 27.17f + 12, 210);
     CHECK(r.p.tab() == Panel::Tab::Lyrics);
     bool fl = r.e.config().lyricsStyle == LyricsStyle::Floating;
-    r.click(300, 75); // "Floating words" (row 1: y 67)
+    r.click(240, 75); // "Floating words" (row 1: y 67, left half)
     CHECK_EQ(r.e.config().lyricsStyle == LyricsStyle::Floating, !fl);
+    bool sf = r.e.config().skyFollow;
+    r.click(330, 75); // "Follow view" (LyricsFlow 1.0), right half
+    CHECK_EQ(r.e.config().skyFollow, !sf);
     int off = r.e.config().syncOffsetMs;
     r.click(359, 187); // timing ›
     CHECK_EQ(r.e.config().syncOffsetMs, off + 100);
@@ -1581,8 +1621,13 @@ TEST(world_light) { // [LyricsForge] the sky lights the world
 TEST(live_sky_params) {
     using namespace bf::lyrics::sky;
     Config cfg;
-    CHECK_EQ(int(presets().size()), 48); // [LyricsForge] + event_horizon (43), deep_voyage (44), mirror_sky (45), lake_sunset (46), lupine_sunset (47); cloud_hill removed
-    CHECK_EQ(int(order().size()), 30);
+    CHECK_EQ(int(presets().size()), 58); // + LyricsFlow 1.0's ten (48..57)
+    CHECK_EQ(find("vortex", cfg)->ordinal, 48);
+    CHECK_EQ(find("meteor_shower", cfg)->ordinal, 57);
+    CHECK(!find("vortex", cfg)->painted());
+    CHECK_EQ(find("meteor", cfg)->ordinal, 37); // the LyricsForge painted sky keeps its id
+    // was 48: // [LyricsForge] + event_horizon (43), deep_voyage (44), mirror_sky (45), lake_sunset (46), lupine_sunset (47); cloud_hill removed
+    CHECK_EQ(int(order().size()), 40);
     CHECK_EQ(find("summer", cfg)->ordinal, 38);                    // [LyricsForge] realistic skies 38..42
     CHECK_EQ(find("event_horizon", cfg)->ordinal, 43);              // [LyricsForge] the first new space sky
     CHECK_EQ(find("deep_voyage", cfg)->ordinal, 44);
@@ -2288,6 +2333,33 @@ TEST(sky_chorus_wave_and_meteors) {
     std::vector<Quad> q4;
     fx.frame(&p, cfg, perf, f, in, q4);
     CHECK(fx.shootingCount() < before);                          // and burn out
+}
+
+TEST(lyricsflow_1_0_search_and_menu_color) {
+    // settings search index: every row names a real page, and the new controls are in it
+    auto const& idx = Panel::settingsIndex();
+    CHECK(idx.size() > 80);
+    bool follow = false, menu = false;
+    for (auto const& s : idx) {
+        CHECK(s.label && *s.label && s.hint && *s.hint && s.where && *s.where);
+        CHECK((s.tab == Panel::Tab::Fx) == (s.fxPage >= 0));
+        CHECK(s.fxPage <= 5);
+        if (std::string(s.label) == "Follow view") follow = s.tab == Panel::Tab::Lyrics;
+        if (std::string(s.label) == "Menu color") menu = s.tab == Panel::Tab::More;
+    }
+    CHECK(follow && menu);
+    // menu colour: 12 dots on the More page, the first = default (0); clicking the 4th stores its colour
+    CHECK_EQ(int(Panel::menuColors().size()), 12);
+    CHECK_EQ(Panel::menuColors()[0], 0u);
+    PanelRig r;
+    r.click(206 + 5 * 27.17f + 12, 210); // More
+    CHECK(r.p.tab() == Panel::Tab::More);
+    CHECK_EQ(r.e.config().menuColor, 0);
+    auto a = r.click(240 + 3 * 10.6f, 166);
+    CHECK_EQ(uint32_t(r.e.config().menuColor), Panel::menuColors()[3]);
+    CHECK(PanelRig::has(a, PanelAction::Kind::SaveConfig));
+    r.click(240, 166); // back to the default purple
+    CHECK_EQ(r.e.config().menuColor, 0);
 }
 
 TEST(panel_cinema_home) {

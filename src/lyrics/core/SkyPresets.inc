@@ -53,3 +53,15 @@
     {"lake_sunset", 0x42488C, 0xFF7820, 0.9f, 0.0f, false, 0xFF9030, 0xFFD080, Weather::None, 0x000000, false, 0xFFFFFF},
     // [LyricsForge] a lupine meadow at sunset: violet sky, pink-lit streaks, a blazing sun, 3D lupines (ordinal 47)
     {"lupine_sunset", 0x52288C, 0xFF7A2A, 0.9f, 0.0f, false, 0xFF64AA, 0xB478F0, Weather::None, 0x000000, false, 0xFFFFFF},
+    // LyricsFlow 1.0 (ordinals 48..57; LyricsFlow's own presets 34..43, drawn by live_sky's classic path). Its "meteor" is
+    // "meteor_shower" here: "meteor" is already the LyricsForge painted sky (37)
+    {"vortex", 0x05040F, 0x1A0E3A, 0.9f, 1.3f, false, 0xA45CFF, 0x4CD8FF, Weather::None, 0x000000, true, 0xE0C8FF},
+    {"plasma", 0x02040E, 0x0E1A3A, 0.9f, 1.0f, false, 0x5CC8FF, 0xC05CFF, Weather::None, 0x000000, false, 0xC8ECFF},
+    {"kaleido", 0x080414, 0x241040, 0.9f, 0.6f, false, 0xFF5CB8, 0x5CFFE0, Weather::None, 0x000000, false, 0xFFD0F0},
+    {"hologrid", 0x010A10, 0x05303A, 0.9f, 0.4f, false, 0x2CF0FF, 0xFF3CA8, Weather::None, 0x000000, false, 0xB8F8FF},
+    {"twin_suns", 0x1A0A2A, 0xC25A3A, 0.85f, 0.3f, false, 0xFFB870, 0xFF6E9A, Weather::None, 0x000000, false, 0xFFE0C8},
+    {"crystal", 0x060A1A, 0x1C3050, 0.9f, 1.0f, false, 0x7CE8FF, 0xC89CFF, Weather::None, 0x000000, false, 0xD8F4FF},
+    {"fireworks", 0x03040C, 0x161A34, 0.9f, 1.0f, false, 0xFF7A5C, 0x5CB8FF, Weather::None, 0x000000, false, 0xFFE8C8},
+    {"saturn", 0x04060E, 0x1A2238, 0.9f, 1.4f, false, 0xF2C98A, 0x8A6CB8, Weather::None, 0x000000, true, 0xFFE8C0},
+    {"biolume", 0x010812, 0x063040, 0.85f, 0.6f, false, 0x3CFFD0, 0x5C8CFF, Weather::None, 0x000000, false, 0xC0FFF0},
+    {"meteor_shower", 0x02030A, 0x111A30, 0.9f, 1.8f, false, 0xFFC890, 0x8CB8FF, Weather::None, 0x000000, true, 0xF0E8FF},
