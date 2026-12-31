@@ -100,7 +100,9 @@ float3 sunShafts(int2 px, float j) {
     float  reach = c4.y * 0.85;                                // beams fade out ~a screen height from the sun
     float  near = saturate(1.0 - dl / reach);
     if (near <= 0.0 || c9.x <= 0.0 || c9.z < 0.12) return float3(0, 0, 0);
-    int    N = int(lerp(7.0, 16.0, c9.z));                    // jittered per pixel: few taps read as many
+    // (4K: the beams are soft and the jitter four times finer on screen - 5..9 taps. Novak Glass on the test island at
+    //  3840x2160, 2026-12-31: rays 0 -> 1 = 3.82 -> 5.77 ms of the pass with the sun in view)
+    int    N = int(c4.x > 2600.0 ? lerp(5.0, 9.0, c9.z) : lerp(7.0, 16.0, c9.z));   // jittered per pixel: few taps read as many
     float2 stepv = d / float(N) * min(1.0, reach / max(dl, 1.0));
     float  acc = 0.0, wsum = 0.0, w = 1.0;
     float  decay = pow(0.93, 22.0 / float(N));
