@@ -15,13 +15,13 @@ model, parsers, word timing and title cleaning are the ones LyricsForge already 
 ## New in 1.0 and ported
 | LyricsFlow 1.0 | LyricsForge | State |
 |---|---|---|
-| Ten skies (its presets 34..43): Vortex, Plasma, Kaleidoscope, Hologram, Twin Suns, Crystal, Fireworks, Giant Planet, Biolume, Meteor Shower | presets **48..57** (`SkyPresets.inc`; 34..47 are LyricsForge skies). ids `vortex plasma kaleido hologrid twin_suns crystal fireworks saturn biolume meteor_shower` (`meteor` is the LyricsForge painted sky). RF `shaders/live_sky.hlsl`: the ten functions ported mechanically (same rewrites as 2.1 / 2.2), drawn by the classic path. In the sky grid right after the realistic five. **Not** in the curated / mood / shuffle pools until Novak has seen them. | unit-tested; shader compiles with dxc (PSSky, PSSkyGame); **not seen in game** |
-| "Sky lyrics follow your view" (`skyFollow`) | `Config::skyFollow` (default off = today's behaviour), `Scene::update`: past 26 deg the line turns after you, height eases to where a new line would sit. Panel: Lyrics > "Follow view" (beside "Floating words") | unit-tested; not seen in game |
-| Crosshair shapes X, Square; Rainbow colour | Custom Crosshair module: styles "X", "Square", colour "Rainbow" (3 s wheel, 85 % saturation, as in the mod) | CI only |
-| Menu color (12 dots) | `Config::menuColor`, Panel > More > "Menu": the panel's accent, cards and edges follow it | unit-tested; not seen in game |
-| Search settings | the Bedrock Forge menu's search also lists LyricsForge settings (`Panel::settingsIndex()`, ~100 rows) and opens the panel on that page (`win::requestPanelAt`) | index unit-tested; menu part CI only |
+| Ten skies (its presets 34..43): Vortex, Plasma, Kaleidoscope, Hologram, Twin Suns, Crystal, Fireworks, Giant Planet, Biolume, Meteor Shower | presets **48..57** (`SkyPresets.inc`; 34..47 are LyricsForge skies). ids `vortex plasma kaleido hologrid twin_suns crystal fireworks saturn biolume meteor_shower` (`meteor` is the LyricsForge painted sky). RF `shaders/live_sky.hlsl`: the ten functions ported mechanically (same rewrites as 2.1 / 2.2), drawn by the classic path. In the sky grid right after the realistic five. **Not** in the curated / mood pools, and held out of the Sky module's Shuffle (`kNotYet` in Runtime_win.cpp) until Novak has seen them; pickable under Sky > More skies (34..43). | unit-tested; **seen in game** |
+| "Sky lyrics follow your view" (`skyFollow`) | `Config::skyFollow` (default off = today's behaviour), `Scene::update`: past 26 deg the line turns after you, height eases to where a new line would sit. Panel: Lyrics > "Follow view" (beside "Floating words") | unit-tested; **seen in game** |
+| Crosshair shapes X, Square; Rainbow colour | Custom Crosshair module: styles "X", "Square", colour "Rainbow" (3 s wheel, 85 % saturation, as in the mod) | **seen in game** |
+| Menu color (12 dots) | `Config::menuColor`, Panel > More > "Menu": the panel's accent, cards and edges follow it | unit-tested; **seen in game** |
+| Search settings | the Bedrock Forge menu's search also lists LyricsForge settings (`Panel::settingsIndex()`, ~100 rows) and opens the panel on that page (`win::requestPanelAt`) | index unit-tested; **seen in game** |
 | Sources YT Music, SoundCloud | `Source::YtMusic`, `Source::SoundCloud` (+ `sourceMatches`) | unit-tested |
-| Fonts | the nine LyricsFlow lyric fonts we never built: Courgette, Damion, Grand Hotel, Marck Script, Norican, Quicksand, Syne, Yellowtail, Yesteryear (TTF + licence in `third_party/lyricsflow/fonts`, atlases in `resources/lyricsflow/fonts`) | atlases built; not seen in game |
+| Fonts | the nine LyricsFlow lyric fonts we never built: Courgette, Damion, Grand Hotel, Marck Script, Norican, Quicksand, Syne, Yellowtail, Yesteryear (TTF + licence in `third_party/lyricsflow/fonts`, atlases in `resources/lyricsflow/fonts`) | atlases built; installed by hand on the PC; Syne and a script font **seen in game**, the other seven not looked at one by one |
 
 ## In 1.0, already here
 - The seven death animations (Chains of the Deep, Blackjack, Tentacles, Lightning Ash, Giant Hand, Hungry Chest,
@@ -41,3 +41,19 @@ model, parsers, word timing and title cleaning are the ones LyricsForge already 
 ## Upstream preset values that differ from ours (left alone - ours were tuned in game)
 `neon_city` stars 0.3 (ours 0), `frost` top/horizon 0x0A1A30 / 0x5F94C8 + stars 0.8, `prism` 0x070414 / 0x1A1036 +
 stars 1.2 + shooting stars, `aquarell` 0xE6C8E8 / 0xFFE4D2 + petals, several top colours a shade off.
+
+## Seen in game (2026-12-31, RF 137e235 + BF e5b4cb9, test island, 3840x2160, sky quality Fast)
+- All ten skies draw and match the offline renders of the original shader (shots\lf10\sky_*_a/b.jpg, via the demo
+  file's sky tour). 170 - 195 FPS while looking up at them (the same spot shows ~230 with a Living Sky and the camera
+  level - not a like-for-like number). No crash, no hang report, log clean.
+- Twin Suns: the two suns sit low (el 9 and 4.5 deg): from inside a map they can be behind blocks, and the zenith is
+  the preset's dark top colour - looking straight up it reads as a dark patch on a red sky. That is the mod's own look.
+- Follow view: with it on, the line that was up before a 90 deg turn is back inside the view ~1.5 s later (3 of 3
+  turns); with it off the old line stays behind and only new lines appear in view.
+- Panel: Lyrics page shows "Floating words | Follow view"; More page shows the twelve Menu dots; pink and teal recolour
+  switches, selected buttons and the rim; back to purple with 0. The Sky page lists Vortex as tile 6.
+- Menu search: Right Shift > Mods, typing "words" lists 16 LyricsForge settings ("Floating words - LyricsForge >
+  Lyrics" ...); clicking "Words leave" closes the menu and opens the panel on FX > Words.
+- Crosshair: X, Square and Rainbow (white -> green between two grabs 1.2 s apart) draw.
+- NOT checked in game: YT Music / SoundCloud as sources (nothing in the panel picks a source; unit tests only), the
+  seven other new fonts one by one, the new skies on Hive, the new skies' cost against each other.
