@@ -1,6 +1,7 @@
 // Renderer Foundation - Spatial GUI: which game screen is on top. Original code for Renderer Foundation.
 // SceneStack::update runs every client tick; its top screen name decides whether the 3D panel should be up
 // (inventory, chest, crafting table and other container screens) or the UI stays flat (HUD, pause, settings, chat).
+#include "LLShim.h"
 #include "ScreenWatch.h"
 #include "SkyPass.h"
 #include "CinematicGame.h"
@@ -125,6 +126,7 @@ namespace rf::screens {
 bool gInstalled = false;
 void install() {
     if (gInstalled || !RfOptions::uiCaptureSpike) return;
+    rf::ll_shim::HookHold hookHold0;   // LLShim.h
     RfSceneStackUpdateHook::hook();
     RfHudTopmostHook::hook();
     gInstalled = true;
@@ -137,6 +139,7 @@ bool hudOnTop() { return gHudTop.load(std::memory_order_relaxed) != 0; }
 bool playing() { return gHudTop.load(std::memory_order_relaxed) == 1; }
 void uninstall() {
     if (!gInstalled) return;
+    rf::ll_shim::HookHold hookHold1;   // LLShim.h
     RfSceneStackUpdateHook::unhook();
     RfHudTopmostHook::unhook();
     gInstalled = false;

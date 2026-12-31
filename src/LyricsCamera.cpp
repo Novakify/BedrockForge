@@ -234,6 +234,7 @@ LL_TYPE_INSTANCE_HOOK(RfLyricsCameraHook, ll::memory::HookPriority::Low, mce::Ca
 namespace rf::lyrics {
 void installCamera() {
     if (gHooked) return;
+    rf::ll_shim::HookHold hookHold0;   // LLShim.h
     RfLyricsCameraHook::hook();
     RfFrameTimerHook::hook();
     gHooked = true;
@@ -242,6 +243,7 @@ void setCameraWanted(bool on) { gWanted.store(on, std::memory_order_relaxed); }
 void setCameraUnderwater(bool on) { gUnderwaterCam.store(on, std::memory_order_relaxed); }
 void uninstallCamera() {
     if (!gHooked) return;
+    rf::ll_shim::HookHold hookHold1;   // LLShim.h
     RfLyricsCameraHook::unhook();
     RfFrameTimerHook::unhook();
     gHooked = false;

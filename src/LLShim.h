@@ -6,6 +6,16 @@
 namespace rf::ll_shim {
 int  hook(void* target, void* detour, void** original);
 void unhook(void* target, void* detour);
+// Around any direct LeviLamina hook()/unhook() call (the LL_*_HOOK classes): holds the process heap's lock so no thread
+// is suspended inside the heap while LeviLamina patches (see LLShim.cpp: the main-menu freeze).
+struct HookHold {
+    void* heap;
+    bool  held;
+    HookHold();
+    ~HookHold();
+    HookHold(HookHold const&)            = delete;
+    HookHold& operator=(HookHold const&) = delete;
+};
 void info(std::string const& msg);
 void warn(std::string const& msg);
 void error(std::string const& msg);
