@@ -388,6 +388,18 @@ void setHandHook(bool on) {
     if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); BfHandFirstPersonHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); BfHandFirstPersonHook::unhook(); }
 }
 
+// [dev test] "hookstress <n> <guard>" in config/test.txt: install and remove one hook n times while the game runs, with
+// or without the heap-lock guard (core/HookSafe.h) - the A/B for the main-menu freeze. Without the guard this is
+// expected to freeze the game sooner or later; that is the point of the test.
+void hookStress(int n, bool guard) {
+    fogLog().info("[BF] hook stress: {} rounds, guard {}", n, guard ? "on" : "off");
+    for (int i = 0; i < n; ++i) {
+        if (guard) { bf::HookHold hold; BfHandHook::hook(); BfHandHook::unhook(); }
+        else { BfHandHook::hook(); BfHandHook::unhook(); }
+        if ((i + 1) % 250 == 0) fogLog().info("[BF] hook stress: {} done", i + 1);
+    }
+    fogLog().info("[BF] hook stress: finished");
+}
 void installVisualHooks() {
     BfViewDiagHook::hook();
     BfTessLightHook::hook();
