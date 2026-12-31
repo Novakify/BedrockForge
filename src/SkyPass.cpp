@@ -4325,7 +4325,7 @@ bool atmosphereNote(std::string& text, float& alpha) {
     alpha = age < 3000 ? 1.0f : 1.0f - float(age - 3000) / 500.0f;
     int const k = gAtmosNoteKind.load();
     text = std::string(gAtmosNoteWhich.load() ? "Novak Glass" : "Cloud Sea") +
-           (k == 1 ? "  -  next world you join (next game or lobby)" : k == 2 ? "  -  (that block pack is not installed)" : "");
+           (k == 1 ? "  -  from your next world, or the next time you connect to a server" : k == 2 ? "  -  (that block pack is not installed)" : "");
     return true;
 }
 void saveWorldFxSettings() {
