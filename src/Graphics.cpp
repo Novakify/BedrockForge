@@ -1,4 +1,5 @@
 // Renderer Foundation - graphics controls for 1.26 (see Graphics.h, Notice.h).
+#include "LLShim.h"
 #include "Graphics.h"
 
 #include <atomic>
@@ -42,9 +43,10 @@ LL_TYPE_INSTANCE_HOOK(RfPacksChangedHook, ll::memory::HookPriority::Normal, Mine
 
 void install() {
     RfOptions::reloadShadersAvailable = true;
+    rf::ll_shim::HookHold hookHold0;   // LLShim.h
     RfPacksChangedHook::hook();
 }
-void uninstall() { RfPacksChangedHook::unhook(); }
+void uninstall() { rf::ll_shim::HookHold hookHold; RfPacksChangedHook::unhook(); }
 
 void tick() {
     auto ci = ll::service::getClientInstance();

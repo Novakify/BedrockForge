@@ -7,6 +7,7 @@
 // learned from the game's own first-person camera (orientation = the player's yaw/pitch) while no screen is open.
 // The world camera's projection (FOV) is read in mce::Camera::updateViewMatrixDependencies. While a container screen
 // is open the game is put in third person (so the player model renders) and restored afterwards.
+#include "LLShim.h"
 #include "Panorama.h"
 #include "SpatialCamera.h"
 #include "Cinematic.h"
@@ -1188,6 +1189,7 @@ void resetConfig() { gCfg = Config{}; }
 
 void install() {
     if (gInstalled) return;
+    rf::ll_shim::HookHold hookHold0;   // LLShim.h
     RfCameraUpdateHook::hook();
     RfLevelCameraPreRenderHook::hook();
     RfFreelookTurnHook::hook();
@@ -1196,6 +1198,7 @@ void install() {
 }
 void uninstall() {
     if (!gInstalled) return;
+    rf::ll_shim::HookHold hookHold1;   // LLShim.h
     RfCameraUpdateHook::unhook();
     RfLevelCameraPreRenderHook::unhook();
     RfFreelookTurnHook::unhook();
