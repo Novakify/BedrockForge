@@ -1,3 +1,26 @@
+# Addendum 7 (2026-12-31 ~18:00 local, LyricsFlow 1.0 chat: installed + tested) - READ FIRST
+
+A second chat (the LyricsFlow 1.0 port) installed builds and ran tests on the PC between 17:34 and 17:57 local while the
+release chat was waiting on CI. What it left:
+
+On the PC: **RF 137e235** (worldfx-rf-builds = PRs 231 + 233), **BF e5b4cb9** (builds = PRs 230 + 232 + 234). Game left
+running in the test island ("My World", first tile), panel and menu closed.
+- **modules.json: `sky.mode` is 0 (Living Skies)** - it was 2 (Novak Glass, from the look-resolution tests); set on disk
+  before the boot so the Living Sky drew. `shaderpacks.settings.pack` went 16 -> 0 with it. Copy from before:
+  bf_demo_work\modules.json.before-lf10 (and lyricsflow.json.before-lf10).
+- **config\lyricsflow_demo.json had held a running Flamingo demo since 05:53** (not `{}` as Addendum 4 says): the
+  Director was running its chorus skies the whole time, with no music, and that overrode `set sky more N` (every pick
+  showed the red eclipse_heart scene sky). It holds `{}` now; the old files are in config\_to_delete.
+- **bf_run.py's "demo" action cannot overwrite the demo file**: put() waits for a file in config to disappear, the mod
+  never removes lyricsflow_demo.json, so the write fails after 4 s ("put FAILED"). Move the file into _to_delete first
+  (or write it from the device shell). Not fixed in bf_run.py.
+- New font atlases (courgette, damion, grandhotel, marck, norican, quicksand, syne, yellowtail, yesteryear .json + .png)
+  were copied into mods\BedrockForgeCore\resources\lyricsflow\fonts by hand (the DLL install does not carry resources).
+- The test world's time was set to midnight for the sky shots and back to noon. It is raining in that world (not ours).
+- Test files: bf_demo_work\seq_lf10_*.json, shots\lf10\.
+
+What was seen in game (4K, sky quality Fast): docs/lyricsflow/UPDATE_1_0.md, section "Seen in game".
+
 # Addendum 7 (2026-12-31 ~17:40 local, pass 11) - READ FIRST
 
 **Two chats are using the same PC.** At 17:23 another session wrote seq_lf10_*.json, lyricsflow.json.before-lf10 and
