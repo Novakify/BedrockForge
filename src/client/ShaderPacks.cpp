@@ -104,8 +104,12 @@ bool redirect(int api, wchar_t const* path, wchar_t* out, unsigned long outLen) 
            || tryCandidate(st->packDir + L"\\" + name, out, outLen);
     if (endsWithI(name, L"RenderChunk.material.bin")) {
         ++gRcOpens;
-        gRcLastAtmos = !hit ? 2 : containsI(st->packDir, L"NovakGlass") ? 1 : containsI(st->packDir, L"CloudSea") ? 0 : 2;
-        gRcLastAt    = (long long)GetTickCount64();
+        // only an open the pack really served counts: a server's own resource pack asks for RenderChunk variants no
+        // pack has, right after the ones it does (Hive hub, 2026-12-31: "latest open got vanilla, 1 s ago" under Cloud Sea blocks)
+        if (hit) {
+            gRcLastAtmos = containsI(st->packDir, L"NovakGlass") ? 1 : containsI(st->packDir, L"CloudSea") ? 0 : 2;
+            gRcLastAt    = (long long)GetTickCount64();
+        }
     }
     if (!hit) return false;
     ++gRedirects;
@@ -134,9 +138,11 @@ std::string activePack() { return gActiveName; }
 int         loadedAtmosphere() { return gLoadedAtmos.load(); }
 void        leftWorld() {}
 std::string noteWorldJoined() {
-    // the game takes its block shaders when it loads (and, as far as seen, when it loads a world): the pack active now
-    // is the one the world shows
-    gLoadedAtmos = atmosOf(gActiveName);
+    // The blocks show the pack the game last OPENED, not the one picked now: a local world reopens its block shader on
+    // every join, a server does it once when you connect and never between its lobbies and games (Hive, 2026-12-31:
+    // Cloud Sea -> Novak Glass in the BedWars lobby, two worlds later still "latest open got CloudSea, 89 s ago" - glass
+    // city sky over cloud blocks). Renderer Foundation's sky follows this value, so the two always match.
+    gLoadedAtmos = gRcLastAtmos.load() >= 0 ? gRcLastAtmos.load() : atmosOf(gActiveName);
     static char const* const nm[] = {"none yet", "CloudSea", "NovakGlass", "other / vanilla"};
     long long const ago = gRcLastAt.load() ? ((long long)GetTickCount64() - gRcLastAt.load()) / 1000 : -1;
     return gActiveName + " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ", with no pack: " + std::to_string(gRcVanilla.load()) +
