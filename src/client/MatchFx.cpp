@@ -1,5 +1,4 @@
 #include "core/ImpactFrames.h"
-#include "client/PvpCoach.h"
 #include "ll/api/event/world/ClientLevelTickEvent.h"
 #include <cstdio>
 #include <cctype>
@@ -1492,7 +1491,6 @@ void onRealCrit() {
 }
 void onActorEvent(uint64_t rid, int event) {
     if (event != 2 || !rid) return;   // 2 = hurt
-    pvpcoach::noteHurt(rid);
     std::lock_guard l(gMutex);
     if (gHits.size() < 32) gHits.push_back({rid, nowMs()});
 }
