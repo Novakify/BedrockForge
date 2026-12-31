@@ -1,7 +1,6 @@
-# Addendum 4 (2026-12-31 ~01:45 local, pass 8: Hive round, night fixes) - READ FIRST
+# Addendum 4 (2026-12-31 ~03:00 local, pass 8: Hive round, night fixes, Cloud Sea speed-up) - READ FIRST
 
-Builds on the PC at the time of writing: RF f86c9f5 (worldfx-rf-builds), BF e2cef69 (builds). RF PR 220 (Cloud Sea 4K
-schedule) is in CI - see "Open" below. Packs (Blue Lock x Novak, Event Horizon) are being reworked in ANOTHER chat: not touched here.
+Builds on the PC at the time of writing: RF 940253b (worldfx-rf-builds: PRs 220 + 222), BF e2cef69 (builds). Packs (Blue Lock x Novak, Event Horizon) are being reworked in ANOTHER chat: not touched here.
 
 ## Done and seen in game this pass
 - **Hive, real matches (4K, RF f86c9f5):** hub, BedWars lobby, a Squads/Duels match, a Solos match. No crash, no GPU loss,
@@ -18,6 +17,21 @@ schedule) is in CI - see "Open" below. Packs (Blue Lock x Novak, Event Horizon) 
   - Both looks are UNDER Novak's 150 FPS bar at 3840x2160. The bar is reachable at 4K only by shading the look at lower
     resolution than the blocks (half-res light buffer + depth-aware upsample, or a (mul, add) dual-source output under
     VRS so block textures stay full-res). That is a rebuild, not a tweak: first post-beta item unless Novak says otherwise.
+- **Cloud Sea speed-up (RF PRs 220 + 222, build 940253b), measured on Hive at 4K:**
+  - PR 220: at 4K the shadow walk / occlusion take Novak Glass's fixed schedule (12/8/5 steps, 3/2 taps). Lobby bench after:
+    shadows 0 -> 1 = 3.81 -> 4.31 ms (was 3.03 -> 4.61), ao 3.99 -> 4.30 (was 4.28 -> 5.02). Small: a Solos match stayed at 88-102 FPS.
+  - PR 222: the sky + cloud deck get their own draw at a coarse shading rate (2x2 at 4K, 2x1 at 1440p, off at 1080p) - the
+    depth split Novak Glass already had (pipelines 32/33, with death scenes 34/35; the full single draw stays until both
+    halves are built and on kill frames whose halves are not ready). Same-spot A/B in a BedWars Solos match
+    (`skyrate 0 2 seconds 12 hold 1`, three runs): pass 4.24 -> 2.56, 4.16 -> 2.80, 4.54 -> 3.19 ms; frames per 6 s
+    542 -> 673, 492 -> 579, 489 -> 602 (about 113 -> 140 FPS). Match FPS log with the split: 120-130. Lobby: 5.28 -> 4.01 ms.
+    Looked at a 1:1 4K crop: blocks sharp, no seam at the sky edge, cloud-deck edges step by 2 px.
+  - Still under 150 at 4K in matches; the rest of the pass is block pixels (see the rebuild note above).
+  - Novak Glass on 940253b: renders (test island 105 FPS at 4K, an empty world 176-182). Not re-run in a Hive match on this build.
+  - SkyWars Solos with Cloud Sea (before PR 222): triggers, holds, 90-117 FPS in the match. Clip hive_cloudsea_skywars.mp4.
+  - Pipelines 34/35 (and 15) take ~90-105 s to build on a worker the first time after a shader change.
+- **"Black world" in the BedWars lobby after an AFK kick is NOT a bug**: Hive parks AFK players in a black box ("You've been
+  away for a bit"); pausing shows the raw dark blocks. Cost 10 minutes to find out.
 - **Sky crossfade** (Sky -> "fade" switch, PR 218, default OFF): test island 44 switches (30 of them 0.6 s apart), Hive
   32 switches (24 rapid), 14 + fades with a kept frame: no GPU loss, no crash, log clean. Stable. The look of the dissolve
   itself was only checked on stills - Novak should watch it once before it becomes the default.
@@ -36,8 +50,6 @@ schedule) is in CI - see "Open" below. Packs (Blue Lock x Novak, Event Horizon) 
 - **Menu toggles from the real menu**: clicking Motion Blur's switch turns it on / off.
 
 ## Not done / open
-- RF PR 220: Cloud Sea at 4K takes Novak Glass's fixed shadow/occlusion schedule. Expect ~1 ms off a 4.7 ms pass. NOT
-  measured yet at the time of writing - measure on Hive (lobby + match) before believing it.
 - PvP Coach: inert outside the PvP Lab world by design (needs the lab's "PVPLAB|" chat events). Not tested: it means
   entering his "PvP Lab" world (5th tile), and the standing rule is test-world only.
 - Main-menu module: only seen that the title screen shows.
@@ -57,6 +69,11 @@ schedule) is in CI - see "Open" below. Packs (Blue Lock x Novak, Event Horizon) 
 - lyricsflow_demo.json holds {} (demo stopped). LyricsForge settings in memory were restored to his file values.
 - bf_demo_work: new seq_n2/n3/n4/rel/fade/hfade/hj*/hq/hive6-9.json, shots\n2, n4, fade, hive; clips hive_match_*,
   hive_cs_*, hive_ng_*, hive_bedwars_test.mp4, hive_cloudsea_match.mp4.
+- MISTAKE to know about: the Worlds list is not stable - LAN worlds (CubeCraft, Lifeboat) appear in front after a few
+  seconds and vanish again, and the last-played world sorts first. One click meant for the test island landed on his
+  world "test" (12/25): I was in it ~1 minute, sent no command, left with Save & Quit. Its date is now 12/31 and its
+  thumbnail changed. bf_boot.py / seq_world.json click the first tile blind: ALWAYS take a shot of the list, click within a
+  second, and look at the world before the first command.
 - How to reach a Hive match by script: Servers tab, select The Hive (list order changes - use Down), PLAY, slot 1 +
   right click (compass), BEDWARS tile (0.367, 0.2875), then in the BedWars lobby the same again opens "Play BedWars":
   Solos is (0.475, 0.165). The AFK kick comes after ~70 s without movement keys.
