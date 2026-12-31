@@ -542,7 +542,10 @@ void Scene::place(Placed& p, Config const& c, CameraState const& cam, IWorld* w,
     bool const    random  = c.randomPosition;
     bool const    skyStyle = c.lyricsStyle == LyricsStyle::Sky;
     bool const    shaderMode = false; // Java: FLOATING with Iris shaders on; RF draws real 3D always
-    int           tries   = random ? (c.lyricsStyle == LyricsStyle::Floating ? 40 : 12) : (!skyStyle && !shaderMode ? 1 : 8);
+    // [BF] fixed position + floating words: one spot for every chunk stacked the words on top of each other, so the fixed
+    // spot becomes a fixed column - the first free row from the middle outwards
+    bool const    ladder  = !random && c.lyricsStyle == LyricsStyle::Floating && !c.wholeLine;
+    int           tries   = random ? (c.lyricsStyle == LyricsStyle::Floating ? 40 : 12) : (ladder ? 9 : (!skyStyle && !shaderMode ? 1 : 8));
     double        cloud   = (c.lyricsStyle == LyricsStyle::Screen || !w) ? std::nan("") : w->cloudY();
     float         bestScore = -1e9f, bYaw = 0, bPitch = 0, bSx = 0.5f, bSy = 0.3f, bSize = 6.0f, bPY = 0, bPP = 0;
     double        bDist   = 6.0;
@@ -551,7 +554,7 @@ void Scene::place(Placed& p, Config const& c, CameraState const& cam, IWorld* w,
     float const   spread  = c.spreadOut ? 1.6f : 1.0f; // [BF] "Spread lyrics out"
     for (int k = 0; k < tries; ++k) {
         float  r1 = random ? rnd(s, 100 + k * 3) * 2 - 1 : 0.0f;
-        float  r2 = random ? rnd(s, 101 + k * 3) : 0.5f;
+        float  r2 = random ? rnd(s, 101 + k * 3) : (ladder ? 0.5f + float((k + 1) / 2) * (k % 2 ? -0.2f : 0.2f) : 0.5f);
         float  r3 = random ? rnd(s, 102 + k * 3) : 0.5f;
         float  yaw = 0, pitch = 0, sx = 0, sy = 0, pY = 0, pP = 0, tSize = 6.0f, score = 1000.0f;
         double dist = 8.0;
@@ -593,7 +596,10 @@ void Scene::place(Placed& p, Config const& c, CameraState const& cam, IWorld* w,
             pitch    = std::clamp((c.viewLock ? 0.0f : cam.pitch * 0.6f) + rp - 9.0f, -40.0f, 28.0f);
             if (c.wholeLine) { // [BF] reference fall video: one row, a little below eye level (pitch + = down), straight ahead
                 yaw   = (c.viewLock ? 0.0f : cam.yaw) + r1 * 5.0f * spread;
-                pitch = std::clamp((c.viewLock ? 0.0f : cam.pitch * 0.6f) + (r2 - 0.5f) * 4.0f + 8.0f, -40.0f, 28.0f);
+                // the row sits under the crosshair; with Combat safe on it starts below the keep-out ring, or the ring's fade
+                // left the whole line at ~40 % (measured: 8 deg under the crosshair with a 14 deg ring)
+                float const under = c.combatSafe ? std::max(8.0f, c.keepOutDeg + 3.0f) : 8.0f;
+                pitch = std::clamp((c.viewLock ? 0.0f : cam.pitch) + (r2 - 0.5f) * 4.0f + under, -40.0f, 60.0f);
             }
             dist     = double((5.0f + r3 * 2.5f) * std::clamp(c.lyricsDistance, 0.4f, 2.0f));
             float absYaw = c.viewLock ? cam.yaw + yaw : yaw, absPitch = c.viewLock ? cam.pitch + pitch : pitch;
