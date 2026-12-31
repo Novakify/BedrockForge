@@ -95,10 +95,20 @@ std::vector<Panel::SkyPresetInfo> const& Panel::skyOrder() { // SkyPreset.order(
 }
 
 // ---------------------------------------------------------------- open / close / mapping
-void Panel::open(Vec3 eye, Vec3 look, int64_t nowMs) {
+double Panel::openDistance(float fovY) {
+    // [BF] release audit 2026-12-30 (Novak: "rework the ui ... bigger for more space, better readable text"): at the
+    // Java mod's fixed 3.2 blocks the whole panel was a quarter of the screen at his FOV 110 - the text a few pixels
+    // tall. It now opens at the distance where it is 62 % of the screen's height at whatever FOV you play on (about
+    // 57 % of the width on 16:9), never further than the old 3.2 and never closer than 1.1 blocks.
+    if (!(fovY > 1.0f && fovY < 179.0f)) return 3.2;
+    double const t = std::tan(double(fovY) * 3.14159265358979 / 360.0);
+    return std::clamp(double(kPanelH) * kPanelK / (0.62 * 2.0 * t), 1.1, 3.2);
+}
+void Panel::open(Vec3 eye, Vec3 look, int64_t nowMs, float fovY) {
     double len = std::sqrt(look.x * look.x + look.z * look.z);
     float  fx = len < 1e-4 ? 0.0f : float(look.x / len), fz = len < 1e-4 ? 1.0f : float(look.z / len);
-    mPos = {eye.x + fx * 3.2, eye.y - 0.05, eye.z + fz * 3.2};
+    double const dist = openDistance(fovY);
+    mPos = {eye.x + fx * dist, eye.y - 0.05, eye.z + fz * dist};
     mNx = -fx; mNz = -fz;
     mRx = -fz; mRz = fx;
     mBorn = nowMs; mClosing = -1; mPageTime = 0;

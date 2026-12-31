@@ -1936,7 +1936,8 @@ void togglePanel() { // caller holds gS->mutex
         gS->panel.close(t);
         flushConfig(true);
     } else if (gS->haveCam) {
-        gS->panel.open(gS->camPos, lookOf(gS->camYaw, gS->camPitch), t);
+        BfPostFxV1 const* fx = BF_GetPostFx();
+        gS->panel.open(gS->camPos, lookOf(gS->camYaw, gS->camPitch), t, fx ? fx->fov : 0.0f);
     }
     host::open = gS->panel.isOpen();
 }

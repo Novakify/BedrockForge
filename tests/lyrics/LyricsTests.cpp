@@ -1172,6 +1172,29 @@ TEST(panel_placement_and_aim) {
     CHECK(!p.aimAt({0.5, 65.62, 0.5}, {0, 0, -1}).has_value());              // looking away
     CHECK(!p.aimAt({0.5, 65.62, 0.5}, (p.toWorld(5, 100) - Vec3{0.5, 65.62, 0.5}).normalized()).has_value()); // x < 14
 }
+TEST(panel_opens_bigger_at_wide_fov) {
+    // unknown FOV: the old fixed distance; a wide FOV brings it closer so it still fills 62 % of the screen's height
+    CHECK_NEAR(Panel::openDistance(0.0f), 3.2, 1e-9);
+    for (float fov : {70.0f, 90.0f, 110.0f}) {
+        double const d    = Panel::openDistance(fov);
+        double const frac = double(kPanelH) * kPanelK / (2.0 * d * std::tan(double(fov) * 3.14159265358979 / 360.0));
+        CHECK_NEAR(frac, 0.62, 1e-6);
+        CHECK(d >= 1.1 && d <= 3.2);
+    }
+    CHECK_NEAR(Panel::openDistance(30.0f), 3.2, 1e-9);    // a zoomed-in FOV: never further than before
+    CHECK_NEAR(Panel::openDistance(170.0f), 1.1, 1e-9);   // never in your face
+    Panel p;
+    Vec3 const eye{0.5, 65.62, 0.5};
+    p.open(eye, {0, 0, 1}, 0, 110.0f);
+    CHECK_NEAR(p.toWorld(190, 111).z, 0.5 + Panel::openDistance(110.0f), 1e-6);
+    for (float x : {20.0f, 190.0f, 370.0f})               // aiming still lands on the same panel pixel
+        for (float y : {5.0f, 111.0f, 215.0f}) {
+            auto h = p.aimAt(eye, (p.toWorld(x, y) - eye).normalized());
+            CHECK(h.has_value());
+            CHECK_NEAR((*h)[0], x, 1e-3);
+            CHECK_NEAR((*h)[1], y, 1e-3);
+        }
+}
 TEST(panel_open_animation_and_close) {
     PanelRig r;
     Panel    p;
