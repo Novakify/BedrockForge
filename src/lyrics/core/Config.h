@@ -65,14 +65,8 @@ enum class LetterLand : int { Flat, Tumble }; // [BF] falling letters: lie flat 
     B(beatGlow, false)                                                                                                 \
     S(skyPreset, "off")                                                                                                \
     B(stars, true)                                                                                                     \
-    F(starDensity, 0.6f)                                                                                               \
     B(motes, false)                                                                                                    \
-    F(moteDensity, 0.5f)                                                                                               \
     B(streaks, true)                                                                                                   \
-    F(streakDensity, 0.5f)                                                                                             \
-    B(weatherRain, false)                                                                                              \
-    B(weatherSnow, false)                                                                                              \
-    B(weatherEmbers, false)                                                                                            \
     B(showTopBar, true)                                                                                                \
     E(TopBarStyle, topBarStyle, TopBarStyle::Karaoke)                                                                  \
     S(topBarFont, "outfit")                                                                                            \
@@ -81,7 +75,6 @@ enum class LetterLand : int { Flat, Tumble }; // [BF] falling letters: lie flat 
     F(topBarY, 0.02f)                                                                                                  \
     F(screenLyricsX, 0.5f)                                                                                             \
     F(screenLyricsY, 0.32f)                                                                                            \
-    B(showOnlyWhenPlaying, true)                                                                                       \
     B(mediaKeys, true)                                                                                                 \
     /* ---- [BF] look extras (the Java mod draws flat colour passes only; our SDF shader adds these) */                \
     F(outlineWidth, 0.0f)              /* 0..0.35 of the glyph's SDF range */                                          \
@@ -113,7 +106,6 @@ enum class LetterLand : int { Flat, Tumble }; // [BF] falling letters: lie flat 
     B(fxAurora, true)                                                                                                  \
     B(fxStars, true)                                                                                                   \
     B(fxWeather, true)                                                                                                 \
-    B(fxSkyColor, true)                                                                                                \
     B(fxConstellations, true)                                                                                          \
     I(customTop, 0x0A0618)             /* CUSTOM sky colours (RGB) */                                                  \
     I(customHorizon, 0x2A1648)                                                                                         \
