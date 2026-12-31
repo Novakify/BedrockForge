@@ -2310,7 +2310,17 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                 // the pool: the 14 Living Skies, plus Renderer Foundation's Cloud Sea and Novak Glass when asked (16 in one draw)
                 // ...and every other LyricsForge sky (nebula, black hole, pulsar, synthwave, blood moon, Event Horizon...) when asked:
                 // one random pool of all of them
-                auto const& lfIds = kMoreIds;
+                // (LyricsFlow 1.0's ten skies are pickable under "More skies" but stay out of the Shuffle until Novak has
+                //  seen them in game - the pool is curated by eye. Delete kNotYet's entries to let them in.)
+                static std::vector<std::string> const kNotYet = {"vortex", "plasma", "kaleido", "hologrid", "twin_suns", "crystal", "fireworks",
+                                                                 "saturn", "biolume", "meteor_shower"};
+                static std::vector<std::string> const kPoolIds = [] {
+                    std::vector<std::string> v;
+                    for (auto const& id : kMoreIds)
+                        if (std::find(kNotYet.begin(), kNotYet.end(), id) == kNotYet.end()) v.push_back(id);
+                    return v;
+                }();
+                auto const& lfIds = kPoolIds;
                 // (Novak 2026-12-25: "make cloud sea show up as a living sky when i have random living skies enabled?
                 //  i dont want novak glass just cloud sea" - the two used to be one switch)
                 int           wf[2]; int wfN = 0;   // Renderer Foundation's skies in the pool: 1 Cloud Sea, 2 Novak Glass
