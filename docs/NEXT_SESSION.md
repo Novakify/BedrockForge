@@ -1,3 +1,44 @@
+# Addendum 2 (2026-12-30 ~21:20 local, pass 6: non-pack work) - READ FIRST, then the 19:05 addendum and pass 5 below
+
+Novak: "keep working on anything else other than the packs" (the Blue Lock x Novak and Event Horizon reworks wait until
+he says what he finds lacking - asked, no answer yet).
+
+Installed on the PC now: RF 137092e (worldfx-rf-builds), BF 9861e7f (builds). DLL copies in bf_demo_work.
+
+Done and checked in game (test island, 4K):
+- Living Sky cost, measured properly (display awake): no sky 297 FPS, Fast 233, Balanced 148, Sharp 84. Fast and Balanced
+  stills look the same. His Sky quality was Balanced: set to Fast (modules.json sky.quality 0) - one click to undo.
+  The dome runs on every pixel before the world is drawn, so looking at the ground still costs the same (140 FPS at
+  Balanced). Not changed: drawing it after the opaque world with a depth test is the real fix, post-beta.
+- Freelook far-terrain fix (render origin follows freelook, RF e8d0c19): orbit stills show the island and blocks from
+  every side, nothing culled.
+- Looking straight down in third person (RF PR 206 / 137092e): two 29 s runs, 1,740 frames each, 0 single-frame
+  dropouts, 0 "World FX pass skipped" lines. NOTE: the new "targets read as being drawn to" line never logged either -
+  the guessed-COPY_SOURCE case did not come up in these runs, so the fix is in but not seen firing. Clip sent to Novak
+  (cosmetics_lookdown.mp4). Detector: 240x175 grey frames, a frame that differs from both neighbours while they agree.
+- LyricsForge panel (BF PR 207): opens where it fills 62% of the screen height at the game FOV (Panel::openDistance;
+  was fixed 3.2 blocks = a quarter of the screen at FOV 110). All 8 pages captured (shots\t2). Six dead switches removed
+  (Clock, FPS, Ping, Glass hotbar, Menu sounds, FPS boost: Java leftovers nothing reads). Tests: 2485 checks pass.
+- New dev test commands in config/test.txt: "lf panel", "lf tab <0-7>", "lf {json}" (applies LyricsForge settings in
+  memory). bf_run.py has "shotc" (full-resolution crop: "name x y w h"); plain "shot" does not create subfolders.
+- Settings triage: the 89 "no visible change" settings from the sweep are situational, not dead: fps / direction size,
+  opacity, x, y belong to the frame graph / compass strip; armor_hud needs armour; custom_* need palette Custom;
+  notifications need a real toggle from the menu (the test hook raises none). Post Processing bloom / sharpen / ca /
+  ca_style all change the picture at full resolution. Time Changer works.
+- LyricsForge config, static check: 207 fields. Never read anywhere: starDensity, motes, moteDensity, streaks,
+  streakDensity, weatherRain, weatherSnow, weatherEmbers, showOnlyWhenPlaying, fxSkyColor (file-only, not in the panel).
+
+Broken, in progress:
+- Hand Movement moved nothing. Cause: 1.26.51 never calls _applyDefaultItemTransforms for the held item (hook
+  installed, 0 calls). renderItem is called once a frame but its flags never carry FirstPersonPass (PR 208, merged,
+  still moves nothing). Branch fix/hand-movement3 uses ScreenContext::isDrawingFirstPersonObjects and logs the flags
+  ("[BF] hand: ..." every 5 s while the module is on). Scale is about a guessed pivot (0.45, -0.45, -0.6): check it.
+
+Not started: every LyricsForge setting in game with music (use "lf {json}" + the demo file in
+config\_to_delete\lyricsflow_demo.json.used), hand tests (menu sections, PvP Coach, main-menu module), main-menu
+freeze, sky fade rebuild, Cloud Sea items, installer on real Windows, Hive (he is signed in now: test everything green
+locally), final check. The test world keeps turning its weather back to rain / thunder a minute after /weather clear.
+
 # Addendum (2026-12-30 ~19:05 local) - READ WITH THE PASS 5 SECTION BELOW
 - Novak's picks for January 4: "blue lock x novak and horizon" - and (18:59) "horizon basically needs reworked from
   scratch and blue lock x novak also needs reworked. i feel like they are lacking". He has NOT said what is lacking;
