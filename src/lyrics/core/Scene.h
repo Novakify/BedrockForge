@@ -131,6 +131,7 @@ public:
 
     std::vector<Placed> const& visible() const { return mVisible; }
     float                      pauseFade() const { return mPauseFade; }
+    char                       debugFade[200]{};   // dev: what dims the newest world line (test command "lf fade")
 
 private:
     float mStereo = 0; // [BF] eased stereo drift

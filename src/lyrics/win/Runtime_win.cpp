@@ -2413,6 +2413,7 @@ void testCommand(std::string const& c) {
     if (!gS) return;
     std::lock_guard l(gS->mutex);
     if (c == "panel") { togglePanel(); return; }
+    if (c == "fade") { gS->directorLines.push_back(std::string("   fade   ") + gS->engine.scene().debugFade); return; }   // -> logs/director.txt
     if (c.rfind("tab ", 0) == 0) { gS->panel.setTab(Panel::Tab(std::clamp(std::atoi(c.c_str() + 4), 0, 7))); return; }
     if (!c.empty() && c[0] == '{')
         if (auto j = json::parse(c)) applyJson(gS->engine.config(), *j);
