@@ -317,12 +317,6 @@ LL_TYPE_INSTANCE_HOOK(BfHandHook, ll::memory::HookPriority::Normal, ItemInHandRe
                       ::MatrixStack::MatrixStackRef& worldMatrix, ::ItemStack const& item, bool isInHandItem, ::BlockType const* blockType,
                       ::BlockShape blockShape, ::ItemRenderCall const* renderObjectCall, float heldItemScale, bool posAndRotSetByJSON) {
     origin(worldMatrix, item, isInHandItem, blockType, blockShape, renderObjectCall, heldItemScale, posAndRotSetByJSON);
-    {   // release audit 2026-12-30: the sliders moved nothing in game - say what this hook sees (a line every 3 s while it runs)
-        static std::atomic<long> calls{0}, inHand{0}, json{0}; static std::atomic<int64_t> at{0};
-        ++calls; if (isInHandItem) ++inHand; if (posAndRotSetByJSON) ++json;
-        int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (now - at.load() > 3000) { at = now; fogLog().info("[BF] hand hook: {} calls, {} in hand, {} placed by JSON, matrix {}", calls.exchange(0), inHand.exchange(0), json.exchange(0), worldMatrix.mat ? "ok" : "null"); }
-    }
     auto* m = Registry::get().find("hand_movement");
     if (!m || !m->enabled || !isInHandItem) return;
     ::Matrix* mat = worldMatrix.mat;
@@ -356,15 +350,12 @@ struct HandShift {
         keep = *top;
         float const sc = m->num("scale", 1.f);
         glm::vec3 const pivot(m->num("px", 0.45f), m->num("py", -0.45f), m->num("pz", -0.6f));   // about where the hand is (dev: px / py / pz)
-        glm::mat4 M = glm::translate(*top, glm::vec3(m->num("x", 0.f), m->num("y", 0.f), m->num("z", 0.f)) * 0.5f);
+        glm::mat4 M = glm::translate(*top, glm::vec3(m->num("x", 0.f), m->num("y", 0.f), -m->num("z", 0.f)) * 0.5f);   // view space looks down -z: + on the slider is forward (away from you)
         M = glm::translate(M, pivot); M = glm::scale(M, glm::vec3(sc)); M = glm::translate(M, -pivot);
         *top = M;
     }
     ~HandShift() {
         if (top) *top = keep;
-        static std::atomic<int64_t> at{0};
-        int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (now - at.load() > 5000) { at = now; fogLog().info("[BF] hand: renderItem {} calls ({} first person), renderItemNew {} ({}), last flags {:#x}", gHandCalls[0].exchange(0), gHandFp[0].exchange(0), gHandCalls[1].exchange(0), gHandFp[1].exchange(0), gHandFlags.load()); }
     }
 };
 }
@@ -378,10 +369,6 @@ LL_TYPE_INSTANCE_HOOK(BfHandItemHook, ll::memory::HookPriority::Normal, ItemInHa
 //  is drawn inside renderFirstPerson. Shift the matrix around that whole draw: arm and item move together.)
 LL_TYPE_INSTANCE_HOOK(BfHandFirstPersonHook, ll::memory::HookPriority::Normal, ItemInHandRenderer, &ItemInHandRenderer::renderFirstPerson, void,
                       ::BaseActorRenderContext& renderContext, ::Matrix const& prevProj, ::ItemContextFlags itemFlags) {
-    static std::atomic<long> n{0}; static std::atomic<int64_t> at{0};
-    ++n;
-    int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (now - at.load() > 5000) { at = now; fogLog().info("[BF] hand: renderFirstPerson {} calls, flags {:#x}", n.exchange(0), int(uchar(itemFlags))); }
     HandShift shift(renderContext, itemFlags, 0, true);
     gHandWhole = shift.top != nullptr;
     origin(renderContext, prevProj, itemFlags);
@@ -399,7 +386,6 @@ void setHandHook(bool on) {
     hooked = on;
     bf::HookHold hookHold;   // a toggle in the menu: the game is running (see core/HookSafe.h)
     if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); BfHandFirstPersonHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); BfHandFirstPersonHook::unhook(); }
-    fogLog().info("[BF] hand hook {}", on ? "installed" : "removed");
 }
 
 void installVisualHooks() {

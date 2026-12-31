@@ -1481,7 +1481,7 @@ void registerBuiltins() {
     // are not touched. Without the pack, or with the module off, the game's arm shows as always.
     r.add("no_hands", "No Hands", Category::Camera, "Hide your arm in first person: only what you hold is drawn (needs the BF Cosmetics pack)", false);
     {   // [Purxiy "hand_movement"] where your held item sits and how big it is
-        auto& hm = r.add("hand_movement", "Hand Movement", Category::Camera, "Move and scale the item in your hand", false);
+        auto& hm = r.add("hand_movement", "Hand Movement", Category::Camera, "Move and scale your hand and what it holds (first person)", false);
         hm.slider("x", "Left / right", 0.f, -1.f, 1.f, 0.02f).slider("y", "Down / up", 0.f, -1.f, 1.f, 0.02f)
             .slider("z", "Back / forward", 0.f, -1.f, 1.f, 0.02f).slider("scale", "Size", 1.f, 0.4f, 1.6f, 0.02f);
         hm.onToggle = [](bool on) { try { setHandHook(on); } catch (...) {} };
