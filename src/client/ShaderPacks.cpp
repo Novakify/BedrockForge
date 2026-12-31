@@ -79,7 +79,7 @@ int atmosOf(std::string const& pack) { return pack == "NovakGlass" ? 1 : pack ==
 // The game only takes block shaders while a world loads, so this is decided then: when the game opens a file inside
 // minecraftWorlds\<id>\, we read that world's world_behavior_packs.json once; the PvP Lab pack's UUID there = a lab world.
 constexpr char kLabPackUuid[] = "b5e16107-f962-47da-a438-a1cb667c505f";
-std::atomic<bool> gLabWorld{false}, gLabVanilla{true};
+std::atomic<bool> gLabWorld{false}, gLabVanilla{false};   // (PvP Coach is gone, 2026-12-31: nothing switches the lab clean view on any more)
 std::mutex        gWorldMutex;
 std::wstring      gWorldId;
 thread_local bool tReading = false;   // our own read below goes through the same hooked file APIs

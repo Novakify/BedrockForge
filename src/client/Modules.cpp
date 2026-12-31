@@ -6,7 +6,6 @@
 #include "core/HookSafe.h"
 #include "core/ImpactFrames.h"
 #include "client/Module.h"
-#include "client/PvpCoach.h"
 #include "client/Diag.h"
 #include "client/AsyncFile.h"
 #include <sstream>
@@ -540,10 +539,10 @@ void atmosTick() {
         // a Shuffle turn on Cloud Sea / Novak Glass is the SKY only: RF must not switch the block shaders for it
         // (it did, and the next sky never switched them back: Cloud Sea blocks stuck on everywhere, 2026-12-20)
         out += std::format("skyshuffle {}\n", mode == 0 && pick ? 1 : 0);
-        out += std::format("clean {}\n", pvpcoach::cleanActive() ? 1 : 0);   // PvP Lab clean view: RF's own effects off too
         int const q = sk ? int(sk->num("quality", 0) + 0.5f) : 0;   // Fast = 2x2, Balanced = 2x1, Sharp = full (RF's VRS on the dome)
         out += std::format("livesky_rate {}\n", q <= 0 ? 2 : q == 1 ? 1 : 0);
-        out += std::format("sky_fade {}\n", sk && sk->flag("fade", false) ? 1 : 0);   // RF keeps a frame of the old sky and dissolves it (off until the stress test is green on Hive)
+        out += std::format("look_res {}\n", sk ? int(sk->num("look_res", 0) + 0.5f) : 0);   // Cloud Sea / Novak Glass: Full / Balanced (2x1) / Performance (2x2) - RF shades the world under the look coarser
+        out += std::format("sky_fade {}\n", sk && sk->flag("fade", true) ? 1 : 0);   // RF keeps a frame of the old sky and dissolves it (off until the stress test is green on Hive)
     }
     if (out == gAtmosLast) return;
     static int64_t at = 0;
@@ -1044,16 +1043,6 @@ void registerBuiltins() {
         bf::hud::fillBox(f.ctx, x, y + H * 0.5f, W, 0.5f, {1, 1, 1, 0.25f});   // the 60 fps line
         bf::hud::drawLabel(f.ctx, x, y + H + 2.f, std::format("{} fps  worst {:.1f} ms", gFps.value, worst), {1, 1, 1, 0.9f}, 0.75f * s);
     };
-    // [PvP Lab] the coach HUD for the PvP Lab practice world (resources/pvplab). Feedback only: it shows what the lab
-    // measured about your own play. Nothing to show anywhere else (no lab events on servers).
-    {
-        auto& pc = r.add("pvp_coach", "PvP Coach", Category::Combat, "PvP Lab practice HUD: reach, combos, jump-reset timing, drills", true);
-        pc.toggleSetting("beat", "Jump-reset beat light", true).toggleSetting("log", "Save session log (progress report)", true)
-          .toggleSetting("clean", "Clean view in PvP Lab (every other visual off while you train)", true)
-          .toggleSetting("hitbox", "Show the lab bots' hitbox + sweet spot (PvP Lab only)", true)
-          .toggleSetting("kbref", "Record how hits push you (any server, to match the lab to it)", true);
-        pc.hud = [](Frame& f) { pvpcoach::draw(f); };
-    }
     r.add("cps", "CPS", Category::Hud, "Left | right clicks per second", true).hud = [](Frame& f) {
         std::lock_guard lock(gMutex);
         f.infoLines.push_back(std::format("CPS {} | {}", clicksPerSecond(gLeftClicks), clicksPerSecond(gRightClicks)));
@@ -1852,13 +1841,11 @@ void installRuntime() {
         try { pvppreset::tick(ctx.mClient); } catch (...) {}
         hitch::gCur.fb = hitch::since(tSec); tSec = std::chrono::steady_clock::now();
         forgerender::tick();
-        try { pvpcoach::tickClean(); } catch (...) {}   // PvP Lab clean view before the Atmos write, so RF hears it this frame
         try { atmosTick(); } catch (...) {}
         try { cost::tick(); } catch (...) {}   // [BF] FPS cost badge measurements
         refreshAccent();
         hitch::gCur.fr = hitch::since(tSec); tSec = std::chrono::steady_clock::now();
         auto* player = ctx.mClient.getLocalPlayer();
-        if (player) { try { pvpcoach::sampleKnockback(*player); } catch (...) {} }
         gLocalPlayer = static_cast<void*>(static_cast<Player*>(player));
         if (player) gLocalId = player->getOrCreateUniqueID().rawID;
         if (player) { try { std::string const n = player->getRealName(); std::lock_guard l(gNickMutex); if (n != gNickReal) gNickReal = n; } catch (...) {} }

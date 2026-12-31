@@ -26,7 +26,6 @@
 #include <variant>
 #include <vector>
 
-#include "client/PvpCoach.h"
 #include "ll/api/memory/Hook.h"
 #include "core/ImpactFrames.h"
 
@@ -340,7 +339,6 @@ void frame(IClientInstance& client, LocalPlayer* player, bool playing, bool spri
 }
 
 bool handleText(std::string const& message) {
-    if (pvpcoach::onChat(message)) return false;   // PvP Lab coach events: drawn by the PvP Coach HUD, never shown in chat
     matchfx::onText(message);
     return onText(message);
 }
@@ -384,9 +382,6 @@ LL_TYPE_INSTANCE_HOOK(BfAnimatePacketHook, ll::memory::HookPriority::Normal, Leg
         };
         auto const a = AnimatePacketPayload::Action(get(packet.mAction));
         if (a == AnimatePacketPayload::Action::CriticalHit || a == AnimatePacketPayload::Action::MagicCriticalHit) {
-            // PvP Lab: crits are off there (Hive has none). The lab cuts the damage back to normal, but the server
-            // still says "crit" and the stars showed (Novak 2026-12-21) - in the lab the crit animation is dropped
-            if (bedrock_forge::client::pvpcoach::inLab()) return;
             bedrock_forge::impact::reportServerCrit(uint64_t(get(packet.mRuntimeId).rawID));
         }
     } catch (...) {}
