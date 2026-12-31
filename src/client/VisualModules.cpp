@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "core/HookSafe.h"
+#include "client/Menu.h"
 #include "client/Diag.h"
 
 #include "ll/api/memory/Hook.h"
@@ -369,6 +370,9 @@ LL_TYPE_INSTANCE_HOOK(BfHandItemHook, ll::memory::HookPriority::Normal, ItemInHa
 //  is drawn inside renderFirstPerson. Shift the matrix around that whole draw: arm and item move together.)
 LL_TYPE_INSTANCE_HOOK(BfHandFirstPersonHook, ll::memory::HookPriority::Normal, ItemInHandRenderer, &ItemInHandRenderer::renderFirstPerson, void,
                       ::BaseActorRenderContext& renderContext, ::Matrix const& prevProj, ::ItemContextFlags itemFlags) {
+    // (release audit 2026-12-31: the hand and what it holds were drawn OVER the glass menu - a sword across the Mods
+    //  list. No hand while the menu is open.)
+    if (menu::isOpen()) return;
     HandShift shift(renderContext, itemFlags, 0, true);
     gHandWhole = shift.top != nullptr;
     origin(renderContext, prevProj, itemFlags);
@@ -380,13 +384,7 @@ LL_TYPE_INSTANCE_HOOK(BfHandItemNewHook, ll::memory::HookPriority::Normal, ItemI
     HandShift shift(renderContext, itemFlags, 1);
     origin(renderContext, entity, item, itemFlags, lightEmission);
 }
-void setHandHook(bool on) {
-    static bool hooked = false;
-    if (on == hooked) return;
-    hooked = on;
-    bf::HookHold hookHold;   // a toggle in the menu: the game is running (see core/HookSafe.h)
-    if (on) { BfHandHook::hook(); BfHandItemHook::hook(); BfHandItemNewHook::hook(); BfHandFirstPersonHook::hook(); } else { BfHandHook::unhook(); BfHandItemHook::unhook(); BfHandItemNewHook::unhook(); BfHandFirstPersonHook::unhook(); }
-}
+void setHandHook(bool) {}   // (the first-person hook is always installed now: it also hides the hand under the menu)
 
 // [dev test] "hookstress <n> <guard>" in config/test.txt: install and remove one hook n times while the game runs, with
 // or without the heap-lock guard (core/HookSafe.h) - the A/B for the main-menu freeze. Without the guard this is
@@ -401,6 +399,7 @@ void hookStress(int n, bool guard) {
     fogLog().info("[BF] hook stress: finished");
 }
 void installVisualHooks() {
+    BfHandFirstPersonHook::hook();
     BfViewDiagHook::hook();
     BfTessLightHook::hook();
     BfAmbientHook::hook();
@@ -415,6 +414,7 @@ void installVisualHooks() {
     BfTimeHook2::hook();
 }
 void uninstallVisualHooks() {
+    BfHandFirstPersonHook::unhook();
     BfViewDiagHook::unhook();
     BfTessLightHook::unhook();
     BfAmbientHook::unhook();
@@ -427,7 +427,6 @@ void uninstallVisualHooks() {
     BfBobHook::unhook();
     BfTimeHook::unhook();
     BfTimeHook2::unhook();
-    setHandHook(false);
 }
 
 } // namespace bedrock_forge::client
