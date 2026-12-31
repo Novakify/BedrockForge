@@ -2245,6 +2245,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
         .toggleSetting("pool_worldfx", "Shuffle includes Cloud Sea", true)
         .toggleSetting("pool_novak", "Shuffle includes Novak Glass", false)
         .choice("quality", "Living Sky quality", {"Fast", "Balanced", "Sharp"}, 0)
+        .toggleSetting("fade", "Crossfade between Living Skies / Cloud Sea / Novak Glass (experimental)", false)
         .toggleSetting("moments", "Big match moments", true)
         .toggleSetting("moment_sky", "The biggest moment changes the sky", true)
         .toggleSetting("game_audio", "Reacts to the game's sounds", true)
