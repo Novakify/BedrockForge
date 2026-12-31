@@ -543,6 +543,7 @@ void atmosTick() {
         out += std::format("clean {}\n", pvpcoach::cleanActive() ? 1 : 0);   // PvP Lab clean view: RF's own effects off too
         int const q = sk ? int(sk->num("quality", 0) + 0.5f) : 0;   // Fast = 2x2, Balanced = 2x1, Sharp = full (RF's VRS on the dome)
         out += std::format("livesky_rate {}\n", q <= 0 ? 2 : q == 1 ? 1 : 0);
+        out += std::format("sky_fade {}\n", sk && sk->flag("fade", false) ? 1 : 0);   // RF keeps a frame of the old sky and dissolves it (off until the stress test is green on Hive)
     }
     if (out == gAtmosLast) return;
     static int64_t at = 0;

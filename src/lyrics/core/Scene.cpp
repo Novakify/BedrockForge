@@ -1,3 +1,4 @@
+#include <cstdio>
 // LyricsFlow port - WorldLyrics (scheduling, placement, animation). Logic ported from LyricsFlow v2.0 (374m, MIT).
 #include "lyrics/core/Scene.h"
 #include "lyrics/core/LetterFx.h"
@@ -978,6 +979,8 @@ std::vector<DrawWord> Scene::draw(SceneInput const& in, Config const& c, CameraS
     for (auto& p : mVisible) {
         if (c.lyricsStyle == LyricsStyle::Floating) p.coverFade = anim::approach(p.coverFade, overPlayer(p, c, cam, w) ? 0.35f : 1.0f, 6.0f, in.dt);
         float gA = p.coverFade * mPauseFade * in.focusA * c.textOpacity * p.occlVis * (sky ? 1.0f : anim::easeInOut(p.viewVis)) * combatK;
+        std::snprintf(debugFade, sizeof debugFade, "gA %.2f = cover %.2f pause %.2f focus %.2f opacity %.2f occl %.2f view %.2f combat %.2f | words %d",
+                      double(gA), double(p.coverFade), double(mPauseFade), double(in.focusA), double(c.textOpacity), double(p.occlVis), double(p.viewVis), double(combatK), p.n());
         Vec3  a  = anchor(p, c, cam);
         // [LyricsForge] combat-aware: in a fight each line glides to a calm lane above the crosshair (stacked, a bit smaller
         // and see-through) that moves WITH the view - it never chases the crosshair edge while you swing the camera

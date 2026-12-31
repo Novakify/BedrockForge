@@ -2245,6 +2245,7 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
         .toggleSetting("pool_worldfx", "Shuffle includes Cloud Sea", true)
         .toggleSetting("pool_novak", "Shuffle includes Novak Glass", false)
         .choice("quality", "Living Sky quality", {"Fast", "Balanced", "Sharp"}, 0)
+        .toggleSetting("fade", "Crossfade between Living Skies / Cloud Sea / Novak Glass (experimental)", false)
         .toggleSetting("moments", "Big match moments", true)
         .toggleSetting("moment_sky", "The biggest moment changes the sky", true)
         .toggleSetting("game_audio", "Reacts to the game's sounds", true)
@@ -2412,6 +2413,7 @@ void testCommand(std::string const& c) {
     if (!gS) return;
     std::lock_guard l(gS->mutex);
     if (c == "panel") { togglePanel(); return; }
+    if (c == "fade") { gS->directorLines.push_back(std::string("   fade   ") + gS->engine.scene().debugFade); return; }   // -> logs/director.txt
     if (c.rfind("tab ", 0) == 0) { gS->panel.setTab(Panel::Tab(std::clamp(std::atoi(c.c_str() + 4), 0, 7))); return; }
     if (!c.empty() && c[0] == '{')
         if (auto j = json::parse(c)) applyJson(gS->engine.config(), *j);
