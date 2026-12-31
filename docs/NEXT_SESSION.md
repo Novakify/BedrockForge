@@ -1,3 +1,19 @@
+# Addendum (2026-12-30 ~19:05 local) - READ WITH THE PASS 5 SECTION BELOW
+- Novak's picks for January 4: "blue lock x novak and horizon" - and (18:59) "horizon basically needs reworked from
+  scratch and blue lock x novak also needs reworked. i feel like they are lacking". He has NOT said what is lacking;
+  earlier he gave leave to rebuild whole packs without asking. Look at both in game first, then rebuild.
+- Pack audit (files on the PC, folders now connected: resource_packs\NovakXBlue(1), NovakXBlue, EventHorizon):
+  - Novak X Blue Lock: 2386 files, 223 MB (PNG 166, HDR 31, JSON 16, OGG 5.7). 154 textures of 1024+ on a side; the
+    big ones are flipbooks (team wool 256 x 8192-15360, anim_rin 256 x 12800), UI backdrops (shop 640 x 7350,
+    inventory 8000 x 302), novak_moon 2048^2 (5.2 MB), eye_rin 2160 x 1680. No broken JSON. A Lite build exists
+    (1295 files, 71 MB).
+  - Event Horizon 3.0.0: 473 files, 382 MB, almost all in two subpacks: ultra 288 MB (16 flipbook sheets of
+    3072 x 6144 = ~75 MB of video memory each uncompressed, ~1.2 GB together), high 92 MB (1920 / 3840 sheets). Base
+    2 MB. Sounds: one rumble loop + one groan (1.1 MB wav). No broken JSON. Credits: his own work.
+- A second settings sweep was started at 18:57 with the Sky module OFF (stills in shots\set2, ends ~19:31, the
+  sequence switches Sky back on and leaves third person). Analyse it with the diff script in the pass 5 notes
+  (threshold: mean < 1.2 and 99.5th percentile < 30 = "no visible change"), then look at the flagged ones by eye.
+
 # Next session handoff (2026-12-30 ~18:35 local, pass 5: third-person cosmetics, freelook culling, credits) - READ FIRST
 - INSTALLED AND RUNNING: RF e8d0c19 (worldfx-rf-builds; PRs 201, 202, 203 on top of pass 4), BF 09b1f52. Game is in
   the TEST world (see below), third person may be on (his perspective key is mouse side button 1).
