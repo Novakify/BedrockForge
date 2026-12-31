@@ -58,6 +58,7 @@ std::vector<Preset> const& presets() {
 std::vector<std::string_view> const& order() {
     static std::vector<std::string_view> const v{
         "summer", "dawn", "dusk", "bright_night", "silver_lining", // [LyricsForge] the realistic skies, newest first
+        "vortex", "plasma", "kaleido", "hologrid", "twin_suns", "crystal", "fireworks", "saturn", "biolume", "meteor_shower", // LyricsFlow 1.0
         "rift", "supernova", "warp", "silk", "eclipse", // LyricsFlow 2.2
         "inferno",  "matrix", "prism",  "pulsar",    "aquarell",  "synthwave",   "aurora",
         "nebula",   "black_hole", "cosmos", "neon_city", "golden_hour", "cotton_candy", "sakura",
@@ -89,7 +90,8 @@ float frontAz(Preset const& p) {
     struct F { char const* id; float az; };
     static constexpr F kF[] = {{"warp", 0}, {"pulsar", 30}, {"supernova", 200}, {"eclipse", 160}, {"rift", 180}, {"polar", 0}, {"galaxy", 190},
                                {"ocean", 180}, {"ice", 0}, {"purple", 185}, {"sunset", 30}, {"cherry", 0}, {"crimson", 0},
-                               {"thunder", 0}, {"astral", 200}, {"eclipse_heart", 160}, {"dream_ocean", 0}, {"meteor", 0}, {"event_horizon", 170}, {"deep_voyage", 180}, {"mirror_sky", 180}, {"lake_sunset", 180}, {"lupine_sunset", 182}};
+                               {"thunder", 0}, {"astral", 200}, {"eclipse_heart", 160}, {"dream_ocean", 0}, {"meteor", 0}, {"event_horizon", 170}, {"deep_voyage", 180}, {"mirror_sky", 180}, {"lake_sunset", 180}, {"lupine_sunset", 182},
+                               {"plasma", 30}, {"twin_suns", 211}, {"saturn", 70}, {"meteor_shower", 300}, {"fireworks", 120}}; // LyricsFlow 1.0
     for (auto const& f : kF) if (id == f.id) return f.az;
     return p.painted() ? 0.0f : 180.0f;
 }

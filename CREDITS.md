@@ -7,7 +7,7 @@ Each licence text ships next to the part it covers (paths below).
 | Part | From | Licence | Where the text is |
 |---|---|---|---|
 | Mod loader and game symbols | LeviLamina (LiteLDev) | LGPL-3.0 | installed separately through LeviLauncher |
-| Lyrics (LyricsFlow port: lyrics in the world, panel icons, live sky shader) | LyricsFlow v2.0 / 2.1 by 374m | MIT | `resources/lyricsflow/licenses/` |
+| Lyrics (LyricsFlow port: lyrics in the world, panel icons, live sky shader) | LyricsFlow v2.0 / 2.1 / 1.0 by 374m (cmonmanx) | MIT | `resources/lyricsflow/licenses/` |
 | Lyrics fonts (Inter, Noto Sans JP and the display fonts) | Google Fonts authors | SIL OFL 1.1 / Apache 2.0 | `resources/lyricsflow/licenses/fonts/`, `resources/lyricsflow/fonts/` |
 | Avatar script VM | Lua 5.2.3, Lua.org, PUC-Rio | MIT | `third_party/lua52/README.md` (source tree) |
 | Avatar format support (FiguraBridge reads Figura avatars) | Figura file format; no Figura code is included | - | - |

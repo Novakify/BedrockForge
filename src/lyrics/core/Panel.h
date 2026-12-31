@@ -100,6 +100,20 @@ public:
 
     Tab  tab() const { return Tab(mPage); }
     void setTab(Tab t) { mPage = int(t); }
+    void setFxPage(int p) { mFxPage = p; } // the FX tab's sub page (0 words in / out .. 5 player)
+
+    /// LyricsFlow 1.0 "Search settings": every control of the panel with its one-line help and where it lives.
+    /// The Bedrock Forge menu's search lists the matches; picking one opens the panel on that page.
+    struct SettingRef {
+        char const* label;   // as on the control
+        char const* hint;    // hintFor(label), or a short line for the ones without a hint
+        char const* where;   // "Lyrics", "FX > Director", ...
+        Tab         tab;
+        int         fxPage;  // -1 = not on the FX tab
+    };
+    static std::vector<SettingRef> const& settingsIndex();
+    /// The LyricsFlow 1.0 "Menu color" choices (RGB, 0 = the default purple).
+    static std::vector<uint32_t> const& menuColors();
     std::string const& hot() const { return mHot; }
 
     struct SkyPresetInfo {

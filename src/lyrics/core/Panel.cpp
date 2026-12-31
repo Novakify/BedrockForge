@@ -24,18 +24,44 @@ namespace bf::lyrics {
 
 namespace {
 // WorldPanel constants (RGB)
-constexpr uint32_t ACCENT  = 0x9D7DFF; // 10321407
-constexpr uint32_t ACCENT2 = 0xDCD0FF; // 14471167
-constexpr uint32_t DEEP2   = 0x7A5AE8; // 8018664 (selected gradient bottom)
-constexpr uint32_t TOP     = 0x1A1634; // 1709620
-constexpr uint32_t BOTTOM  = 0x0B0A17; // 723479
-constexpr uint32_t EDGE1   = 0xB9A9F0; // 12167664 (border top)
-constexpr uint32_t EDGE2   = 0x6E58C8; // 7231688  (border bottom)
+// LyricsFlow 1.0 "Menu color": these seven follow Config::menuColor (0 = the WorldPanel purple below). Set by
+// applyMenuColor() at the top of every Panel::frame (render thread only).
+uint32_t ACCENT  = 0x9D7DFF; // 10321407
+uint32_t ACCENT2 = 0xDCD0FF; // 14471167
+uint32_t DEEP2   = 0x7A5AE8; // 8018664 (selected gradient bottom)
+uint32_t TOP     = 0x1A1634; // 1709620
+uint32_t BOTTOM  = 0x0B0A17; // 723479
+uint32_t EDGE1   = 0xB9A9F0; // 12167664 (border top)
+uint32_t EDGE2   = 0x6E58C8; // 7231688  (border bottom)
+uint32_t BTN_IN  = 0x2A2645; // 2762309
+uint32_t mixRgb(uint32_t a, uint32_t b, float t) {
+    auto ch = [&](int sh) { float x = float((a >> sh) & 255), y = float((b >> sh) & 255); return uint32_t(x + (y - x) * t + 0.5f) << sh; };
+    return ch(16) | ch(8) | ch(0);
+}
+// the same idea as LyricsFlow's refreshPalette(): neutral dark cards tinted a little by the colour, the colour itself
+// (a touch lighter) for switches and the selected state
+void applyMenuColor(uint32_t m) {
+    static uint32_t last = 0xFF000000u;
+    m &= 0xFFFFFF;
+    if (m == last) return;
+    last = m;
+    if (m == 0) {
+        ACCENT = 0x9D7DFF; ACCENT2 = 0xDCD0FF; DEEP2 = 0x7A5AE8; TOP = 0x1A1634; BOTTOM = 0x0B0A17; EDGE1 = 0xB9A9F0; EDGE2 = 0x6E58C8; BTN_IN = 0x2A2645;
+        return;
+    }
+    ACCENT  = mixRgb(m, 0xFFFFFF, 0.12f);
+    ACCENT2 = mixRgb(m, 0xFFFFFF, 0.62f);
+    DEEP2   = mixRgb(m, 0x000000, 0.22f);
+    TOP     = mixRgb(0x17171C, m, 0.16f);
+    BOTTOM  = mixRgb(0x0F0F12, m, 0.07f);
+    EDGE1   = mixRgb(m, 0xFFFFFF, 0.45f);
+    EDGE2   = mixRgb(m, 0x000000, 0.25f);
+    BTN_IN  = mixRgb(0x26262E, m, 0.20f);
+}
 constexpr uint32_t WHITE   = 0xFFFFFF;
 constexpr uint32_t GREY    = 0xC5C5C5; // 12961221
 constexpr uint32_t GREEN   = 0x1ED760; // 2021216
 constexpr uint32_t CLOSE_R = 0xFF5A7A; // 16734842
-constexpr uint32_t BTN_IN  = 0x2A2645; // 2762309
 constexpr uint32_t NOCOVER = 0x2C2C36; // 2894902
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
@@ -66,7 +92,11 @@ std::string fontName(std::string const& id) {
                                                           {"righteous", "Retro"}, {"rocksalt", "Scribble"}, {"nosifer", "Blood Drip"},
                                                           {"audiowide", "Racing"}, {"shrikhand", "Groovy"}, {"cinzel", "Royal"},
                                                           // [BF] LyricsFlow 2.2
-                                                          {"caveatbrush", "Brush"}, {"comfortaa", "Comfortaa"}, {"lobster", "Lobster"}};
+                                                          {"caveatbrush", "Brush"}, {"comfortaa", "Comfortaa"}, {"lobster", "Lobster"},
+                                                          // LyricsFlow 1.0: the rest of its lyric fonts
+                                                          {"courgette", "Courgette"}, {"damion", "Damion"}, {"grandhotel", "Grand Hotel"},
+                                                          {"marck", "Marck Script"}, {"norican", "Norican"}, {"quicksand", "Quicksand"},
+                                                          {"syne", "Syne"}, {"yellowtail", "Yellowtail"}, {"yesteryear", "Yesteryear"}};
     auto it = names.find(id);
     return it == names.end() ? id : it->second;
 }
@@ -77,6 +107,11 @@ std::vector<Panel::SkyPresetInfo> const& Panel::skyOrder() { // SkyPreset.order(
         {"summer", "Summer Day", 0x1C5CD6, 0xB0D6F8},         {"dawn", "Pastel Dawn", 0x4676E6, 0xFFC4CE}, // realistic
         {"dusk", "Wildfire Dusk", 0x2E2878, 0xFF8448},        {"bright_night", "Bright Night", 0x140E46, 0x2860BE},
         {"silver_lining", "Silver Lining", 0x2854AA, 0xC4D6E8},
+        {"vortex", "Vortex", 0x05040F, 0x1A0E3A},             {"plasma", "Plasma", 0x02040E, 0x0E1A3A}, // LyricsFlow 1.0
+        {"kaleido", "Kaleidoscope", 0x080414, 0x241040},      {"hologrid", "Hologram", 0x010A10, 0x05303A},
+        {"twin_suns", "Twin Suns", 0x1A0A2A, 0xC25A3A},       {"crystal", "Crystal", 0x060A1A, 0x1C3050},
+        {"fireworks", "Fireworks", 0x03040C, 0x161A34},       {"saturn", "Giant Planet", 0x04060E, 0x1A2238},
+        {"biolume", "Biolume", 0x010812, 0x063040},           {"meteor_shower", "Meteor Shower", 0x02030A, 0x111A30},
         {"rift", "Rift", 0x03030C, 0x1A0B2E},                 {"supernova", "Supernova", 0x040612, 0x101A3A}, // LyricsFlow 2.2
         {"warp", "Warp", 0x020512, 0x0A1C40},                 {"silk", "Silk", 0x02100E, 0x0B3A3A},
         {"eclipse", "Eclipse", 0x050A1E, 0x7A3A1C},
@@ -91,6 +126,116 @@ std::vector<Panel::SkyPresetInfo> const& Panel::skyOrder() { // SkyPreset.order(
         {"deep_sea", "Deep Sea", 0x02171E, 0x0B4A5A},         {"blood_moon", "Blood Moon", 0x150306, 0x4A0A12},
         {"storm", "Storm", 0x0E1118, 0x2E3442},               {"custom", "Custom sky", 0x0A0618, 0x2A1648},
     };
+    return v;
+}
+
+// LyricsFlow 1.0 "Search settings" (its search box finds a setting by name; here the Bedrock Forge menu's search does it
+// and opens the panel on the page). One row per control: label, the help line, where it is.
+std::vector<Panel::SettingRef> const& Panel::settingsIndex() {
+    static std::vector<SettingRef> const v{
+        {"Sky", "Replace the Minecraft sky with a LyricsForge sky", "Sky", Tab::Sky, -1},
+        {"Random", "A different sky for every song", "Sky", Tab::Sky, -1},
+        {"Strength", "How much the effect shows", "Sky", Tab::Sky, -1},
+        {"Speed", "How fast it moves", "Sky", Tab::Sky, -1},
+        {"Pattern", "Size of the sky's shapes: small and busy or big and calm", "Sky", Tab::Sky, -1},
+        {"Lyrics in the sky", "Show the song's lyrics in the world", "Lyrics", Tab::Lyrics, -1},
+        {"Floating words", "Words float near you instead of far up in the sky", "Lyrics", Tab::Lyrics, -1},
+        {"Follow view", "The line in the sky turns with you when you look away from it", "Lyrics", Tab::Lyrics, -1},
+        {"Beat pulse", "Words pulse with the beat", "Lyrics", Tab::Lyrics, -1},
+        {"Music notes", "Little notes float up while music plays", "Lyrics", Tab::Lyrics, -1},
+        {"Sky reacts", "The sky moves and flashes with the music", "Lyrics", Tab::Lyrics, -1},
+        {"Underground", "Keep showing lyrics in caves and indoors", "Lyrics", Tab::Lyrics, -1},
+        {"Spread out", "Spread the words wider around you", "Lyrics", Tab::Lyrics, -1},
+        {"Whole line", "Show the full lyric line in one row", "Lyrics", Tab::Lyrics, -1},
+        {"Opacity", "How see-through it is", "Lyrics", Tab::Lyrics, -1},
+        {"Size", "How big it is", "Lyrics", Tab::Lyrics, -1},
+        {"Distance", "How far away the lyrics sit", "Lyrics", Tab::Lyrics, -1},
+        {"Capitals", "WRITE THE LYRICS IN CAPITALS", "Look", Tab::Look, -1},
+        {"Glow", "Soft glow around the letters", "Look", Tab::Look, -1},
+        {"Typed out", "Letters appear one by one, like typing", "Look", Tab::Look, -1},
+        {"3D colours", "Two-colour letters with a 3D edge", "Look", Tab::Look, -1},
+        {"No shadow", "No shadow under the letters", "Look", Tab::Look, -1},
+        {"Strong", "A dark shadow: easiest to read", "Look", Tab::Look, -1},
+        {"Wave", "Letters ride a wave", "FX > Words", Tab::Fx, 0},
+        {"Rainbow", "Letters cycle through rainbow colours", "FX > Words", Tab::Fx, 0},
+        {"Beat shake", "Letters shake on heavy beats", "FX > Words", Tab::Fx, 0},
+        {"Land flat", "Fallen letters lie flat on the ground", "FX > Words", Tab::Fx, 0},
+        {"Ground look (video)", "One click: block letters that drop and land on the ground", "FX > Words", Tab::Fx, 0},
+        {"Break power", "How hard words burst apart when they leave", "FX > Words", Tab::Fx, 0},
+        {"Director", "Auto-pilot: picks looks and effects to fit each part of the song", "FX > Director", Tab::Fx, 2},
+        {"Title card", "Show the song's name when it starts", "FX > Director", Tab::Fx, 2},
+        {"Hero words", "Make the most important words bigger", "FX > Director", Tab::Fx, 2},
+        {"Contrast", "Keep lyrics readable against a bright or busy sky", "FX > Director", Tab::Fx, 2},
+        {"Sky writes", "Stars draw key words in the sky", "FX > Director", Tab::Fx, 2},
+        {"Memory", "Remember the look you used for each song", "FX > Director", Tab::Fx, 2},
+        {"Album", "Take colours from the album cover", "FX > Director", Tab::Fx, 2},
+        {"Motes", "Glowing specks around you that sparkle with the music", "FX > Director", Tab::Fx, 2},
+        {"Grade", "Movie-style colour tint on the whole screen", "FX > Director", Tab::Fx, 2},
+        {"Impact", "Quick flash frames on the biggest beats", "FX > Director", Tab::Fx, 2},
+        {"Bars", "Black movie bars top and bottom", "FX > Director", Tab::Fx, 2},
+        {"FOV breath", "Your view gently zooms with the music", "FX > Director", Tab::Fx, 2},
+        {"Dynamic", "Big contrast between parts of the song", "FX > Director", Tab::Fx, 2},
+        {"Cinema", "Everything goes off at the drop", "FX > Director", Tab::Fx, 2},
+        {"Words", "Important words move and stretch", "FX > Director", Tab::Fx, 2},
+        {"Cuts", "The look changes at each new part of the song", "FX > Director", Tab::Fx, 2},
+        {"Tint", "Colour the world to match the song", "FX > Director", Tab::Fx, 2},
+        {"Outro", "A closing moment when the song ends", "FX > Director", Tab::Fx, 2},
+        {"Sky light", "The sky's colours light up the world", "FX > Director", Tab::Fx, 2},
+        {"PvP calm", "Tone everything down while you are fighting", "FX > Director", Tab::Fx, 2},
+        {"Remember per song", "Each song keeps the scene you picked for it", "FX > Scenes", Tab::Fx, 3},
+        {"Ribbon", "Sung words trail behind in a ribbon", "FX > Cinema", Tab::Fx, 4},
+        {"Impacts", "Falling letters kick up sparks where they land", "FX > Cinema", Tab::Fx, 4},
+        {"Stereo drift", "Words lean left or right with the sound", "FX > Cinema", Tab::Fx, 4},
+        {"Showcase", "Demo mode: cycles through the looks by itself", "FX > Cinema", Tab::Fx, 4},
+        {"Snow", "Let it snow with any sky", "FX > Cinema", Tab::Fx, 4},
+        {"Lyrics", "Show or hide the lyrics", "FX > Cinema", Tab::Fx, 4},
+        {"Beats", "Keep the effects going in parts with no singing", "FX > Cinema", Tab::Fx, 4},
+        {"Start tap sync", "Fix the timing yourself: tap as each line starts", "FX > Cinema", Tab::Fx, 4},
+        {"Pin here", "Lock floating lyrics to this spot in the world", "FX > Cinema", Tab::Fx, 4},
+        {"Show it", "Show the small music player on screen", "FX > Player", Tab::Fx, 5},
+        {"Lyrics in it", "Show the current lyric line inside the player", "FX > Player", Tab::Fx, 5},
+        {"Rounded", "Rounded corners on the player", "FX > Player", Tab::Fx, 5},
+        {"Cover colour", "Player takes its colour from the album cover", "FX > Player", Tab::Fx, 5},
+        {"Translate", "Show a translation under foreign lyrics", "FX > Player", Tab::Fx, 5},
+        {"Portals", "Windows in the sky that open on big moments", "FX > Player", Tab::Fx, 5},
+        {"Framing", "Lyrics placed like camera shots", "FX > Player", Tab::Fx, 5},
+        {"Intensity", "How strong the whole show is", "Home", Tab::Home, -1},
+        {"Chorus", "A bigger look during the chorus", "FX > Cinema", Tab::Fx, 4},
+        {"Drops", "A big moment when the beat drops", "Home", Tab::Home, -1},
+        {"Save as my scene", "Save the current look as your own scene", "More > FPS & quality", Tab::Fps, -1},
+        {"Top bar", "The bar at the top with the current lyric line", "More", Tab::More, -1},
+        {"My picture", "Use your own picture as the sky", "More", Tab::More, -1},
+        {"FPS & quality", "Speed settings: trade looks for FPS", "More", Tab::More, -1},
+        {"Full menu", "Open the Bedrock Forge menu", "More", Tab::More, -1},
+        {"Edit lyrics", "Fix or add the lyrics for this song", "More", Tab::More, -1},
+        {"Video screen", "Show a window from your PC as a screen in the world", "More", Tab::More, -1},
+        {"Chill", "Everything on: best for building and exploring", "More > FPS & quality", Tab::Fps, -1},
+        {"PvP", "Calm and out of your way: best for fights", "More > FPS & quality", Tab::Fps, -1},
+        {"Fast", "Most FPS, simpler look", "More > FPS & quality", Tab::Fps, -1},
+        {"Pretty", "Best look, costs FPS", "More > FPS & quality", Tab::Fps, -1},
+        {"Automatic FPS", "Turns effects down by itself when FPS drop", "More > FPS & quality", Tab::Fps, -1},
+        {"Screen", "Turn the video screen on or off", "More > Video screen", Tab::Screen, -1},
+        {"Fade in fights", "The screen fades out while you fight", "More > Video screen", Tab::Screen, -1},
+        {"Put it here", "Move the screen to where you are looking", "More > Video screen", Tab::Screen, -1},
+        {"Refresh list", "Look again for open windows", "More > Video screen", Tab::Screen, -1},
+        {"Sharp", "Sharpen the video (good for anime)", "More > Video screen", Tab::Screen, -1},
+        {"Max", "Strongest sharpening, costs FPS", "More > Video screen", Tab::Screen, -1},
+        {"Skies", "Pick the sky: 50+ live skies", "Sky", Tab::Sky, -1},
+        {"Fonts", "The lyric font", "Look", Tab::Look, -1},
+        {"Text color", "The colour of the lyrics", "Look", Tab::Look, -1},
+        {"Lyrics timing", "Lyrics early or late? Shift them", "Lyrics", Tab::Lyrics, -1},
+        {"Menu color", "The colour of this panel", "More", Tab::More, -1},
+        {"Words come in", "How words appear: pop, fade, rise, drop, spin, zoom, glitch, typed", "FX > Words", Tab::Fx, 0},
+        {"Words leave", "How words go: float up, drift, fade, fall, shatter, dissolve, explode, burn", "FX > Words", Tab::Fx, 0},
+        {"Animated letters", "Letter effects: neon, fire, water, ice, electric, lava, glitch, galaxy, ink, holographic", "FX > Letters", Tab::Fx, 1},
+        {"Player", "The look of the music player card", "More", Tab::More, -1},
+    };
+    return v;
+}
+
+// LyricsFlow 1.0 "Menu color" (its 12 dots; the first = the default purple)
+std::vector<uint32_t> const& Panel::menuColors() {
+    static std::vector<uint32_t> const v{0, 0xC850E8, 0xF070B8, 0xF06E6A, 0xF8A85A, 0xF8E070, 0x5AE8A0, 0x3AD8C8, 0x7AC8F8, 0x5A78F0, 0xE8E8F0, 0xFFFFFF};
     return v;
 }
 
@@ -150,6 +295,7 @@ char const* hintFor(std::string const& label) {
         // Lyrics
         {"Lyrics in the sky", "Show the song's lyrics in the world"},
         {"Floating words", "Words float near you instead of far up in the sky"},
+        {"Follow view", "The line in the sky turns with you when you look away from it"},
         {"Beat pulse", "Words pulse with the beat"},
         {"Music notes", "Little notes float up while music plays"},
         {"Sky reacts", "The sky moves and flashes with the music"},
@@ -222,6 +368,7 @@ char const* hintFor(std::string const& label) {
         {"Save as my scene", "Save the current look as your own scene"},
         {"Advanced \xE2\x80\xBA", "Every detail switch (the FX tab)"},
         // More / FPS / screen
+        {"Menu color", "The colour of this panel"},
         {"Top bar", "The bar at the top with the current lyric line"},
         {"My picture", "Use your own picture as the sky"},
         {"FPS & quality", "Speed settings: trade looks for FPS"},
@@ -532,6 +679,7 @@ std::vector<PanelAction> Panel::frame(PanelInput const& in, Vec3 origin, Config&
         return {};
     }
     mMedia = media;
+    applyMenuColor(uint32_t(cfg.menuColor));
     float const age = float(in.nowMs - mBorn), ca = mClosing >= 0 ? float(in.nowMs - mClosing) : -1.0f;
     float t9, t10, t11, t12; // record flight, panel unfold, body fade, record content (WorldPanel.render)
     if (ca < 0) {
@@ -910,7 +1058,8 @@ void Panel::lyrics(Ctx& c, Config& cfg) {
     float const a = c.pageA;
     c.toggle(0, "Lyrics in the sky", cfg.showLyrics, [&] { cfg.showLyrics = !cfg.showLyrics; }, a);
     bool const fl = cfg.lyricsStyle == LyricsStyle::Floating;
-    c.toggle(1, "Floating words", fl, [&] { cfg.lyricsStyle = fl ? LyricsStyle::Sky : LyricsStyle::Floating; }, a);
+    c.toggle2("t1", 206, 67, 78, "Floating words", fl, [&] { cfg.lyricsStyle = fl ? LyricsStyle::Sky : LyricsStyle::Floating; }, a);
+    c.toggle2("skfol", 288, 67, 78, "Follow view", cfg.skyFollow, [&] { cfg.skyFollow = !cfg.skyFollow; }, a); // LyricsFlow 1.0
     c.toggle2("beat", 206, 87, 78, "Beat pulse", cfg.beatGlow, [&] { cfg.beatGlow = !cfg.beatGlow; }, a);
     c.toggle2("notes", 288, 87, 78, "Music notes", cfg.musicNotes, [&] { cfg.musicNotes = !cfg.musicNotes; }, a);
     c.toggle2("smus", 206, 105, 78, "Sky reacts", cfg.fxSkyMusic, [&] { cfg.fxSkyMusic = !cfg.fxSkyMusic; }, a);
@@ -1301,7 +1450,20 @@ void Panel::more(Ctx& c, Config& cfg) {
     static char const* const ps[] = {"Classic", "Glass", "Neon"};
     for (int i = 0; i < 3; ++i)
         c.option("ps" + std::to_string(i), 238 + float(i) * 43, 130, 41, 15, ps[i], cfg.playerStyle == i, [&cfg, i] { cfg.playerStyle = i; }, a);
-    c.text("Clock, FPS and ping: Bedrock Forge menu, HUD", 206, 156, 0.5f, ACCENT2, 0.7f * a);
+    c.text("Clock, FPS and ping: Bedrock Forge menu, HUD", 206, 150, 0.5f, ACCENT2, 0.7f * a);
+    // LyricsFlow 1.0 "Menu color": twelve dots, the first = the default purple
+    c.text("Menu", 206, 164, 0.62f, WHITE, 0.6f * a);
+    auto const& mc = menuColors();
+    for (size_t i = 0; i < mc.size(); ++i) {
+        std::string const id = "mcol" + std::to_string(i);
+        float const x = 240 + float(i) * 10.6f, y = 166;
+        float const hv = c.hit(id, x - 5, y - 6, 10, 12);
+        c.tip(id, "Menu color");
+        bool const sel = (uint32_t(cfg.menuColor) & 0xFFFFFF) == mc[i];
+        if (sel) c.disc(x, y, 5.0f, WHITE, 0.95f * a);
+        c.disc(x, y, 3.6f + 0.6f * hv, mc[i] ? mc[i] : 0x9D7DFFu, a);
+        if (c.clicked(id)) { cfg.menuColor = int(mc[i]); c.changed = true; }
+    }
     c.option("m3", 288, 179, 78, 15, "Close", false, [&] { c.actions.push_back({PanelAction::Kind::Close, 0}); }, a);
 }
 

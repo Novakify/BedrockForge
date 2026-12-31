@@ -47,6 +47,7 @@
 #include "core/Win32Input.h"
 #include "lyrics/BfLyrics.h"
 #include "lyrics/core/Engine.h"
+#include "lyrics/core/Panel.h"
 #include "lyrics/core/Text.h"
 #include "lyrics/win/Win.h"
 
@@ -644,14 +645,31 @@ void drawMods(UiFrame& f, Win const& w, float a0) {
         if (l->favorite != r->favorite) return l->favorite;
         return !l->planned && r->planned;
     });
+    // LyricsFlow 1.0 "Search settings": the search also finds LyricsForge's own settings (they live in its world
+    // panel, not in module pages). They list under the modules; picking one opens the panel on that page.
+    std::vector<lyr::Panel::SettingRef const*> lset;
+    if (!q.empty() && reg.find("lyricsflow"))
+        for (auto const& sr : lyr::Panel::settingsIndex())
+            if (lower(sr.label).find(q) != std::string::npos || lower(sr.hint).find(q) != std::string::npos || lower(sr.where).find(q) != std::string::npos)
+                lset.push_back(&sr);
     float const colW = (w.mainW - 12 - 8) / 2, rowH = 42, gap = 10;
-    float const contentH = float((list.size() + 1) / 2) * (rowH + gap);
+    float const modsH = float((list.size() + 1) / 2) * (rowH + gap);
+    float const contentH = modsH + float((lset.size() + 1) / 2) * (rowH + gap);
     gScroll = std::clamp(gScroll, 0.0f, std::max(0.0f, contentH - w.bodyH));
     gScrollAt = std::clamp(gScrollAt, -60.0f, std::max(0.0f, contentH - w.bodyH) + 60.0f);
     ClipBand clip(f, w.bodyY - 6, w.bodyY + w.bodyH + 6); // RF's 10 px edge fade is centred on these lines
     scrollBar(g, w, w.bodyY + 2, w.bodyY + w.bodyH, contentH, gScrollAt, a);
-    if (list.empty()) g.text(gSearch.empty() ? "Nothing pinned yet: middle-click a module to pin it here." : "No modules match \"" + gSearch + "\".",
+    if (list.empty() && lset.empty()) g.text(gSearch.empty() ? "Nothing pinned yet: middle-click a module to pin it here." : "Nothing matches \"" + gSearch + "\".",
                              w.mainX + 4, w.bodyY + 16, 13, rgba(kLilac, 0.62f), a);
+    for (size_t i = 0; i < lset.size(); ++i) { // LyricsForge settings: "Follow view" / "LyricsForge > Lyrics"
+        auto const* sr = lset[i];
+        float const x = w.mainX + 2 + float(i % 2) * (colW + 12), y = w.bodyY + 2 + modsH + float(i / 2) * (rowH + gap) - gScrollAt;
+        if (y + rowH < w.bodyY - 10 || y > w.bodyY + w.bodyH + 10) continue;
+        row(f, x, y, colW, rowH, sr->label, std::string("LyricsForge > ") + sr->where, a0);
+        g.icon("music", x + colW - 24, y + rowH / 2, 16, rgba(kWhite, 0.8f), a0);
+        int const tab = int(sr->tab), fxp = sr->fxPage;
+        f.hits.push_back({x, y, colW, rowH, [tab, fxp](bool) { lyr::win::requestPanelAt(tab, fxp); closeMenu(); }});
+    }
     for (size_t i = 0; i < list.size(); ++i) {
         Module* m = list[i];
         float   x = w.mainX + 2 + float(i % 2) * (colW + 12), y = w.bodyY + 2 + float(i / 2) * (rowH + gap) - gScrollAt;

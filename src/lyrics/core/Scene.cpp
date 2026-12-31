@@ -304,6 +304,21 @@ void Scene::update(Placed& p, Config const& c, CameraState const& cam, IWorld* w
             p.occl         = under ? 0.0f : 1.0f;
         }
         p.viewVis = 1.0f;
+        // LyricsFlow 1.0 "Sky lyrics follow your view" (LiveSky lyrics, lyricsFollow): while a line is up it turns
+        // after you once you look more than 26 deg past it, and eases to the height a new line would take. Off (the
+        // LyricsForge default): the line stays where it appeared.
+        if (c.skyFollow && !c.viewLock && !c.skyWords && p.exitAt < 0 && dt > 0.0f) {
+            float const d = wrap(cam.yaw - p.yaw);
+            if (std::fabs(d) > 26.0f) {
+                float const m = (d - (d > 0 ? 26.0f : -26.0f)) * (1.0f - std::exp(-3.0f * dt));
+                p.yaw += m; p.pairYaw += m;
+            }
+            float const want = std::min(cam.pitch - 8.0f, -3.0f) + (p.pitch - p.pairPitch); // the pair's row offset stays
+            float const dp   = want - p.pitch;
+            float const m    = dp * (1.0f - std::exp(-(std::fabs(dp) > 6.0f ? 4.0f : 1.5f) * dt));
+            p.pitch += m; p.pairPitch += m;
+            p.a = cam.pos + dir(p.yaw, p.pitch) * p.dist;
+        }
     } else {
         Vec3   a      = anchor(p, c, cam);
         Vec3   d      = a - cam.pos;

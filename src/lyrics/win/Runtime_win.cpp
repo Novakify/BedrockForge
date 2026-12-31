@@ -1581,6 +1581,7 @@ void autoDirect(SceneInput const& in) {
 }
 
 std::atomic<bool> gPanelRequest{false}; // [BF] the client menu's "Open LyricsFlow panel" (opened on the next HUD frame)
+std::atomic<int>  gPanelTab{-1}, gPanelFx{-1}; // ... on this page (the menu's settings search); -1 = wherever it was
 
 void hudFrame(bedrock_forge::client::Frame& f) {
     if (!gS || !f.player) return;
@@ -1591,6 +1592,9 @@ void hudFrame(bedrock_forge::client::Frame& f) {
         host::client = &f.client;
         std::lock_guard l(gS->mutex);
         if (!gS->panel.isOpen()) togglePanel();
+        int const tab = gPanelTab.exchange(-1), fxp = gPanelFx.exchange(-1);
+        if (tab >= 0 && tab <= int(Panel::Tab::Screen)) gS->panel.setTab(Panel::Tab(tab));
+        if (fxp >= 0 && fxp <= 5) gS->panel.setFxPage(fxp);
     }
     {
         std::lock_guard l(gS->mutex);
@@ -2385,6 +2389,7 @@ ClientUiAssets clientUiAssets() {
     return a;
 }
 void requestPanel() { gPanelRequest = true; }
+void requestPanelAt(int tab, int fxPage) { gPanelTab = tab; gPanelFx = fxPage; gPanelRequest = true; }
 void setPlayerOnly(bool on) {
     if (!gS) return;
     bool const was = gS->playerOnly.exchange(on);

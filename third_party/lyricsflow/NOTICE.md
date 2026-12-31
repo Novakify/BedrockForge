@@ -28,3 +28,11 @@ come from github.com/google/fonts (Bebas Neue, Bangers, Monoton, UnifrakturMagun
 Orbitron, Permanent Marker, Rubik Glitch, Special Elite, Abril Fatface, Fredoka, Righteous, Rock Salt, Nosifer,
 Audiowide, Shrikhand, Cinzel Decorative Bold). SIL OFL 1.1, except Permanent Marker, Special Elite and Rock Salt
 (Apache 2.0); each licence sits next to its font as `<id>_OFL.txt` / `<id>_LICENSE.txt`.
+
+## LyricsFlow 1.0 (added 2026-12-31)
+From `LyricsFlowNew.jar` (LyricsFlow 1.0 for 1.21.11, author cmonmanx - credited above as 374m - MIT; the jar carries a
+`LICENSE-BEDROCKFORGE-MIT.txt` made out to Novak; sent to Novak by the creator): the ten sky presets 48..57 (colours from
+its preset enum; RF's `live_sky.hlsl` holds the ported sky functions), the "sky lyrics follow your view" rule, the X /
+Square crosshair shapes and its rainbow colour, the menu colour dots, and nine more of its lyric fonts
+(`fonts/{courgette,damion,grandhotel,marck,norican,quicksand,syne,yesteryear}.ttf` SIL OFL 1.1, `yellowtail.ttf`
+Apache 2.0; each licence sits next to its font). What was ported and what was not: `docs/lyricsflow/UPDATE_1_0.md`.
