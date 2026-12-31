@@ -344,9 +344,10 @@ struct HandShift {
         ++gHandFp[which];
         auto* m = Registry::get().find("hand_movement");
         if (!m || !m->enabled) return;
-        auto& st = ctx.mScreenContext.camera.worldMatrixStack;
-        if (st.stack.empty()) return;
-        top  = reinterpret_cast<glm::mat4*>(&st.getTop());
+        ::MatrixStack& st = *ctx.mScreenContext.camera.worldMatrixStack;
+        if (st.stack->empty()) return;
+        st._isDirty = true;
+        top  = reinterpret_cast<glm::mat4*>(&st.stack->back());
         keep = *top;
         float const sc = m->num("scale", 1.f);
         glm::vec3 const pivot(m->num("px", 0.45f), m->num("py", -0.45f), m->num("pz", -0.6f));   // about where the hand is (dev: px / py / pz)
