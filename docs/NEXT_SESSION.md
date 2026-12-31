@@ -1,3 +1,44 @@
+# Next session handoff (2026-12-30 ~18:35 local, pass 5: third-person cosmetics, freelook culling, credits) - READ FIRST
+- INSTALLED AND RUNNING: RF e8d0c19 (worldfx-rf-builds; PRs 201, 202, 203 on top of pass 4), BF 09b1f52. Game is in
+  the TEST world (see below), third person may be on (his perspective key is mouse side button 1).
+- NOVAK IS SIGNED IN to Microsoft again (gamertag TtkNovakDady): his 18 worlds are listed. THE TEST WORLD is the
+  Creative "My World" with the island thumbnail (coloured blocks + one tree). A blind click opened ANOTHER Creative
+  "My World" (forest) once and the cosmetics script ran in it (walked a few blocks, /tp + /time may have run): told
+  him. bf_boot.py now only launches, clicks Play, clicks the FIRST tile and takes _shot_boot_world.jpg - LOOK AT IT
+  before running anything. A LAN world can sit first in the list.
+- HIS ORDER (17:41): "finish everything you can on your own local world then test on hive right after (test
+  everything green lit locally on hive)". Deadline he wants: release by January 4. His wider list (16:43): every
+  client setting checked / reworked, every LyricsForge toggle checked + a bigger, better categorised LyricsForge UI,
+  all packs polished or reworked for publication (sounds, performance, looks). I told him that is more than 4 days
+  and asked which two packs matter most - NO ANSWER YET.
+- COSMETICS, where it stands (he watched the capture and said: halo / wings flicker with any mouse move, vanish
+  looking straight down):
+  - Cause 1 (fixed, RF 201-203): in third person the hooked camera is often a camera at the EYE (the far one is only
+    refreshed while the view changes). World FX now takes the position from LevelRendererCamera
+    (rf::spatialcam::levelCamera) whenever the hooked camera is not within 0.5 of it.
+  - Wings were upright flat sheets (edge-on from above): they lean back with camera height now (RF 201).
+  - STILL THERE: 8 single-frame dropouts in ~8 s of looking straight down at the ground in third person (fr\ld_strip,
+    counted per frame from the capture). Cause seen in the log: "World FX pass skipped: the world's targets are not
+    in a state the pass can start from (colour 2048 guessed, depth 2048 guessed)" - with no sky on screen the pass
+    anchors at the end of the world list and the targets' state is only a GUESS (COPY_SOURCE seen on another list),
+    which the 2026-12-25 Hive-join crash guard refuses. Needs a safe way to know the state there (or a different
+    anchor). In his forest world it was worse (most look-down frames).
+  - No clip was sent after his complaint (none was clean). Send one only when the per-frame dropout count is 0.
+- FREELOOK: the render origin now follows the freelook camera (RF 203, afterPreRender) - meant to fix the far terrain
+  that was missing. NOT YET LOOKED AT in game.
+- DONE: Chroma approved by Novak. Blue Lock CREDITS rewritten calm / human (resource_packs\NovakXBlue(1)\CREDITS.txt,
+  copy added to NovakXBlue\Novak X Blue Lock Lite; old text in bf_demo_work\BlueLock_CREDITS.before-1230.txt).
+- SETTINGS SWEEP: bf_settings.json (290 settings of 53 modules, parsed from Modules.cpp) + seq_set.json flip every
+  slider (min, max), toggle and choice one at a time in third person, one still each (shots\set\<module>__<setting>
+  __<value>.jpg, 497 stills, 33 min, no crash). The automatic "did anything change" diff is USELESS as run: the
+  Living Sky's moving clouds give a noise of ~11 / 255. Re-run with the Sky module OFF (vanilla sky) or diff only the
+  lower half, then look at the flagged ones by eye. Not swept: client_ui, hud_layout, main_menu, lyricsflow, sky,
+  pvp_preset, freelook, zoom, auto_gg / auto_requeue (need their own passes or a server).
+- NOT STARTED: Hive (he is signed in now - nothing blocks it), LyricsForge settings pass + UI rework, packs, Bokeh /
+  Cyberspace / Cute World cost, Aura / Trail look, installer on real Windows.
+- bf_demo_work additions: bf_boot.py, bf_restore.py (un-minimise the game), bf_run.py action `xbtn 1|2` (mouse side
+  buttons: 1 = perspective, 2 = inventory), seq_ld.json (look-down test), seq_cos.json + clip_cos.json.
+
 # Next session handoff (2026-12-30 ~15:30 local, pass 4: effects cost, cosmetics tracking, freelook, lyrics clock) - READ FIRST
 - INSTALLED AND RUNNING: RF 0cd048b (worldfx-rf-builds; PRs 196, 197, 199), BF 09b1f52 (builds; PR 198). Older DLLs in
   Videos\Captures\bf_demo_work. Game left in "My World", Weather module OFF (it was on, mode 3: switch it back on if he
