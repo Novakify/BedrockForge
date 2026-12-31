@@ -2312,7 +2312,7 @@ TEST(panel_cinema_home) {
     // More -> FPS & quality
     r.click(206 + 5 * 27.17f + 12, 210);
     CHECK(r.p.tab() == Panel::Tab::More);
-    r.click(320, 152);
+    r.click(320, 74);
     CHECK(r.p.tab() == Panel::Tab::Fps);
     // pager to page 2: the 7th scene
     r.click(206 + 1 * 27.17f + 12, 210); r.click(206 + 12, 210); // Sky, back Home
