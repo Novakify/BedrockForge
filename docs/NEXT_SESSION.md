@@ -1,3 +1,83 @@
+# Addendum 4 (2026-12-31 ~03:00 local, pass 8: Hive round, night fixes, Cloud Sea speed-up) - READ FIRST
+
+Builds on the PC at the time of writing: RF 940253b (worldfx-rf-builds: PRs 220 + 222), BF e2cef69 (builds). Packs (Blue Lock x Novak, Event Horizon) are being reworked in ANOTHER chat: not touched here.
+
+## Done and seen in game this pass
+- **Hive, real matches (4K, RF f86c9f5):** hub, BedWars lobby, a Squads/Duels match, a Solos match. No crash, no GPU loss,
+  no main-menu freeze in 5 boots. Clips sent: hive_bedwars_test.mp4 (Living Sky), hive_cloudsea_match.mp4 (Cloud Sea).
+  - Living Sky (eclipse_heart scene): match ~155 FPS, lobby ~150-185. The LyricsForge eclipse sky tints Hive maps strongly red.
+  - **Cloud Sea** (sky mode 1): triggers by itself on the next world join ("world look: CloudSea"), holds through lobby and
+    match. FPS: hub ~72, lobby ~85-92, match ~110 (same places without the look ~155). Pass 4.5-5 ms GPU.
+  - **Novak Glass** (sky mode 2): triggers, holds, glass blocks + city + Novak bed all draw. FPS: match 71-88. Pass 5.3-7.3 ms,
+    and "quality 0" still costs 5.3 ms (floor nothing in wfxbench moves). First NG session logged one pipeline build of
+    10.8 s and one of 98.5 s on worker threads (no freeze; first run after a shader change only, driver cache after).
+  - wfxbench on Hive at 4K, Cloud Sea lobby (hold 1): shadows 3.03 -> 4.61 ms, ao 4.28 -> 5.02, quality 0 -> 1 = 2.39 -> 4.73;
+    clouds / rays / air / living / skyrate / rim / trails within noise. Novak Glass match: shadows 5.97 -> 7.27, quality 0 -> 1 =
+    5.30 -> 6.08, the rest within noise.
+  - Both looks are UNDER Novak's 150 FPS bar at 3840x2160. The bar is reachable at 4K only by shading the look at lower
+    resolution than the blocks (half-res light buffer + depth-aware upsample, or a (mul, add) dual-source output under
+    VRS so block textures stay full-res). That is a rebuild, not a tweak: first post-beta item unless Novak says otherwise.
+- **Cloud Sea speed-up (RF PRs 220 + 222, build 940253b), measured on Hive at 4K:**
+  - PR 220: at 4K the shadow walk / occlusion take Novak Glass's fixed schedule (12/8/5 steps, 3/2 taps). Lobby bench after:
+    shadows 0 -> 1 = 3.81 -> 4.31 ms (was 3.03 -> 4.61), ao 3.99 -> 4.30 (was 4.28 -> 5.02). Small: a Solos match stayed at 88-102 FPS.
+  - PR 222: the sky + cloud deck get their own draw at a coarse shading rate (2x2 at 4K, 2x1 at 1440p, off at 1080p) - the
+    depth split Novak Glass already had (pipelines 32/33, with death scenes 34/35; the full single draw stays until both
+    halves are built and on kill frames whose halves are not ready). Same-spot A/B in a BedWars Solos match
+    (`skyrate 0 2 seconds 12 hold 1`, three runs): pass 4.24 -> 2.56, 4.16 -> 2.80, 4.54 -> 3.19 ms; frames per 6 s
+    542 -> 673, 492 -> 579, 489 -> 602 (about 113 -> 140 FPS). Match FPS log with the split: 120-130. Lobby: 5.28 -> 4.01 ms.
+    Looked at a 1:1 4K crop: blocks sharp, no seam at the sky edge, cloud-deck edges step by 2 px.
+  - Still under 150 at 4K in matches; the rest of the pass is block pixels (see the rebuild note above).
+  - Novak Glass on 940253b: renders (test island 105 FPS at 4K, an empty world 176-182). Not re-run in a Hive match on this build.
+  - SkyWars Solos with Cloud Sea (before PR 222): triggers, holds, 90-117 FPS in the match. Clip hive_cloudsea_skywars.mp4.
+  - Pipelines 34/35 (and 15) take ~90-105 s to build on a worker the first time after a shader change.
+- **"Black world" in the BedWars lobby after an AFK kick is NOT a bug**: Hive parks AFK players in a black box ("You've been
+  away for a bit"); pausing shows the raw dark blocks. Cost 10 minutes to find out.
+- **Sky crossfade** (Sky -> "fade" switch, PR 218, default OFF): test island 44 switches (30 of them 0.6 s apart), Hive
+  32 switches (24 rapid), 14 + fades with a kept frame: no GPU loss, no crash, log clean. Stable. The look of the dissolve
+  itself was only checked on stills - Novak should watch it once before it becomes the default.
+- **No hand over the glass menu** (PR 218): seen, the menu is clean.
+- **Hand Movement z**: + moves the item away (forward), - brings it closer. Seen.
+- **LyricsForge whole-line floating lyrics faint** - root cause: Combat safe's keep-out ring (his file: combatSafe true,
+  keepOutDeg 14) fades anything within 14 deg of the crosshair to 15-100 %; the whole-line row is placed 8 deg under it
+  -> ~40 %. `lf fade` did not show it because the ring multiplies after that log line. Fix (PR 219): the row starts
+  keepOutDeg + 3 under the crosshair when Combat safe is on. Seen solid in game.
+- **Fixed-position floating words stacked** (randomPosition false): now the first free row of a 9-row ladder (PR 219). Seen:
+  words in a column; two words can still touch for a moment while one is leaving.
+- **Release mode** (dev.txt renamed away, same build): boots, enters the world, test.txt is ignored, Right Shift menu
+  opens, a keybind (F9 on Motion Blur, set for the test and removed after) toggles the module and the notification card
+  shows bottom right. dev.txt is back.
+- **Notifications**: by design only on keybind toggles (not menu clicks). Works (see above).
+- **Menu toggles from the real menu**: clicking Motion Blur's switch turns it on / off.
+
+## Not done / open
+- PvP Coach: inert outside the PvP Lab world by design (needs the lab's "PVPLAB|" chat events). Not tested: it means
+  entering his "PvP Lab" world (5th tile), and the standing rule is test-world only.
+- Main-menu module: only seen that the title screen shows.
+- LyricsForge: panel is bigger (55 % of width) but pages are not re-categorised; timing with real music not checked
+  (his syncOffsetMs 1600 is probably too early after the clock fix); 10 config fields are read by nothing
+  (starDensity, motes, moteDensity, streaks, streakDensity, weatherRain, weatherSnow, weatherEmbers,
+  showOnlyWhenPlaying, fxSkyColor).
+- Living Sky still shades every pixel before the world (Fast 233 / Balanced 148 / Sharp 84 FPS on the island at 4K).
+- Effect costs on the Hive hub at 4K (from ~150): Cyberspace ~99, Cute World ~95, Bokeh ~92, Radiance ~85.
+- "World FX pass skipped (colour 2048 guessed, depth 2048 guessed)": 2 frames in ~2.5 min on the Hive hub, 0 in matches.
+- Installer: never run against the real instance / a game started from an installed copy. Version string says 0.2.0.
+- Hook guard: loader lock is not covered (not seen in any dump).
+
+## PC state left behind
+- modules.json: sky.quality 0 (Fast; was 1), sky.fade false (new key), sky.mode 0. motion_blur key back to 0.
+  Backups: modules.json.bak-1231-0055, modules.json.bak-1231-0100-before-reltest.
+- lyricsflow_demo.json holds {} (demo stopped). LyricsForge settings in memory were restored to his file values.
+- bf_demo_work: new seq_n2/n3/n4/rel/fade/hfade/hj*/hq/hive6-9.json, shots\n2, n4, fade, hive; clips hive_match_*,
+  hive_cs_*, hive_ng_*, hive_bedwars_test.mp4, hive_cloudsea_match.mp4.
+- MISTAKE to know about: the Worlds list is not stable - LAN worlds (CubeCraft, Lifeboat) appear in front after a few
+  seconds and vanish again, and the last-played world sorts first. One click meant for the test island landed on his
+  world "test" (12/25): I was in it ~1 minute, sent no command, left with Save & Quit. Its date is now 12/31 and its
+  thumbnail changed. bf_boot.py / seq_world.json click the first tile blind: ALWAYS take a shot of the list, click within a
+  second, and look at the world before the first command.
+- How to reach a Hive match by script: Servers tab, select The Hive (list order changes - use Down), PLAY, slot 1 +
+  right click (compass), BEDWARS tile (0.367, 0.2875), then in the BedWars lobby the same again opens "Play BedWars":
+  Solos is (0.475, 0.165). The AFK kick comes after ~70 s without movement keys.
+
 # Addendum 3 (2026-12-30 ~23:50 local, pass 7: the main-menu freeze + Hand Movement) - READ FIRST
 
 Installed on the PC now: RF f86c9f5 (worldfx-rf-builds), BF 6161f65 (builds). Game left running in the test island.
