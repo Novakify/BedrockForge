@@ -1,0 +1,29 @@
+{
+ "format_version": "1.8.0",
+ "animations": {
+  "animation.humanoid.base_pose": {
+   "loop": true,
+   "bones": {
+    "waist": {
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "root": {
+     "rotation": [
+      "v.bf_rx ?? 0.0",
+      "v.bf_ry ?? 0.0",
+      "v.bf_rz ?? 0.0"
+     ],
+     "position": [
+      0.0,
+      "v.bf_py ?? 0.0",
+      "v.bf_pz ?? 0.0"
+     ]
+    }
+   }
+  }
+ }
+}

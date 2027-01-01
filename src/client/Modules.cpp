@@ -59,6 +59,8 @@
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/item/Item.h"
 #include "mc/world/level/Level.h"
+#include "mc/world/level/Weather.h"
+#include "mc/world/level/dimension/Dimension.h"
 #include "mc/world/phys/HitResult.h"
 #include "mc/world/phys/HitResultType.h"
 #include "mc/world/level/storage/LevelData.h"
@@ -1513,8 +1515,8 @@ void registerBuiltins() {
         auto& rr = r.add("riptide_rain", "Riptide in Rain", Category::Visual, "While it rains, players spin like a riptide trident throw (only you see it)", false);
         rr.slider("speed", "Spin speed", 1.f, 0.25f, 3.f, 0.05f).toggleSetting("always", "Also without rain", false);
         if (bf::dev::on())   // conventions check (developer mode only)
-            rr.slider("dev_pivot", "dev: pivot", 0.f, 0.f, 2.f, 1.f).slider("dev_yaw", "dev: yaw", 0.f, 0.f, 3.f, 1.f)
-                .slider("dev_tilt", "dev: tilt", -90.f, -180.f, 180.f, 5.f).slider("dev_lift", "dev: lift", 0.f, -1.f, 2.f, 0.05f);
+            rr.slider("dev_order", "dev: angle order", 0.f, 0.f, 1.f, 1.f).slider("dev_tilt", "dev: tilt", -90.f, -180.f, 180.f, 5.f)
+                .slider("dev_lift", "dev: lift", 0.f, -16.f, 24.f, 1.f);
     }
     r.add("no_hurt_cam", "No Hurt Cam", Category::Camera, "No camera tilt when you take damage");
     {
@@ -1895,6 +1897,53 @@ void installRuntime() {
             try {
                 static HashedString const kNoHands("variable.bf_nohands");
                 player->mMolangVariables->setMolangVariable(kNoHands, MolangScriptArg(Registry::get().on("no_hands") ? 1.0f : 0.0f));
+            } catch (...) {}
+        }
+        if (player) {   // [Riptide in Rain] the angles the BF Cosmetics base-pose animation reads (v.bf_rx.. on every player;
+                        // only the drawing changes, on this screen alone). Lie forward (tilt) after a spin about the
+                        // body's own long axis, turned about the chest, written as the three angles a bone takes.
+            try {
+                static Module* rip = Registry::get().find("riptide_rain");
+                static bool wasOn = false;
+                bool on = rip && rip->enabled;
+                if (on && !rip->flag("always", false)) {
+                    auto& w = player->getDimension().mWeather;
+                    on = w && w->mRainLevel > 0.02f;
+                }
+                if (on || wasOn) {
+                    static HashedString const kRx("variable.bf_rx"), kRy("variable.bf_ry"), kRz("variable.bf_rz"),
+                                              kPy("variable.bf_py"), kPz("variable.bf_pz");
+                    float rx = 0.f, ry = 0.f, rz = 0.f, py = 0.f, pz = 0.f;
+                    if (on) {
+                        int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                        float const period = std::max(120.f, 720.f / std::max(0.1f, rip->num("speed", 1.f)));
+                        float const spin = std::fmod(float(now % 1000000), period) / period * 6.2831853f;
+                        float const tilt = rip->num("dev_tilt", -90.f) * 0.0174532925f;
+                        float const ct = std::cos(tilt), st = std::sin(tilt), cs = std::cos(spin), ss = std::sin(spin);
+                        // M = Rx(tilt) * Ry(spin), rows:
+                        float const m00 = cs, m01 = 0.f, m02 = ss;
+                        float const m10 = st * ss, m12 = -st * cs;
+                        float const m20 = -ct * ss, m21 = st, m22 = ct * cs;
+                        if (rip->num("dev_order", 0.f) < 0.5f) {   // the bone turns about x, then y, then z: M = Rz Ry Rx
+                            ry = std::asin(std::clamp(-m20, -1.f, 1.f)); rx = std::atan2(m21, m22); rz = std::atan2(m10, m00);
+                        } else {                                   // z, then y, then x: M = Rx Ry Rz
+                            ry = std::asin(std::clamp(m02, -1.f, 1.f)); rx = std::atan2(-m12, m22); rz = std::atan2(-m01, m00);
+                        }
+                        rx *= 57.29578f; ry *= 57.29578f; rz *= 57.29578f;
+                        float const c = 12.f;                      // chest height in model pixels: turn about it, not the feet
+                        py = c - c * ct + rip->num("dev_lift", 0.f); pz = -c * st;
+                    }
+                    player->getLevel().forEachPlayer([&](Player& p) {
+                        try {
+                            auto& mv = *p.mMolangVariables;
+                            mv.setMolangVariable(kRx, MolangScriptArg(rx)); mv.setMolangVariable(kRy, MolangScriptArg(ry));
+                            mv.setMolangVariable(kRz, MolangScriptArg(rz)); mv.setMolangVariable(kPy, MolangScriptArg(py));
+                            mv.setMolangVariable(kPz, MolangScriptArg(pz));
+                        } catch (...) {}
+                        return true;
+                    });
+                    wasOn = on;
+                }
             } catch (...) {}
         }
         if (player) {   // Jump Circles / Shockwave: leaving the ground upward, landing from a fall

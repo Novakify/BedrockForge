@@ -2,7 +2,6 @@
 // time changer). Every hook falls through to vanilla when its module is off.
 
 #include <algorithm>
-#include <cmath>
 #include <atomic>
 #include <memory>
 #include <thread>
@@ -25,8 +24,6 @@
 #include "mc/deps/renderer/Camera.h"
 #include "mc/deps/minecraft_renderer/game/ItemContextFlags.h"
 #include "mc/client/renderer/BaseActorRenderContext.h"
-#include "mc/client/renderer/actor/ActorRenderDispatcher.h"
-#include "mc/world/level/Weather.h"
 #include "mc/deps/core/math/Matrix.h"
 #include "mc/client/renderer/game/LevelRendererCamera.h"
 #include "mc/world/level/block/BrightnessPair.h"
@@ -387,64 +384,6 @@ LL_TYPE_INSTANCE_HOOK(BfHandItemNewHook, ll::memory::HookPriority::Normal, ItemI
     HandShift shift(renderContext, itemFlags, 1);
     origin(renderContext, entity, item, itemFlags, lightEmission);
 }
-// ---- [LyricsFlow 1.0 "Riptide in rain"] while it rains, every player's model lies forward and spins round its long
-// axis like a riptide trident throw (the Java mod: RiptideRainMixin on LivingEntityRenderer.setupRotations - after the
-// body yaw it multiplies the pose by X -90 deg and Y spin, spin = (ms % 720) / 2 deg). Here: the world matrix is turned
-// about the player's feet before the game draws the model, and put back after. Only the drawing changes: no actor
-// flag, no hitbox, no movement - the server and other players see nothing.
-// The dev sliders (pivot / yaw / axis) pin down the game's conventions; their defaults are the ones seen right in game.
-namespace { std::atomic<int> gRipDraws{0}; std::atomic<int64_t> gRipLogMs{0}; }
-LL_TYPE_INSTANCE_HOOK(BfRiptideRainHook, ll::memory::HookPriority::Normal, ActorRenderDispatcher,
-                      static_cast<void (ActorRenderDispatcher::*)(::BaseActorRenderContext&, ::Actor&, ::Vec3 const&, ::Vec3 const&, ::Vec2 const&, bool)>(&ActorRenderDispatcher::render),
-                      void, ::BaseActorRenderContext& ctx, ::Actor& entity, ::Vec3 const& cameraTargetPos, ::Vec3 const& pos,
-                      ::Vec2 const& rot, bool ignoreLighting) {
-    glm::mat4* top = nullptr; glm::mat4 keep{};
-    ::MatrixStack* stp = nullptr;
-    try {
-        static Module* m = nullptr;   // looked up once (this runs for every actor the game draws)
-        if (!m) m = Registry::get().find("riptide_rain");
-        if (m && m->enabled && entity.isPlayer() && !menu::isOpen()) {
-            bool rain = m->flag("always", false);
-            if (!rain) {
-                auto& w = entity.getDimension().mWeather;
-                rain = w && w->mRainLevel > 0.02f;
-            }
-            ::MatrixStack& st = *ctx.mScreenContext.camera.worldMatrixStack;
-            if (rain && !st.stack->empty()) {
-                int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-                float const period = std::max(120.f, 720.f / std::max(0.1f, m->num("speed", 1.f)));
-                float const spin = glm::radians(std::fmod(float(now % 1000000), period) / period * 360.f);
-                int const pv = int(m->num("dev_pivot", 0.f) + 0.5f);   // 0: pos - camera, 1: pos, 2: nothing (the matrix is already at the player)
-                glm::vec3 p(0.f);
-                if (pv == 0) p = glm::vec3(pos.x - cameraTargetPos.x, pos.y - cameraTargetPos.y, pos.z - cameraTargetPos.z);
-                else if (pv == 1) p = glm::vec3(pos.x, pos.y, pos.z);
-                p.y += m->num("dev_lift", 0.f);
-                int const ym = int(m->num("dev_yaw", 0.f) + 0.5f);     // how the game turns the model for a yaw: 0: -yaw, 1: +yaw, 2: 180 - yaw, 3: 180 + yaw
-                float const yd = rot.y;
-                float const yaw = glm::radians(ym == 0 ? -yd : ym == 1 ? yd : ym == 2 ? 180.f - yd : 180.f + yd);
-                float const tilt = glm::radians(m->num("dev_tilt", -90.f));
-                glm::mat4 const I(1.f);
-                glm::mat4 const Y = glm::rotate(I, yaw, glm::vec3(0, 1, 0));
-                glm::mat4 const R = Y * glm::rotate(I, tilt, glm::vec3(1, 0, 0)) * glm::rotate(I, spin, glm::vec3(0, 1, 0)) * glm::transpose(Y);
-                st._isDirty = true;
-                stp  = &st;
-                top  = reinterpret_cast<glm::mat4*>(&st.stack->back());
-                keep = *top;
-                *top = keep * glm::translate(I, p) * R * glm::translate(I, -p);
-                ++gRipDraws;
-                if (now - gRipLogMs.load() > 5000) {
-                    gRipLogMs = now;
-                    fogLog().info("[BF] riptide rain: {} draws | pos {:.1f} {:.1f} {:.1f} cam {:.1f} {:.1f} {:.1f} rot {:.0f} {:.0f} | stack {}",
-                                  gRipDraws.exchange(0), pos.x, pos.y, pos.z, cameraTargetPos.x, cameraTargetPos.y, cameraTargetPos.z, rot.x, rot.y,
-                                  st.stack->size());
-                }
-            }
-        }
-    } catch (...) { top = nullptr; }
-    origin(ctx, entity, cameraTargetPos, pos, rot, ignoreLighting);
-    if (top && stp && !stp->stack->empty() && reinterpret_cast<glm::mat4*>(&stp->stack->back()) == top) { *top = keep; stp->_isDirty = true; }
-}
-// (installed once with the other render hooks: switching the module on in the menu never patches the running game)
 void setHandHook(bool) {}   // (the first-person hook is always installed now: it also hides the hand under the menu)
 
 // [dev test] "hookstress <n> <guard>" in config/test.txt: install and remove one hook n times while the game runs, with
@@ -473,7 +412,6 @@ void installVisualHooks() {
     BfBobHook::hook();
     BfTimeHook::hook();
     BfTimeHook2::hook();
-    BfRiptideRainHook::hook();
 }
 void uninstallVisualHooks() {
     BfHandFirstPersonHook::unhook();
@@ -489,7 +427,6 @@ void uninstallVisualHooks() {
     BfBobHook::unhook();
     BfTimeHook::unhook();
     BfTimeHook2::unhook();
-    BfRiptideRainHook::unhook();
 }
 
 } // namespace bedrock_forge::client
