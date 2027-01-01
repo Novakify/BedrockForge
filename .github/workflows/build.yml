@@ -72,6 +72,20 @@ jobs:
           name: BedrockForgeCore-client-windows-x64-${{ github.sha }}
           path: bin/
 
+      # Test branches named test/* publish their DLL to test-builds (artifact downloads are blocked on the PC; git works)
+      - name: Publish a test build to test-builds
+        if: startsWith(github.ref, 'refs/heads/test/') && github.event_name == 'push'
+        shell: bash
+        run: |
+          mkdir -p outt && cp -r bin/* outt/
+          cd outt
+          git init -q -b test-builds
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          echo "Built from ${GITHUB_SHA} (${GITHUB_REF_NAME}) on $(date -u +%F)" > BUILD_INFO.txt
+          git add -A && git commit -qm "Test build ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" test-builds
+
       - name: Publish build to the builds branch
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         shell: bash
