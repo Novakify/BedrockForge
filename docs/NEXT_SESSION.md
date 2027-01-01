@@ -1,3 +1,42 @@
+# Addendum 11 (2026-12-31 ~22:00 local, pass 13: Novak's 8-item list) - READ FIRST
+
+On the PC at the end: **BF 09227c6 (main), RF 29531b7 (worldfx/rf)**, installed over the release install (see below).
+sky.mode 0, sky.quality 0, look_res 0. `lyricsflow.json` syncOffsetMs is **0** now (was 1600; copy:
+config\lyricsflow.json.bak-1231-2110-offset1600). RF config holds blockres.txt (-1) and latesky.txt (1): test switches.
+
+- **Installer run against the real instance** (20:06): `make_release.py` (run in the PC's device shell, it reaches GitHub)
+  -> bf_demo_work\rel\BedrockForge-0.9.0-beta1 (399 MB), `Install-BedrockForge.ps1 -Instance 1.26.51.01 -NoPause`:
+  with the game open it refuses ("Minecraft is running from this instance"); closed: 5.5 s, old mods moved to
+  `<instance>\_BedrockForge_backups\20261231-200610` (all the dev DLL copies, _stage folders, logs), config + loadouts
+  kept, six packs copied. Game then logs "Loading BedrockForgeCore v0.9.0", world loads (241 FPS), menu opens.
+  **Version is 0.9.0** (xmake.lua; PR 241).
+- **Hints for "Words come in" / "Words leave"** (PR 241): seen in game ("Words spin into place", "The old line floats up
+  and away"). Pointer = the screen centre; `mouse dx dy` turns the view over the panel.
+- **Look resolution now also thins the game's own block shader** (RF PR 242, merged): the block pipelines are bound with
+  RSSetShadingRate 2x1 / 2x2 while Cloud Sea / Novak Glass is on and look_res > 0; taken off at every other pipeline,
+  target change, clear and close. Hive BedWars lobby, 4K, Novak Glass, Performance, flipping config\blockres.txt 0 / 2
+  every 14 s: **120-138 FPS without, 176-184 with**. Players, hand, HUD unchanged; the picture at 1280 wide looks the same.
+  Not looked at 1:1, not in a match, not Cloud Sea.
+- **A look picked mid-server over vanilla blocks** (PR 244, merged): Living Skies -> Cloud Sea in the Hive hub showed the
+  glass city (BF reported "vanilla", RF kept the look of the session before). Now the sky is the look picked: seen
+  Living -> Cloud Sea -> Novak Glass -> Living in the hub, each the right sky.
+- **"Skipped World FX frames"**: only in the 5 s windows that hold a world change (loading). 21 windows of steady Hive
+  play: 0.
+- **Lyrics timing with real music (Apple Music)**: 4K capture with the PC's sound (volume was ~0.2 %, enough), a song
+  change inside the clip. "Sunflower" (netease words): seven line starts against the vocal entries in the sound ->
+  lines 0.3 s BEFORE the word with +1600 ms, i.e. Apple Music's reported position runs ~1.3-1.6 s behind the sound.
+  **The +1600 is built in for Apple Music now** (PR 247, `appLagMs`), his Timing set to 0. Second song on that build
+  ("liar", lrclib lines): within ~0.1 s. Video time = wav time + 3.43 s (bf_run's MUX offset). tools: bf_demo_work\lyr_an.py.
+  Not measured: Spotify, browsers (assumed 0).
+- **Living Sky after the blocks - NOT merged** (branch `test-rf/late-sky`, CI builds to `rf-test-builds`): the dome
+  deferred to the first draw after the blocks with a depth test. It draws right (sky, world, players, lyrics all as
+  before) but **no FPS change**: Sharp 77-80 looking at the horizon, straight down or up, switch on or off. Either the
+  dome still lands before the blocks (another list / targets) or Sharp's cost is not the covered pixels. Needs a log
+  of what is drawn between the sky and the first block before another try. Fast stays the default (208-233 FPS).
+- The game closed itself once (20:17:52, clicking Save & Quit on Hive): no crash dump, process still there 90 s
+  later with no window. Not reproduced in the next identical run. Task Manager was open on the PC at the time.
+- Apple Music cannot be driven by computer use (policy). The other chat did item 3 (fonts, Hive skies) and 4 (Riptide).
+
 # Addendum 10 (2026-12-31 ~19:30 local, LyricsFlow 1.0 chat, second round) - READ FIRST
 - PC: BF test build e05363b from `lf10/riptide` is installed and running (same code as main after PR #237; copy:
   bf_demo_work\BedrockForgeCore.e05363b.dll; the main build before it: BedrockForgeCore.e5b4cb9.dll). RF 137e235
