@@ -2401,6 +2401,7 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
 // that is neither a block nor a hidden sun / moon / star - with a depth test, so only the pixels no block covered are
 // shaded. Players, water, particles and clouds come after it exactly as before. If blocks are not drawn first on that
 // list (or the list ends), the dome simply lands earlier: the old picture at the old cost.
+namespace { extern std::filesystem::path gWfxConfig; }   // (defined with the World FX settings below)
 int lateG(ID3D12PipelineState* skyPso, GamePso& g) {   // 0 = ok, else why not (logged when it changes)
     int const rev = gTerrRev.load(std::memory_order_relaxed);
     if (rev < 0) return 5;
@@ -2422,6 +2423,18 @@ int lateG(ID3D12PipelineState* skyPso, GamePso& g) {   // 0 = ok, else why not (
 }
 bool deferGameSky(ID3D12GraphicsCommandList* list, ID3D12PipelineState* skyPso) {
     static std::atomic<int> said{-1};
+    {   // config/latesky.txt (0 / 1), looked at once a second: the A/B switch
+        static std::atomic<int64_t> next{0};
+        int64_t const now = int64_t(GetTickCount64());
+        if (now >= next.load(std::memory_order_relaxed) && !gWfxConfig.empty()) {
+            next.store(now + 1000, std::memory_order_relaxed);
+            std::error_code ec;
+            auto const lf = gWfxConfig.parent_path() / "latesky.txt";
+            int lv = -1;
+            if (std::filesystem::exists(lf, ec)) { std::ifstream li(lf); if (!(li >> lv)) lv = -1; }
+            if (lv >= 0) gLateSky.store(lv ? 1 : 0, std::memory_order_relaxed);
+        }
+    }
     GamePso g;
     ComPtr<ID3D12Device> dev;
     int why = !gLateSky.load(std::memory_order_relaxed) ? 1 : gWorldSky.load(std::memory_order_relaxed) ? 2 : gPictureOn.load(std::memory_order_relaxed) ? 3 : rf::pano::capturing() ? 4 : lateG(skyPso, g);

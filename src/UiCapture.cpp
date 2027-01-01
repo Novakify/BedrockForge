@@ -481,6 +481,7 @@ struct SkyLS {
     bool                 terr  = false;  // blocks were drawn on this list since its targets / last depth clear
     int                  rate  = 0;      // the coarse shading rate we set on this list for block draws (0 = none)
     ID3D12PipelineState* late  = nullptr; // Living Sky owed to this list: the game's sky pipeline it was deferred from
+    bool                 lateTerr = false; // ... and blocks have been drawn on the list since then
 };
 std::mutex                                                        gSkyMutex; // only on a thread-local cache miss
 std::unordered_map<ID3D12GraphicsCommandList*, std::unique_ptr<SkyLS>> gSkyReg;
@@ -950,7 +951,7 @@ void leaveWorld(ID3D12GraphicsCommandList* list) {
 // [Living Sky after the blocks] the dome owed to this list is drawn now, in front of whatever the game does next
 void lateSky(ID3D12GraphicsCommandList* list, SkyLS* s) {
     ID3D12PipelineState* const sky = s->late;
-    s->late = nullptr;
+    s->late = nullptr; s->lateTerr = false;
     if (!sky || gInSnapshot) return;
     skyRate(list, s, 0);
     rf::sky::GameState st;
@@ -977,9 +978,11 @@ int skyDrawKind(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa&
     if (!pso) return 0;
     int k = s->kind;
     if (k < 0) { k = rf::sky::kindOf(pso); s->kind = k; } // cold path: a draw beat setPso's cache fill
-    if (k == rf::sky::Terrain) { rf::sky::noteTerrainDraw(); if (s->bound) s->terr = true; return 0; }
+    if (k == rf::sky::Terrain) { rf::sky::noteTerrainDraw(); if (s->bound) s->terr = true; if (s->late) s->lateTerr = true; return 0; }
     if (s->rate) skyRate(list, s, 0);   // (a draw that is not a block draw never runs coarse)
-    if (s->late && k != rf::sky::Hide && k != rf::sky::Dome) lateSky(list, s);   // the first draw after the blocks: the Living Sky goes in front of it
+    // the first draw after the blocks: the Living Sky goes in front of it. (Seen in game: something that is neither sky
+    // nor block is drawn between the two, so "the first draw that is not a block" fired before any block was there.)
+    if (s->late && s->lateTerr) lateSky(list, s);
     if (k == rf::sky::Rain) { if (rf::sky::hideGameRain()) { drawOrig = false; return 1; } return 0; }   // the game's own rain / snow under our Weather
     bool const rep = rf::sky::replacing();   // false: only the motion blur wants the pass - the game's own sky stays as it is
     if (!rep && k != rf::sky::Clouds) return 0;
@@ -1008,7 +1011,7 @@ void afterSky(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa co
     c.setRts = &origSetRts;
     gInSnapshot = true; // our calls bypass the hooks anyway; keep onDraw etc. out of it
     auto const t0 = std::chrono::steady_clock::now();
-    if (kind == 2 && rf::sky::deferGameSky(list, st.pso)) { skyLS(list)->late = st.pso; gInSnapshot = false; return; }
+    if (kind == 2 && rf::sky::deferGameSky(list, st.pso)) { SkyLS* ls = skyLS(list); ls->late = st.pso; ls->lateTerr = false; gInSnapshot = false; return; }
     if (kind == 2) rf::sky::afterGameSky(list, st, c);
     else rf::sky::afterGameClouds(list, st, c);
     gInSnapshot = false;
