@@ -1,3 +1,14 @@
+# Addendum 8 (2026-12-31 ~19:20 local, LyricsFlow 1.0 chat, second round) - READ FIRST
+- PC: BF test build from `lf10/riptide` installed (file copies in bf_demo_work: BedrockForgeCore.<sha>.dll; the last
+  main build there is BedrockForgeCore.e5b4cb9.dll). RF 137e235 unchanged.
+- PC files this chat changed: `development_resource_packs\BF Cosmetics\animations\bf_riptide.animation.json` (new);
+  test island `minecraftWorlds\yfVv8SYn7k0=\world_resource_packs.json` now lists BF Cosmetics (was `[]`, copy beside
+  it: `world_resource_packs.json.before-riptide`). com.mojang is a connected folder for this chat now.
+- MISTAKE to know about: a second "Play" click landed on a world tile and opened the other Creative "My World"
+  (was dated 12/20, underwater spawn). Nothing was run or built there; left with Save & Quit. Its date and thumbnail
+  changed, so it is now the FIRST tile and the test island is the SECOND. Look at the list before clicking.
+- Riptide in Rain, source picker, shuffle: docs/lyricsflow/UPDATE_1_0.md "Second round".
+
 # Addendum 7 (2026-12-31 ~18:00 local, LyricsFlow 1.0 chat: installed + tested) - READ FIRST
 
 A second chat (the LyricsFlow 1.0 port) installed builds and ran tests on the PC between 17:34 and 17:57 local while the
