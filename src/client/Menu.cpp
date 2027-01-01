@@ -52,6 +52,7 @@
 #include "lyrics/win/Win.h"
 
 namespace bedrock_forge::client::uisound { void play(int kind); } // UiSounds_win.cpp
+namespace bedrock_forge::client { void atmosLive(); }   // Modules.cpp: send the looks to Renderer Foundation while the menu is open
 namespace bedrock_forge::client {   // Descriptions.cpp
 std::string const& moduleAbout(std::string const& id);
 std::string const& settingHelp(std::string const& mod, std::string const& setting);
@@ -421,7 +422,7 @@ constexpr char const* kTabLabel[kTabs] = {"PINNED", "VISUAL", "WORLD", "COSMETIC
 constexpr char const* kTabIcon[kTabs]  = {"pin", "eye", "globe", "wand", "monitor", "sword", "camera", "puzzle"};
 constexpr int         kTabHud = 4;
 int visualGroup(Module const& m) {   // 1 visual, 2 world, 3 cosmetics
-    static constexpr std::string_view kWorld[] = {"haze", "mist", "ambience", "weather", "chroma", "bokeh", "radiance", "sky", "fullbright",
+    static constexpr std::string_view kWorld[] = {"haze", "mist", "ambience", "weather", "chroma", "bokeh", "radiance", "sky", "hide_clouds", "fullbright",
                                                   "time_changer", "place_animation", "block_outline", "pvp_preset", "cyberspace", "cute_world",
                                                   "main_menu"};
     static constexpr std::string_view kCos[] = {"jump_circles", "hit_splash", "ripple", "shockwave", "trail", "aura", "halo", "wings", "cape",
@@ -1487,6 +1488,7 @@ void install() {
         }
         if (auto const& tree = ev.screenView().mVisualTree; tree) diag::noteScreen(*tree->mRootControlName);
         gDialogSeen = now;
+        atmosLive();
         ev.cancel(); // the native dialog draws nothing: Renderer Foundation draws the glass menu at Present
         try { render(ev.screenView()); } catch (...) {}
     });
