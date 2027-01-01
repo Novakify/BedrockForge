@@ -1,0 +1,7 @@
+{
+    "name": "BedrockForgeCore",
+    "entry": "BedrockForgeCore.dll",
+    "version": "0.9.0",
+    "type": "native",
+    "platform": "client"
+}
