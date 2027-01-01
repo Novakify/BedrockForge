@@ -142,7 +142,11 @@ std::string noteWorldJoined() {
     // every join, a server does it once when you connect and never between its lobbies and games (Hive, 2026-12-31:
     // Cloud Sea -> Novak Glass in the BedWars lobby, two worlds later still "latest open got CloudSea, 89 s ago" - glass
     // city sky over cloud blocks). Renderer Foundation's sky follows this value, so the two always match.
-    gLoadedAtmos = gRcLastAtmos.load() >= 0 ? gRcLastAtmos.load() : atmosOf(gActiveName);
+    // (With plain / vanilla blocks loaded - you connected with no look on - there is nothing to match: the sky is the
+    //  look picked now. Hive, 2026-12-31: Living Skies -> Cloud Sea in the hub showed the glass city, the look from
+    //  the session before, because "vanilla" told Renderer Foundation nothing.)
+    int const rc = gRcLastAtmos.load();
+    gLoadedAtmos = rc == 0 || rc == 1 ? rc : atmosOf(gActiveName);
     static char const* const nm[] = {"none yet", "CloudSea", "NovakGlass", "other / vanilla"};
     long long const ago = gRcLastAt.load() ? ((long long)GetTickCount64() - gRcLastAt.load()) / 1000 : -1;
     return gActiveName + " (block shader opens so far: " + std::to_string(gRcOpens.load()) + ", with no pack: " + std::to_string(gRcVanilla.load()) +
@@ -168,7 +172,8 @@ bool setActivePack(std::string const& name) {
     std::string use = name;
     if (use.empty() || use == "off" || !fs::is_directory(gPacksDir / use, ec)) use = "off";
     gActiveName = use;
-    if (gLoadedAtmos.load() < 0) gLoadedAtmos = atmosOf(use);   // the first pack (at startup) is the one the game loads
+    if (int const rc = gRcLastAtmos.load(); gLoadedAtmos.load() < 0 || (rc != 0 && rc != 1))
+        gLoadedAtmos = atmosOf(use);   // the first pack (at startup) is the one the game loads; over vanilla blocks the sky is the look picked now
     std::ofstream{gCfg} << use << "\n";
     if (!gCfg.empty()) std::ofstream{gCfg.parent_path() / "shaderpack.running"} << use << "\n";
     auto st = gState.load();
