@@ -1,3 +1,57 @@
+# Addendum 9 (2026-12-31 ~19:25 local, pass 12b: block-swap fix seen on Hive) - READ FIRST
+
+Run in a quiet window of the other chat (its Riptide build BF 4501324 was installed; it holds main incl. 7b2f5f1). RF 137e235.
+- **BF 7b2f5f1 verified on Hive.** Connected with Cloud Sea (log: "latest block shader open got CloudSea"), `set sky mode 2`
+  in the hub, went to the BedWars lobby: sky stayed Cloud Sea over Cloud Sea blocks (log: "world look: NovakGlass ... the
+  game's latest block shader open got CloudSea, 34 s ago"). Disconnected and connected again: Novak Glass sky AND blocks
+  ("latest block shader open got NovakGlass, 1 s ago", opens 89 -> 161). Shots: shots\hive\s35.jpg, s37.jpg.
+  FPS at Full resolution, 4K: Cloud Sea hub / lobby 90-107, Novak Glass hub 89-110.
+  Not looked at: pack off (mode 0) -> 1 on a server.
+- **Main Menu panorama captured again on the test island** (Cloud Sea sunset, 19:17); it shows behind the Play screen.
+  The title screen itself (hand in the bottom face? band in the front face?) was not looked at.
+- Leaving a server returns to Play > Servers, not to the title screen. The server list order changes between visits:
+  screenshot before clicking a row.
+- PC state: game on Play > Servers, sky.mode 0 (Living Skies, pack off), BF 4501324 (the other chat's), no test.txt left.
+
+# Addendum 8 (2026-12-31 ~19:00 local, pass 12: module smoke on e5b4cb9, PC collisions) - READ FIRST
+
+**The two chats collided on the PC three times in ten minutes (18:42, 18:44, 18:52).** Novak told this (release-audit)
+chat "this one" drives; the LyricsFlow chat kept booting its Riptide build (PR 237, BF 6fd5368) anyway. This chat stopped
+driving at 18:54. A note for the other chat is in bf_demo_work\_READ_ME_OTHER_CHAT_1846.txt. Before any run: blender
+`list_jobs`, and start nothing while a bf_run / bf_boot / bf_lf10_boot job is running.
+
+Done and seen on RF 137e235 / BF e5b4cb9 (4K, test island, Living Skies, sky quality Fast):
+- **Module smoke pass, all 72 modules** on -> screenshot -> off (seq_smoke.json, 820 s, shots\sm_*.jpg, sheets
+  shots\hive\sm0-2.jpg): no crash, no ERR line, game log clean, modules.json back to its state. FPS 96-166 over the run;
+  the only modules under 110: Cyberspace 96, Cute World 102, Bokeh 104, Haze 110. One frame over 100 ms in 13.5 minutes.
+  (`on pvp_coach` is still in the list; the module is gone and the line is ignored.)
+- **Main Menu capture works end to end**: "capture" wrote the six faces (panorama_0..5.tga + .hdr) in 6 s and the title
+  screen showed them after the next start. BUT it was fired by accident in the Hive hub (a stale test.txt line ran when
+  the next world ticked), so **the title screen now shows the Hive hub, and whatever panorama was there before is
+  overwritten**. Seen in that capture: the held item / hand is in the bottom face and there is a smeared vertical band in
+  the middle of the front face. Capture again on the island, with the hand hidden, and look for that band.
+- The atmosphere note reads "Cloud Sea - from your next world, or the next time you connect to a server" (seen).
+- Hive hub on this build, Living Sky: 149-179 FPS.
+
+NOT verified (game was closed under the run): **BF 7b2f5f1, sky follows the block look really loaded**, on Hive.
+Check: sky mode 1, connect, lobby, `set sky mode 2`, next lobby / game -> sky must stay Cloud Sea over Cloud Sea blocks
+and the log must say "latest block shader open got CloudSea"; reconnect -> Novak Glass for both. Also look at the case
+mode 0 (pack off) -> 1 on a server: no pack open was served, so BF reports the chosen look and the Cloud Sea sky may
+draw over vanilla blocks.
+
+bf_run.py: a `test` step whose put fails ("put FAILED test.txt") leaves the OLD test.txt in config, and it runs when the
+next world ticks - that is how the capture fired on Hive. test.txt is only read inside a world. Look for "put FAILED" in
+the seq log and move a leftover config\test.txt into config\_to_delete before joining anything.
+
+PC state when this chat stopped: the other chat's bf_lf10_boot was running with BF 6fd5368. modules.json sky.mode is 1
+(Cloud Sea; it was 0) - set by this chat at 18:52 and not put back. Backup from before the smoke pass:
+modules.json.bak-1231-1830-presmoke2. A desktop right-click menu may have been left open (a click landed after the game closed).
+
+Still open for the beta (nothing below changed this pass): installer never run against the real instance + version string
+0.2.0; LyricsForge timing with real music (syncOffsetMs +1600 in his file); LyricsFlow 1.0 leftovers (YT Music /
+SoundCloud sources, seven new fonts one by one, the ten new skies on Hive) ; Novak Glass at Performance 108-120 FPS on
+Hive (its own block shader); Living Sky shades pixels the world covers (Fast 233 / Balanced 148 / Sharp 84); hints for the
+enter / exit animation names; 2 skipped World FX frames in 2.5 min on the Hive hub; the packs (another chat).
 # Addendum 8 (2026-12-31 ~19:20 local, LyricsFlow 1.0 chat, second round) - READ FIRST
 - PC: BF test build e05363b from `lf10/riptide` is installed and running (same code as main after PR #237; copy:
   bf_demo_work\BedrockForgeCore.e05363b.dll; the main build before it: BedrockForgeCore.e5b4cb9.dll). RF 137e235
