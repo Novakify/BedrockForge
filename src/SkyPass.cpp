@@ -845,8 +845,13 @@ struct GamePso {
     ComPtr<ID3D12PipelineState>  picture;     // sky kind, own root signature
     ComPtr<ID3D12PipelineState>  weather;     // clouds kind, game root signature + the clouds' depth test
     bool                         failed = false;
+    bool                         late   = false; // Living Sky drawn after the blocks: depth-tested like the Vibrant Visuals dome
 };
 std::mutex                                              gPsoMutex;
+std::unordered_map<ID3D12PipelineState*, ComPtr<ID3D12RootSignature>> gRootOf;   // every game pipeline's root signature (gPsoMutex)
+std::atomic<int>  gTerrRev{-1};      // the blocks' depth test: 1 reversed (greater), 0 normal (less); -1 not seen yet
+std::atomic<int>  gLateSky{1};       // Living Sky after the blocks (config/latesky.txt: 0 = off)
+std::atomic<int>  gLateMiss{0};
 std::unordered_map<ID3D12PipelineState*, GamePso>       gGame;
 std::atomic<long>                                       gInjected{0}, gHidden{0}, gSkipped{0};
 
@@ -933,7 +938,7 @@ bool makeGamePsos(ID3D12Device* dev, GamePso& g) {
         d.RasterizerState.DepthClipEnable = FALSE;
         d.DepthStencilState.DepthEnable   = FALSE;
         d.DepthStencilState.StencilEnable = FALSE;
-        if (g.vv) vvDepth(d, g);
+        if (g.vv || g.late) vvDepth(d, g);
         d.PrimitiveTopologyType           = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         d.NumRenderTargets                = g.numRt;
         for (UINT i = 0; i < g.numRt; ++i) d.RTVFormats[i] = g.rtv[i];
@@ -1458,6 +1463,7 @@ std::string psoKey(GamePso const& g, int which) {
     put(&g.dss, sizeof g.dss);
     put(&g.vv, sizeof g.vv);
     put(&g.farZ, sizeof g.farZ);
+    put(&g.late, sizeof g.late);
     return k;
 }
 std::mutex                                                   gDerMutex;
@@ -1647,8 +1653,15 @@ void notePso(ID3D12PipelineState* pso, int kind, D3D12_GRAPHICS_PIPELINE_STATE_D
     g.farZ   = (d.DepthStencilState.DepthFunc == D3D12_COMPARISON_FUNC_GREATER || d.DepthStencilState.DepthFunc == D3D12_COMPARISON_FUNC_GREATER_EQUAL)
                    ? 0.0f : 1.0f;
     if (kind > 0 && kind < 7) ++gTagged[kind];
+    if (kind == Terrain && d.DepthStencilState.DepthEnable && d.DepthStencilState.DepthWriteMask == D3D12_DEPTH_WRITE_MASK_ALL)
+        gTerrRev.store(g.farZ == 0.0f ? 1 : 0, std::memory_order_relaxed);
     std::lock_guard l(gPsoMutex);
     gGame[pso] = std::move(g);
+}
+void notePsoRoot(ID3D12PipelineState* pso, ID3D12RootSignature* root) {
+    if (!pso) return;
+    std::lock_guard l(gPsoMutex);
+    gRootOf[pso] = root;
 }
 
 void forgetPso(ID3D12PipelineState* pso) {
@@ -1656,6 +1669,7 @@ void forgetPso(ID3D12PipelineState* pso) {
     //  dead sky / cloud pipeline's address was treated as the sky: our dome and the World FX pass were drawn on its draws)
     static std::vector<GamePso> old;   // kept: their root signatures stay alive (keys of the derived-pipeline cache)
     std::lock_guard l(gPsoMutex);
+    gRootOf.erase(pso);
     auto it = gGame.find(pso);
     if (it == gGame.end()) return;
     old.push_back(std::move(it->second));
@@ -2341,6 +2355,19 @@ static void deckOf(MatchFrame const& m, float& y, float& cx, float& cz) {
 bool drawWorldSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls);
 void followLoadedAtmosphere();
 void domeFallback(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls);
+static bool drawLivingSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12Device* devRaw, GamePso const& g,
+                          ID3D12PipelineState* domePso, ID3D12PipelineState* quadPso);
+static void warmEffects(ID3D12Device* devRaw, GamePso const& g) {
+    ComPtr<ID3D12Device> dev(devRaw);
+    // [No first-use wait, 2026-12-29] the effects' pipelines are built here, in the background, while the world is
+    // simply being played - not when an effect is first switched on. (The full atmos pass takes the GPU driver about
+    // ten seconds to build: the storm only darkened ~10 s after it was switched on, Cyberspace's start-up came ~13 s
+    // late.) One after another, smallest first, so a worker is never building more than one.
+    if (!g.vv && g.numRt >= 1) {
+        static const int warm[] = {23, 28, 29, 31, 19, 9, 22};
+        for (int w : warm) if (!derived(dev.Get(), g, w)) break;
+    }
+}
 bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls) {
     if (gWorldSky.load(std::memory_order_relaxed)) {
         bool const r = drawWorldSky(list, st, calls);
@@ -2363,15 +2390,76 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
     }
     domePso = derived(dev.Get(), g, 0);
     quadPso = derived(dev.Get(), g, 1);
-    // [No first-use wait, 2026-12-29] the effects' pipelines are built here, in the background, while the world is
-    // simply being played - not when an effect is first switched on. (The full atmos pass takes the GPU driver about
-    // ten seconds to build: the storm only darkened ~10 s after it was switched on, Cyberspace's start-up came ~13 s
-    // late.) One after another, smallest first, so a worker is never building more than one.
-    if (!g.vv && g.numRt >= 1) {
-        static const int warm[] = {23, 28, 29, 31, 19, 9, 22};
-        for (int w : warm) if (!derived(dev.Get(), g, w)) break;
-    }
+    warmEffects(dev.Get(), g);
     if (!domePso || !quadPso) { ++gSkipped; setStage2("preparing the sky pipeline (built in the background)"); return false; }
+    return drawLivingSky(list, st, calls, dev.Get(), g, domePso, quadPso);
+}
+
+// [Living Sky after the blocks, 2026-12-31] The dome used to be drawn where the game draws its sky: before the world,
+// on every pixel of the screen, and the world was then drawn over most of them (4K test island: Fast 233 / Balanced
+// 148 / Sharp 84 FPS). Now the game's sky draw only marks the list; the dome is drawn right before the first draw
+// that is neither a block nor a hidden sun / moon / star - with a depth test, so only the pixels no block covered are
+// shaded. Players, water, particles and clouds come after it exactly as before. If blocks are not drawn first on that
+// list (or the list ends), the dome simply lands earlier: the old picture at the old cost.
+bool lateG(ID3D12PipelineState* skyPso, GamePso& g) {
+    int const rev = gTerrRev.load(std::memory_order_relaxed);
+    if (rev < 0) return false;
+    {
+        std::lock_guard l(gPsoMutex);
+        auto it = gGame.find(skyPso);
+        if (it == gGame.end() || it->second.failed) return false;
+        g = it->second;
+    }
+    if (g.vv || g.dsv == DXGI_FORMAT_UNKNOWN || g.numRt < 1) return false;
+    g.late = true;
+    g.farZ = rev ? 0.0f : 1.0f;
+    g.dss  = {};
+    g.dss.DepthEnable = TRUE;
+    g.dss.DepthFunc   = rev ? D3D12_COMPARISON_FUNC_GREATER : D3D12_COMPARISON_FUNC_LESS;
+    return true;
+}
+bool deferGameSky(ID3D12GraphicsCommandList* list, ID3D12PipelineState* skyPso) {
+    if (!gLateSky.load(std::memory_order_relaxed) || gWorldSky.load(std::memory_order_relaxed) || wantRoot() || rf::pano::capturing()) return false;
+    GamePso g;
+    if (!lateG(skyPso, g)) return false;
+    ComPtr<ID3D12Device> dev;
+    if (FAILED(list->GetDevice(IID_PPV_ARGS(&dev)))) return false;
+    auto copy = bfCopy();
+    if (!copy) return false;
+    ID3D12PipelineState* const a = derived(dev.Get(), g, 0);
+    ID3D12PipelineState* const b = derived(dev.Get(), g, 1);
+    return a && b;   // until they are built the dome is drawn in the sky's place, as before
+}
+bool lateGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12PipelineState* skyPso) {
+    GamePso g;
+    if (!lateG(skyPso, g)) return false;
+    {   // our pipeline was built on the sky's root signature: the draw we go in front of must use the same one
+        std::lock_guard l(gPsoMutex);
+        auto it = gRootOf.find(st.pso);
+        if (!st.pso || it == gRootOf.end() || it->second.Get() != g.root.Get()) {
+            if (gLateMiss.fetch_add(1) + 1 >= 3 && gLateSky.exchange(0))
+                ll_shim::warn("[RF] Living Sky after the blocks: the next draw uses another root signature - back to drawing it in the sky's place");
+            return false;
+        }
+    }
+    ComPtr<ID3D12Device> dev;
+    if (FAILED(list->GetDevice(IID_PPV_ARGS(&dev)))) return false;
+    {   // the effects' pipelines keep warming from the plain sky state, as in afterGameSky
+        GamePso plain;
+        bool    have = false;
+        { std::lock_guard l(gPsoMutex); if (auto it = gGame.find(skyPso); it != gGame.end()) { plain = it->second; have = true; } }
+        if (have) warmEffects(dev.Get(), plain);
+    }
+    ID3D12PipelineState* const domePso = derived(dev.Get(), g, 0);
+    ID3D12PipelineState* const quadPso = derived(dev.Get(), g, 1);
+    if (!domePso || !quadPso) { ++gSkipped; return false; }
+    if (!st.nVb || !st.vb || !st.haveTopo) { ++gSkipped; return false; }
+    return drawLivingSky(list, st, calls, dev.Get(), g, domePso, quadPso);
+}
+
+static bool drawLivingSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12Device* devRaw, GamePso const& g,
+                          ID3D12PipelineState* domePso, ID3D12PipelineState* quadPso) {
+    ComPtr<ID3D12Device> dev(devRaw);
     {
         static std::mutex ringMutex;
         std::lock_guard   l(ringMutex);
@@ -2384,7 +2472,7 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
     h.size     = sizeof h;
     uint32_t n = copy(&h, host.data(), kMaxVerts);
     if (!h.active) return false;
-    if (h.picture) return drawPicture(list, st, calls, dev.Get(), g, h);
+    if (h.picture) return g.late ? false : drawPicture(list, st, calls, dev.Get(), g, h);
 
     CamB cam = pickCam(h);
     UINT slot;
@@ -2403,7 +2491,7 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
         std::memcpy(v.f, cam.f, 12); std::memcpy(v.r, cam.r, 12); std::memcpy(v.u, cam.u, 12);
         v.txy[0] = cam.tx; v.txy[1] = cam.ty;
         v.info[0] = h.info[0]; v.info[1] = h.info[1]; v.info[2] = h.info[2]; v.info[3] = h.info[3]; // w: music pulse
-        v.extra[0] = g.vv ? g.farZ : 1.0f; v.extra[1] = g.vv ? gUi.vvGain : 1.0f; v.extra[2] = g.vv ? 1.0f : 0.0f; v.extra[3] = 0;
+        v.extra[0] = (g.vv || g.late) ? g.farZ : 1.0f; v.extra[1] = g.vv ? gUi.vvGain : 1.0f; v.extra[2] = g.vv ? 1.0f : 0.0f; v.extra[3] = 0;
     }
     // sky-layer quads only (stars, constellations, shooting stars, lightning); weather needs depth: not here yet
     QuadVert* qv  = reinterpret_cast<QuadVert*>(base + 3 * sizeof(DomeVert));
@@ -2418,7 +2506,7 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
             v.col = s.color;
             std::memcpy(v.f, cam.f, 12); std::memcpy(v.r, cam.r, 12); std::memcpy(v.u, cam.u, 12);
             v.txy[0] = cam.tx; v.txy[1] = cam.ty;
-            v.extra[0] = g.vv ? g.farZ : 1.0f; v.extra[1] = g.vv ? gUi.vvGain : 1.0f; v.extra[2] = g.vv ? 1.0f : 0.0f; v.extra[3] = 0;
+            v.extra[0] = (g.vv || g.late) ? g.farZ : 1.0f; v.extra[1] = g.vv ? gUi.vvGain : 1.0f; v.extra[2] = g.vv ? 1.0f : 0.0f; v.extra[3] = 0;
         }
     }
     D3D12_GPU_VIRTUAL_ADDRESS gpu = gRing[slot]->GetGPUVirtualAddress();
@@ -2887,6 +2975,11 @@ void pollBench() {
         int v = -1;
         if (std::filesystem::exists(bf, ec)) { std::ifstream bi(bf); if (!(bi >> v)) v = -1; }
         gBlockResPin.store(std::clamp(v, -1, 2), std::memory_order_relaxed);
+        auto const lf = logDir.parent_path().parent_path() / "config" / "latesky.txt";
+        static int lateWas = -2;
+        int lv = -1;
+        if (std::filesystem::exists(lf, ec)) { std::ifstream li(lf); if (!(li >> lv)) lv = -1; }
+        if (lv != lateWas) { lateWas = lv; if (lv >= 0) { gLateSky.store(lv ? 1 : 0); gLateMiss = 0; } }
     }
     auto const f = logDir.parent_path().parent_path() / "config" / "wfxbench.txt";
     if (!std::filesystem::exists(f, ec)) return;

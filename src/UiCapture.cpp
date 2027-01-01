@@ -411,6 +411,7 @@ HRESULT STDMETHODCALLTYPE createGpsHook(ID3D12Device* d, D3D12_GRAPHICS_PIPELINE
             ID3D12PipelineState* gp = nullptr;
             if (SUCCEEDED(static_cast<IUnknown*>(*out)->QueryInterface(IID_PPV_ARGS(&gp))) && gp) {
                 rf::glassarmor::notePso(gp, *desc, h);
+                rf::sky::notePsoRoot(gp, desc->pRootSignature);
                 gp->Release(); // only used as a key
             }
         }
@@ -479,6 +480,7 @@ struct SkyLS {
     bool                 bound = false;  // ... and that it did (a reset list keeps nothing)
     bool                 terr  = false;  // blocks were drawn on this list since its targets / last depth clear
     int                  rate  = 0;      // the coarse shading rate we set on this list for block draws (0 = none)
+    ID3D12PipelineState* late  = nullptr; // Living Sky owed to this list: the game's sky pipeline it was deferred from
 };
 std::mutex                                                        gSkyMutex; // only on a thread-local cache miss
 std::unordered_map<ID3D12GraphicsCommandList*, std::unique_ptr<SkyLS>> gSkyReg;
@@ -544,10 +546,12 @@ void gaNoteTopo(ID3D12GraphicsCommandList* l, D3D12_PRIMITIVE_TOPOLOGY t);
 void gaNoteVb(ID3D12GraphicsCommandList* l, UINT start, UINT n, D3D12_VERTEX_BUFFER_VIEW const* v);
 void gaNoteIb(ID3D12GraphicsCommandList* l, D3D12_INDEX_BUFFER_VIEW const* v);
 void leaveWorld(ID3D12GraphicsCommandList* list);
+void lateSky(ID3D12GraphicsCommandList* list, SkyLS* s);
 void STDMETHODCALLTYPE omSetHook(ID3D12GraphicsCommandList* list, UINT n, D3D12_CPU_DESCRIPTOR_HANDLE const* rts, BOOL single,
                                  D3D12_CPU_DESCRIPTOR_HANDLE const* ds) {
     if (!gInSnapshot && rf::sky::wanted()) {
         SkyLS* s = skyLS(list);
+        if (s->late) lateSky(list, s);
         skyRate(list, s, 0);
         size_t const nrt = n > 0 && rts ? rts[0].ptr : 0, nds = ds ? ds->ptr : 0;
         if (s->terr && s->bound && (s->rt != nrt || s->ds != nds)) { rf::sky::noteLeave(0); leaveWorld(list); }   // the game leaves the world's targets
@@ -652,7 +656,7 @@ void STDMETHODCALLTYPE createSrvHook(ID3D12Device* d, ID3D12Resource* r, D3D12_S
     rf::glassarmor::noteSrv(h.ptr, r); // always: textures make their SRVs once, long before a capture
 }
 HRESULT STDMETHODCALLTYPE closeHook(ID3D12GraphicsCommandList* list) {
-    if (rf::sky::wanted()) { SkyLS* s = skyLS(list); skyRate(list, s, 0); if (s->terr && s->bound) { rf::sky::noteLeave(2); leaveWorld(list); } s->terr = false; s->bound = false; }
+    if (rf::sky::wanted()) { SkyLS* s = skyLS(list); if (s->late) lateSky(list, s); skyRate(list, s, 0); if (s->terr && s->bound) { rf::sky::noteLeave(2); leaveWorld(list); } s->terr = false; s->bound = false; }
     if (gaOn()) gaFlush(list); // the actor pass often ends the list: replay the held-back armor while its targets are bound
     HRESULT const hr = reinterpret_cast<Close_t>(gOrig[25])(list);
     rf::glassarmor::listClosed(list);
@@ -943,6 +947,26 @@ void leaveWorld(ID3D12GraphicsCommandList* list) {
     gInSnapshot = false;
 }
 
+// [Living Sky after the blocks] the dome owed to this list is drawn now, in front of whatever the game does next
+void lateSky(ID3D12GraphicsCommandList* list, SkyLS* s) {
+    ID3D12PipelineState* const sky = s->late;
+    s->late = nullptr;
+    if (!sky || gInSnapshot) return;
+    skyRate(list, s, 0);
+    rf::sky::GameState st;
+    st.pso       = s->pso;
+    st.haveTopo  = s->ia.haveTopo;
+    st.topo      = int(s->ia.topo);
+    st.nVb       = s->ia.nVb;
+    st.vb        = s->ia.vb;
+    st.rootKnown = rootKnown(list);
+    rf::sky::Calls c{&origSetPso, &origTopo, &origVb, &origDraw, &origSetHeaps, &origSetRootSig, &origSetTable, &origSetConsts, &restoreRoot};
+    c.setRts = &origSetRts;
+    gInSnapshot = true;
+    rf::sky::lateGameSky(list, st, c, sky);
+    gInSnapshot = false;
+}
+
 /// 0 = normal draw, 1 = skip it (vanilla sun / moon / stars), 2 = draw it, then our dome,
 /// 3 = clouds: draw them (unless hidden), then our weather particles (depth-tested against the terrain there)
 int skyDrawKind(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa& ia, bool& drawOrig) {
@@ -955,6 +979,7 @@ int skyDrawKind(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa&
     if (k < 0) { k = rf::sky::kindOf(pso); s->kind = k; } // cold path: a draw beat setPso's cache fill
     if (k == rf::sky::Terrain) { rf::sky::noteTerrainDraw(); if (s->bound) s->terr = true; return 0; }
     if (s->rate) skyRate(list, s, 0);   // (a draw that is not a block draw never runs coarse)
+    if (s->late && k != rf::sky::Hide && k != rf::sky::Dome) lateSky(list, s);   // the first draw after the blocks: the Living Sky goes in front of it
     if (k == rf::sky::Rain) { if (rf::sky::hideGameRain()) { drawOrig = false; return 1; } return 0; }   // the game's own rain / snow under our Weather
     bool const rep = rf::sky::replacing();   // false: only the motion blur wants the pass - the game's own sky stays as it is
     if (!rep && k != rf::sky::Clouds) return 0;
@@ -983,6 +1008,7 @@ void afterSky(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa co
     c.setRts = &origSetRts;
     gInSnapshot = true; // our calls bypass the hooks anyway; keep onDraw etc. out of it
     auto const t0 = std::chrono::steady_clock::now();
+    if (kind == 2 && rf::sky::deferGameSky(list, st.pso)) { skyLS(list)->late = st.pso; gInSnapshot = false; return; }
     if (kind == 2) rf::sky::afterGameSky(list, st, c);
     else rf::sky::afterGameClouds(list, st, c);
     gInSnapshot = false;
@@ -1002,6 +1028,7 @@ void STDMETHODCALLTYPE clearDsvHook(ID3D12GraphicsCommandList* list, D3D12_CPU_D
     // the list that drew the world clears its depth (before the hand): the world is complete on it - the pass goes here
     if (!gInSnapshot && (flags & D3D12_CLEAR_FLAG_DEPTH) && rf::sky::wanted()) {
         SkyLS* s = skyLS(list);
+        if (s->late) lateSky(list, s);
         skyRate(list, s, 0);
         if (s->terr && s->bound) { rf::sky::noteLeave(1); leaveWorld(list); }
     }
