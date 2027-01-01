@@ -2424,7 +2424,7 @@ bool deferGameSky(ID3D12GraphicsCommandList* list, ID3D12PipelineState* skyPso) 
     static std::atomic<int> said{-1};
     GamePso g;
     ComPtr<ID3D12Device> dev;
-    int why = !gLateSky.load(std::memory_order_relaxed) ? 1 : gWorldSky.load(std::memory_order_relaxed) ? 2 : wantRoot() ? 3 : rf::pano::capturing() ? 4 : lateG(skyPso, g);
+    int why = !gLateSky.load(std::memory_order_relaxed) ? 1 : gWorldSky.load(std::memory_order_relaxed) ? 2 : gPictureOn.load(std::memory_order_relaxed) ? 3 : rf::pano::capturing() ? 4 : lateG(skyPso, g);
     if (!why && FAILED(list->GetDevice(IID_PPV_ARGS(&dev)))) why = 10;
     if (!why && !bfCopy()) why = 11;
     if (!why) {
