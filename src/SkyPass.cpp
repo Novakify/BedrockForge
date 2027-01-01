@@ -2401,38 +2401,47 @@ bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
 // that is neither a block nor a hidden sun / moon / star - with a depth test, so only the pixels no block covered are
 // shaded. Players, water, particles and clouds come after it exactly as before. If blocks are not drawn first on that
 // list (or the list ends), the dome simply lands earlier: the old picture at the old cost.
-bool lateG(ID3D12PipelineState* skyPso, GamePso& g) {
+int lateG(ID3D12PipelineState* skyPso, GamePso& g) {   // 0 = ok, else why not (logged when it changes)
     int const rev = gTerrRev.load(std::memory_order_relaxed);
-    if (rev < 0) return false;
+    if (rev < 0) return 5;
     {
         std::lock_guard l(gPsoMutex);
         auto it = gGame.find(skyPso);
-        if (it == gGame.end() || it->second.failed) return false;
+        if (it == gGame.end() || it->second.failed) return 6;
         g = it->second;
     }
-    if (g.vv || g.dsv == DXGI_FORMAT_UNKNOWN || g.numRt < 1) return false;
+    if (g.vv) return 7;
+    if (g.dsv == DXGI_FORMAT_UNKNOWN) return 8;
+    if (g.numRt < 1) return 9;
     g.late = true;
     g.farZ = rev ? 0.0f : 1.0f;
     g.dss  = {};
     g.dss.DepthEnable = TRUE;
     g.dss.DepthFunc   = rev ? D3D12_COMPARISON_FUNC_GREATER : D3D12_COMPARISON_FUNC_LESS;
-    return true;
+    return 0;
 }
 bool deferGameSky(ID3D12GraphicsCommandList* list, ID3D12PipelineState* skyPso) {
-    if (!gLateSky.load(std::memory_order_relaxed) || gWorldSky.load(std::memory_order_relaxed) || wantRoot() || rf::pano::capturing()) return false;
+    static std::atomic<int> said{-1};
     GamePso g;
-    if (!lateG(skyPso, g)) return false;
     ComPtr<ID3D12Device> dev;
-    if (FAILED(list->GetDevice(IID_PPV_ARGS(&dev)))) return false;
-    auto copy = bfCopy();
-    if (!copy) return false;
-    ID3D12PipelineState* const a = derived(dev.Get(), g, 0);
-    ID3D12PipelineState* const b = derived(dev.Get(), g, 1);
-    return a && b;   // until they are built the dome is drawn in the sky's place, as before
+    int why = !gLateSky.load(std::memory_order_relaxed) ? 1 : gWorldSky.load(std::memory_order_relaxed) ? 2 : wantRoot() ? 3 : rf::pano::capturing() ? 4 : lateG(skyPso, g);
+    if (!why && FAILED(list->GetDevice(IID_PPV_ARGS(&dev)))) why = 10;
+    if (!why && !bfCopy()) why = 11;
+    if (!why) {
+        ID3D12PipelineState* const a = derived(dev.Get(), g, 0);
+        ID3D12PipelineState* const b = derived(dev.Get(), g, 1);
+        if (!a || !b) why = 12;   // until they are built the dome is drawn in the sky's place, as before
+    }
+    if (said.exchange(why) != why) {
+        static char const* const nm[] = {"on", "switched off", "a World FX sky is on", "My picture is on", "menu capture", "no block pipeline seen yet", "the sky pipeline is unknown",
+                                         "Vibrant Visuals", "the sky pipeline has no depth format", "no render target", "no device", "no sky data", "its pipelines are being built"};
+        ll_shim::info(std::string("[RF] Living Sky after the blocks: ") + nm[std::clamp(why, 0, 12)]);
+    }
+    return why == 0;
 }
 bool lateGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12PipelineState* skyPso) {
     GamePso g;
-    if (!lateG(skyPso, g)) return false;
+    if (lateG(skyPso, g)) return false;
     {   // our pipeline was built on the sky's root signature: the draw we go in front of must use the same one
         std::lock_guard l(gPsoMutex);
         auto it = gRootOf.find(st.pso);
