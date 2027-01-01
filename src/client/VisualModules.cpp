@@ -407,7 +407,7 @@ LL_TYPE_INSTANCE_HOOK(BfRiptideRainHook, ll::memory::HookPriority::Normal, Actor
             bool rain = m->flag("always", false);
             if (!rain) {
                 auto& w = entity.getDimension().mWeather;
-                rain = *w && float(*(*w)->mRainLevel) > 0.02f;
+                rain = w && w->mRainLevel > 0.02f;
             }
             ::MatrixStack& st = *ctx.mScreenContext.camera.worldMatrixStack;
             if (rain && !st.stack->empty()) {
