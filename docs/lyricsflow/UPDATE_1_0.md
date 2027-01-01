@@ -76,3 +76,10 @@ stars 1.2 + shooting stars, `aquarell` 0xE6C8E8 / 0xFFE4D2 + petals, several top
   syne were seen in the first round). Japanese lines fall back to the CJK face, as before. Note for the next test:
   the silent demo only produced lyrics for Flamingo; "Rick Astley - Never Gonna Give You Up" showed no lines at all
   (not looked into - lookup or cache).
+- **Hive hub pass** (2026-12-31 ~20:43 local, BF db25516 main + RF b2a90fb, seq_lf10_hive.json, shots\hive\lf_*.jpg):
+  sky mode 0 + "More skies" 34..43, 7 s each: every shot shows a LyricsFlow 1.0 sky over the hub (vortex, crystal,
+  fireworks, biolume, meteor shower plain to see; with a 7 s gap some shots still show the sky before, so not all
+  ten are matched one to one). Flamingo demo in Yesteryear drew in the sky. 107-183 FPS, no ERR line in the game log.
+  Riptide in Rain switched on there changes nothing, as expected: BF Cosmetics is not a global pack (Novak has not
+  said to make it one). Left with sky.mode 2, more 0, riptide off, lyrics off; game on Play > Servers.
+  Not done: a Hive game (only the hub), video capture.
