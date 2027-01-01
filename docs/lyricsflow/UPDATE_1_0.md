@@ -71,3 +71,8 @@ stars 1.2 + shooting stars, `aquarell` 0xE6C8E8 / 0xFFE4D2 + petals, several top
   SoundCloud) - in game: choice 4 wrote `"source": "YTMUSIC"` to lyricsflow.json, 0 wrote `"ANY"`. Not checked with
   the apps themselves playing.
 - The ten 1.0 skies are in the Sky module Shuffle pool (Novak asked; PR #238).
+- **All nine 1.0 fonts seen in game** (BF e05363b, Flamingo demo at 66.5 s, speed 0.3, autoFont off): courgette, damion,
+  marck, norican, quicksand, yellowtail, yesteryear drawn in their own face on the English lines (grandhotel and
+  syne were seen in the first round). Japanese lines fall back to the CJK face, as before. Note for the next test:
+  the silent demo only produced lyrics for Flamingo; "Rick Astley - Never Gonna Give You Up" showed no lines at all
+  (not looked into - lookup or cache).
