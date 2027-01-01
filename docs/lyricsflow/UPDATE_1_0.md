@@ -29,8 +29,6 @@ model, parsers, word timing and title cleaning are the ones LyricsForge already 
 - Keys / CPS on screen, corner music player, Lyrics on/off, Snow with any sky, the 2.2 skies, YT Music naming.
 
 ## In 1.0, not ported
-- **Riptide in rain** (every player model spins like a riptide throw while it rains): needs a hook on the player
-  model's render transform that does not exist yet; not written blind four days before the beta.
 - Five cosmetic slots / the hat list / cosmetics sharing (ntfy.sh): Bedrock Forge has its own cosmetics.
 - Spotify Web API login + tutorial: Windows media session is used instead.
 - "Game settings" on the Performance page (render distance, max FPS, clouds, particles, entity shadows, VSync): Java
@@ -57,3 +55,19 @@ stars 1.2 + shooting stars, `aquarell` 0xE6C8E8 / 0xFFE4D2 + petals, several top
 - Crosshair: X, Square and Rainbow (white -> green between two grabs 1.2 s apart) draw.
 - NOT checked in game: YT Music / SoundCloud as sources (nothing in the panel picks a source; unit tests only), the
   seven other new fonts one by one, the new skies on Hive, the new skies' cost against each other.
+
+## Second round (2026-12-31 evening): Riptide in Rain, source picker, shuffle
+- **Riptide in Rain** (module `riptide_rain`, Visual, off by default; "Also without rain", spin speed). How it is built:
+  `packs/BFCosmetics/animations/bf_riptide.animation.json` redefines `animation.humanoid.base_pose` with a `root` bone
+  turn and offset read from `v.bf_rx / bf_ry / bf_rz / bf_py / bf_pz` (`?? 0`, so nothing moves without the client);
+  Modules.cpp writes those on every player each frame while the module is on and it rains (`Dimension::mWeather`
+  rain level). Head first = tilt +90, bone order x-y-z, z offset `+c sin(tilt)` (all three seen in game from a top
+  view; build e05363b: chest stays over the feet, dry = standing, `/weather rain` = spinning, clear = standing
+  again). **Needs the BF Cosmetics pack on**, like No Hands. First person is untouched (that state does not play
+  base_pose). Not checked: other players (nobody else in the test world), Hive, the inventory doll.
+  - Dead end, do not retry: a hook on `ActorRenderDispatcher::render` (6-argument overload) that edited the top of
+    `camera.worldMatrixStack` ran once a frame for the player (pos / camera / rot all 0) and changed nothing on screen.
+- **"Music from"** choice on the LyricsForge module (Any app, Spotify, Browser / YouTube, Apple Music, YT Music,
+  SoundCloud) - in game: choice 4 wrote `"source": "YTMUSIC"` to lyricsflow.json, 0 wrote `"ANY"`. Not checked with
+  the apps themselves playing.
+- The ten 1.0 skies are in the Sky module Shuffle pool (Novak asked; PR #238).

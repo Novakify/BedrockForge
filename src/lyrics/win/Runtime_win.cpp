@@ -2197,8 +2197,25 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
     auto& m = bedrock_forge::client::Registry::get().add("lyricsflow", "LyricsForge", bedrock_forge::client::Category::Visual,
                                                          "Synced song lyrics in the world (port of LyricsFlow by 374m) - PREVIEW, untested in game");
     m.toggleSetting("player_only", "Player only (just your music: no lyrics, sky or Director)", false);
+    // LyricsFlow 1.0 sources (YT Music, SoundCloud) + the ones we had: which app LyricsForge listens to
+    m.choice("source", "Music from", {"Any app", "Spotify", "Browser / YouTube", "Apple Music", "YT Music", "SoundCloud"}, 0);
     m.hud      = [](bedrock_forge::client::Frame& f) {
         if (auto* me = bedrock_forge::client::Registry::get().find("lyricsflow")) setPlayerOnly(me->flag("player_only", false));
+        if (auto* me = bedrock_forge::client::Registry::get().find("lyricsflow"); me && gS) {   // "Music from": the saved source shows, a new pick is saved
+            static constexpr Source kSrc[] = {Source::Any, Source::Spotify, Source::Youtube, Source::AppleMusic, Source::YtMusic, Source::SoundCloud};
+            static bool seeded = false;
+            if (auto* s = me->setting("source")) {
+                std::lock_guard l(gS->mutex);
+                auto& c = gS->engine.config();
+                if (!seeded) {
+                    seeded = true;
+                    for (int i = 0; i < 6; ++i) if (kSrc[i] == c.source) s->value = float(i);
+                } else if (Source const want = kSrc[std::clamp(int(s->value + 0.5f), 0, 5)]; want != c.source) {
+                    c.source = want;
+                    saveConfig();
+                }
+            }
+        }
         hudFrame(f);
         IClientInstance* menuOn = nullptr;
         {

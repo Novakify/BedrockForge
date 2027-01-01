@@ -1,3 +1,15 @@
+# Addendum 10 (2026-12-31 ~19:30 local, LyricsFlow 1.0 chat, second round) - READ FIRST
+- PC: BF test build e05363b from `lf10/riptide` is installed and running (same code as main after PR #237; copy:
+  bf_demo_work\BedrockForgeCore.e05363b.dll; the main build before it: BedrockForgeCore.e5b4cb9.dll). RF 137e235
+  unchanged. Test island weather was set to rain and back to clear.
+- PC files this chat changed: `development_resource_packs\BF Cosmetics\animations\bf_riptide.animation.json` (new);
+  test island `minecraftWorlds\yfVv8SYn7k0=\world_resource_packs.json` now lists BF Cosmetics (was `[]`, copy beside
+  it: `world_resource_packs.json.before-riptide`). com.mojang is a connected folder for this chat now.
+- MISTAKE to know about: a second "Play" click landed on a world tile and opened the other Creative "My World"
+  (was dated 12/20, underwater spawn). Nothing was run or built there; left with Save & Quit. Its date and thumbnail
+  changed, so it is now the FIRST tile and the test island is the SECOND. Look at the list before clicking.
+- Riptide in Rain, source picker, shuffle: docs/lyricsflow/UPDATE_1_0.md "Second round".
+
 # Addendum 9 (2026-12-31 ~19:25 local, pass 12b: block-swap fix seen on Hive) - READ FIRST
 
 Run in a quiet window of the other chat (its Riptide build BF 4501324 was installed; it holds main incl. 7b2f5f1). RF 137e235.
@@ -52,7 +64,6 @@ Still open for the beta (nothing below changed this pass): installer never run a
 SoundCloud sources, seven new fonts one by one, the ten new skies on Hive) ; Novak Glass at Performance 108-120 FPS on
 Hive (its own block shader); Living Sky shades pixels the world covers (Fast 233 / Balanced 148 / Sharp 84); hints for the
 enter / exit animation names; 2 skipped World FX frames in 2.5 min on the Hive hub; the packs (another chat).
-
 # Addendum 7 (2026-12-31 ~18:00 local, LyricsFlow 1.0 chat: installed + tested) - READ FIRST
 
 A second chat (the LyricsFlow 1.0 port) installed builds and ran tests on the PC between 17:34 and 17:57 local while the
