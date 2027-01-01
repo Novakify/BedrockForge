@@ -1,3 +1,18 @@
+# Addendum 9 (2026-12-31 ~19:25 local, pass 12b: block-swap fix seen on Hive) - READ FIRST
+
+Run in a quiet window of the other chat (its Riptide build BF 4501324 was installed; it holds main incl. 7b2f5f1). RF 137e235.
+- **BF 7b2f5f1 verified on Hive.** Connected with Cloud Sea (log: "latest block shader open got CloudSea"), `set sky mode 2`
+  in the hub, went to the BedWars lobby: sky stayed Cloud Sea over Cloud Sea blocks (log: "world look: NovakGlass ... the
+  game's latest block shader open got CloudSea, 34 s ago"). Disconnected and connected again: Novak Glass sky AND blocks
+  ("latest block shader open got NovakGlass, 1 s ago", opens 89 -> 161). Shots: shots\hive\s35.jpg, s37.jpg.
+  FPS at Full resolution, 4K: Cloud Sea hub / lobby 90-107, Novak Glass hub 89-110.
+  Not looked at: pack off (mode 0) -> 1 on a server.
+- **Main Menu panorama captured again on the test island** (Cloud Sea sunset, 19:17); it shows behind the Play screen.
+  The title screen itself (hand in the bottom face? band in the front face?) was not looked at.
+- Leaving a server returns to Play > Servers, not to the title screen. The server list order changes between visits:
+  screenshot before clicking a row.
+- PC state: game on Play > Servers, sky.mode 0 (Living Skies, pack off), BF 4501324 (the other chat's), no test.txt left.
+
 # Addendum 8 (2026-12-31 ~19:00 local, pass 12: module smoke on e5b4cb9, PC collisions) - READ FIRST
 
 **The two chats collided on the PC three times in ten minutes (18:42, 18:44, 18:52).** Novak told this (release-audit)
