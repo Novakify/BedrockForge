@@ -50,9 +50,6 @@ void forgetPso(ID3D12PipelineState* pso); // a pipeline was just created at this
 void noteTerrainDraw();
 float novakMatchK();
 float cloudSeaMatchK(); // Cloud Sea on: how far the match is (0..1); -1 off   // Novak Glass on: how far the match is (0 the start .. 1 the endgame, from the living sky); -1 off                // a block draw went into the world (lock-free)
-bool deferGameSky(ID3D12GraphicsCommandList* list, ID3D12PipelineState* skyPso);   // Living Sky: draw it after the blocks this frame (its pipelines are ready)
-bool lateGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12PipelineState* skyPso);
-void notePsoRoot(ID3D12PipelineState* pso, ID3D12RootSignature* root);
 int  terrainRate();                    // Cloud Sea / Novak Glass "Look resolution": the shading rate for the game's block draws (0 full, 1 = 2x1, 2 = 2x2)
 bool wanted();                         // a LyricsFlow sky is active: UiCapture tracks list state + calls us
 bool replacing();                      // a sky of ours takes the game's place (wanted() is also true for the motion blur alone)
@@ -82,6 +79,9 @@ struct Calls { // the ORIGINAL list functions (no hooks, so the tracked game sta
     void (*restoreRoot)(ID3D12GraphicsCommandList*);
     void (*setRts)(ID3D12GraphicsCommandList*, size_t rt, size_t ds) = nullptr; // OMSetRenderTargets, one target (unhooked)
 };
+bool deferGameSky(ID3D12GraphicsCommandList* list, ID3D12PipelineState* skyPso);   // Living Sky: draw it after the blocks this frame (its pipelines are ready)
+bool lateGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, ID3D12PipelineState* skyPso);
+void notePsoRoot(ID3D12PipelineState* pso, ID3D12RootSignature* root);
 /// Called right after the game drew its sky (kind Dome) on `list`: draws the live dome + sky quads over it and
 /// restores the game's pipeline / topology / vertex buffers. Returns false when it could not (state unknown etc.).
 bool afterGameSky(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls);
