@@ -97,6 +97,7 @@ Map const kAbout = {
 
 // help lines: "<module>/<setting>"; settings not listed are clear from their name
 Map const kHelp = {
+    {"lyricsflow/source", "Which app LyricsForge listens to. Any app follows whatever is playing; pick one if two players fight over it"},
     {"crosshair/style", "The shape of your crosshair"},
     {"crosshair/spread", "Opens up while you walk and jump, closes when you stand still"},
     {"crosshair/kick", "A small bounce every time you swing"},
