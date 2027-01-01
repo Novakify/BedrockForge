@@ -106,6 +106,7 @@ std::atomic<bool> gSkySinceClear{false}, gFxSinceClear{false};
 std::atomic_bool gActive{false};  // BF publishes an active sky (updated every Present)
 std::atomic_bool gPictureOn{false}; // ... and it is "My picture"
 std::atomic<bool> gBlurOnly{false};
+std::atomic<bool> gNoClouds{false};   // Atmos.txt no_clouds (Weather: Hide clouds)
 // [Purxiy] Gold Ink puddles (Fernando 2026-11-19: "every hit adds a puddle that stays a while, different colours,
 // stacking where you keep hitting - a trail of ink after a fight"). RF keeps its own list of puddles (the event ring
 // is shared with jumps and swings and forgets them in a second or two): one per hit, up to 24, each with its seed.
@@ -260,9 +261,9 @@ void pollAtmos() {
         }
     }
     if (!atmosNew) return;
-    if (!atmosThere) { gAtmosOn = false; return; }
+    if (!atmosThere) { gAtmosOn = false; gNoClouds = false; return; }
     AtmosSet a;
-    int skyMode = -1, shuffle = 0, clean = 0;
+    int skyMode = -1, shuffle = 0, clean = 0, noClouds_ = 0;
     std::istringstream in(atmosText);
     std::string   k;
     while (in >> k) {
@@ -275,6 +276,7 @@ void pollAtmos() {
         else if (k == "soft_rate") { int v = -1; in >> v; gUi.softRate = std::clamp(v, -1, 2); }
         else if (k == "sky_fade") { int v = 1; in >> v; gUi.skyFade = v != 0; }
         else if (k == "look_res") { int v = 0; in >> v; gUi.lookRes = std::clamp(v, 0, 2); }
+        else if (k == "no_clouds") in >> noClouds_;
         else if (k == "haze") { int v = 0; in >> v; a.haze = v != 0; }
         else if (k == "mist") { int v = 0; in >> v; a.mist = v != 0; }
         else if (k == "haze_a") rd3(a.hA); else if (k == "haze_b") rd3(a.hB);
@@ -346,6 +348,7 @@ void pollAtmos() {
     a.mDensity = std::clamp(a.mDensity, 0.f, 1.f); a.mHeight = std::clamp(a.mHeight, 2.f, 48.f); a.mClear = std::clamp(a.mClear, 0.f, 32.f);
     if (rf::lab::vvTest()) { a.haze = false; a.mist = false; skyMode = -1; }   // [Lab] VV test: no Haze / Mist tint, Sky module ignored
     gSkyShuffle = shuffle != 0;
+    gNoClouds   = noClouds_ != 0;
     {   // [PvP Lab] clean view: no World FX sky / match FX / haze / mist while it is on; the sky you had comes back after
         static int skyBeforeClean = -1;
         bool const was = rf::lab::clean();
@@ -703,7 +706,13 @@ void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
             static bool was = false;
             gBlurOnly.store(bo, std::memory_order_relaxed);
             if (bo) rf::lyrics::setCameraWanted(true);
-            if (bo != was) { was = bo; rf::worldfx::setTargetsWanted(gWorldSky.load() != 0 || bo); }
+            // Said again every frame while the pass has work, not only when that changes: choosing a sky (applySkyMode, the
+            // F6 panel) says "not wanted" when it is not a World FX sky - and the storm / haze / blur on top of it then
+            // lost the world's targets until the next restart (2027-01-01, "turned it off and back on and now it does not
+            // work"). Until the lists forgot their old targets at Close, it also drew into remembered ones.
+            if (bo || gWorldSky.load() != 0) rf::worldfx::setTargetsWanted(true);
+            else if (bo != was) rf::worldfx::setTargetsWanted(false);
+            was = bo;
         }
         gPictureOn = gActive && h.picture;
         // stage 2 "My picture" needs the decoded panorama even with the preview off
@@ -1680,7 +1689,8 @@ int terrainRate() {
 }
 bool replacing() { return (gUi.replace && gActive.load(std::memory_order_relaxed) && !gBroken) || gWorldSky.load(std::memory_order_relaxed) != 0; }   // a sky of ours takes the game's place
 bool fxOn() { return gWorldSky.load(std::memory_order_relaxed) != 0 || gBlurOnly.load(std::memory_order_relaxed); }                                  // the World FX pass has work (a look, or the blur alone)
-bool wanted() { return replacing() || gBlurOnly.load(std::memory_order_relaxed); }
+bool noClouds() { return gNoClouds.load(std::memory_order_relaxed); }
+bool wanted() { return replacing() || gBlurOnly.load(std::memory_order_relaxed) || noClouds(); }
 bool wantRoot() { return wanted() && (gPictureOn.load(std::memory_order_relaxed) || fxOn()); }
 bool hideClouds() { return gUi.hideClouds || gWorldSky.load(std::memory_order_relaxed) != 0; }
 bool hideGameRain() { return gOwnRain.load(std::memory_order_relaxed) || gStormLive.load(std::memory_order_relaxed); }
@@ -2945,22 +2955,17 @@ bool fxFallbackWanted(ID3D12GraphicsCommandList* /*list*/, size_t dsv) {   // (a
 bool fallbackWorldFx(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls, size_t dsvClear) {
     size_t const wrt = fxPairRt(dsvClear);
     if (!wrt) { ++gDbgFbNo; return false; }
-    // The post-world clear is often the first call on a freshly reset command list: what we remember as "bound" there is
-    // left over from that list's last recording (seen in game: ~60 refusals a second looking down - the flicker). Bind
-    // the world's own targets for the pass, and put back what was remembered afterwards (the game binds its own before
-    // its next draw on a fresh list anyway).
+    // Only on a list the GAME has bound the world's targets on in THIS recording (what a closed list had is forgotten:
+    // UiCapture forgetList). On a fresh list nothing is bound: binding the targets ourselves, and "putting back" the
+    // pipeline that list had in an earlier recording, were the crashes of joining the Hive and of 2027-01-01.
     size_t oldRt = 0, oldDs = 0;
-    bool const hadOld = rf::worldfx::listTargets(list, oldRt, oldDs);
-    if (!calls.setRts) { ++gDbgFbNo; return false; }
-    if (!(hadOld && oldRt == wrt && oldDs == dsvClear)) { ++gDbgStale; return false; }   // binding the world's targets ourselves crashed the driver joining the Hive (twice, even only for pairs the game bound in the last 250 ms) - off until understood
-    calls.setRts(list, wrt, dsvClear);
-    rf::worldfx::onSetRts(list, wrt, dsvClear);
-    size_t const rt0 = wrt;
+    if (!st.pso || !rf::worldfx::listTargets(list, oldRt, oldDs) || oldRt != wrt || oldDs != dsvClear) { ++gDbgStale; return false; }
     GameState s2 = st;
-    s2.pso = gFxPso.load();
-    // At this depth clear the game can be on a fresh command list: targets set, but no viewport or scissor yet (D3D12
-    // starts a list with an empty scissor). Give the pass the whole target; the game sets its own before its next draw.
-    if (ID3D12Resource* rt = rf::uicapture::rtvResourceOf(rt0)) {
+    s2.pso      = gFxPso.load();
+    s2.keyOnly  = true;
+    // At this depth clear the game can have set targets but no viewport or scissor yet (D3D12 starts a list with an empty
+    // scissor). Give the pass the whole target; the game sets its own before its next draw.
+    if (ID3D12Resource* rt = rf::uicapture::rtvResourceOf(wrt)) {
         auto const rd = rt->GetDesc();
         D3D12_VIEWPORT vp{0.0f, 0.0f, float(rd.Width), float(rd.Height), 0.0f, 1.0f};
         D3D12_RECT     sc{0, 0, LONG(rd.Width), LONG(rd.Height)};
@@ -2968,11 +2973,7 @@ bool fallbackWorldFx(ID3D12GraphicsCommandList* list, GameState const& st, Calls
         list->RSSetScissorRects(1, &sc);
     }
     bool const ok = drawWorldFxPassImpl(list, s2, calls);
-    if (hadOld && (oldRt != wrt || oldDs != dsvClear) && seenRecently(oldRt, oldDs, 250)) {   // (a stale leftover is not put back)
-        calls.setRts(list, oldRt, oldDs);
-        rf::worldfx::onSetRts(list, oldRt, oldDs);
-    }
-    if (st.pso) calls.setPso(list, st.pso);         // the game goes on with its own pipeline
+    if (ok) calls.setPso(list, st.pso);             // the game goes on with its own pipeline
     if (st.haveTopo) calls.setTopo(list, st.topo);
     if (ok) ++gDbgFbOk; else ++gDbgFbNo;
     {   // looking-down diagnostics, every ~5 s while the fallback is in use
@@ -3048,6 +3049,23 @@ bool learnWorldPair(size_t rt, size_t ds) {
     if (n.fetch_add(1) < 8) ll_shim::info("[RF] World FX: another world target pair learned (" + std::to_string(ra.Width) + "x" + std::to_string(ra.Height) + ")");
     return true;
 }
+// The pass knows the world's targets and their formats from the cloud draw. With Minecraft's clouds off (Video settings),
+// or before a cloud has been in view, there is none - and there was no storm / haze / blur at all (2027-01-01, "it's not
+// showing up"). The game's own sky draw goes into the same targets with the same formats: good enough to learn from. A
+// pipeline the game has dropped since is not in gGame any more: then the sky's takes its place.
+void noteSkyDraw(ID3D12PipelineState* pso, size_t rt, size_t ds) {
+    if (!pso || !rt || !ds || !fxOn()) return;
+    if (gFxPso.load(std::memory_order_relaxed) == pso && gFxDs.load(std::memory_order_relaxed) == ds && gFxRt.load(std::memory_order_relaxed) == rt) return;
+    if (nowMsSky() - gLastCloudPassMs.load(std::memory_order_relaxed) < 500) return;   // the clouds are teaching it
+    {
+        std::lock_guard l(gPsoMutex);
+        auto it = gGame.find(pso);
+        if (it == gGame.end() || it->second.failed || it->second.vv || it->second.numRt < 1) return;
+    }
+    gFxRt = rt; gFxDs = ds;
+    rememberFxPair(rt, ds);
+    gFxPso = pso;
+}
 bool leaveWorldWanted(size_t rt, size_t ds) {
     if (!rt || !fxOn() || !gFxPso.load(std::memory_order_relaxed)) { ++gLvNoPso; return false; }
     if (gFxSinceClear.load()) { ++gLvDone; return false; }
@@ -3059,6 +3077,7 @@ bool leaveWorldWanted(size_t rt, size_t ds) {
 bool leaveWorldFx(ID3D12GraphicsCommandList* list, GameState const& st, Calls const& calls) {
     GameState s2 = st;
     s2.pso = gFxPso.load();
+    s2.keyOnly = true;
     tGameDrewHere = true;
     bool const ok = drawWorldFxPassImpl(list, s2, calls);
     tGameDrewHere = false;
@@ -3080,6 +3099,7 @@ void domeFallback(ID3D12GraphicsCommandList* list, GameState const& st, Calls co
     if (!rf::worldfx::listTargets(list, rt0, dsv) || rt0 != fxPairRt(dsv)) return;   // only on the world's own targets
     GameState s2 = st;
     s2.pso = gFxPso.load();
+    s2.keyOnly = true;
     if (drawWorldFxPassImpl(list, s2, calls)) { gFxSinceClear = true; ++gDbgDome; }
     static std::atomic<int64_t> lastLog{0};
     if (int64_t const t = nowMsSky(); t - lastLog.load() > 5000) {
@@ -4186,7 +4206,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
     panoGrab();   // [Main Menu] after the clouds, sky and world looks: the panorama is the world as you see it
     statesBack();
     calls.restoreRoot(list);
-    calls.setPso(list, st.pso);
+    if (!st.keyOnly) calls.setPso(list, st.pso);   // (keyOnly: st.pso is a remembered clouds / sky pipeline, maybe freed by now - the caller puts the real one back)
     if (st.haveTopo) calls.setTopo(list, st.topo);
     ++gPassesThisFrame;
     long const n = ++gWfxFrames;

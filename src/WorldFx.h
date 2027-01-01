@@ -38,6 +38,7 @@ void onSetRts(ID3D12GraphicsCommandList* list, size_t rt0, size_t dsv);
 void setTargetsWanted(bool on);
 bool targetsWanted();
 bool listTargets(ID3D12GraphicsCommandList* list, size_t& rt0, size_t& dsv);
+void forgetTargets(ID3D12GraphicsCommandList* list);   // the list closed
 /// Before every game draw while recording.
 void onDraw(ID3D12GraphicsCommandList* list, unsigned count, unsigned instances);
 /// Once per Present (UiCapture::beforeOverlay).

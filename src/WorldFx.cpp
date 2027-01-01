@@ -899,6 +899,10 @@ std::atomic_bool gTargetsWanted{false};
 }
 void setTargetsWanted(bool on) { gTargetsWanted = on; }
 bool targetsWanted() { return gTargetsWanted.load(std::memory_order_relaxed); }
+void forgetTargets(ID3D12GraphicsCommandList* list) {   // the list closed: its next recording starts with no targets
+    std::lock_guard l(gMutex);
+    gListRts.erase(list);
+}
 bool listTargets(ID3D12GraphicsCommandList* list, size_t& rt0, size_t& dsv) {
     std::lock_guard l(gMutex);
     auto it = gListRts.find(list);

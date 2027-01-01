@@ -202,6 +202,19 @@ jobs:
           git add -A && git commit -qm "Build ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" glass-armor-rf-builds
       # World FX (M0 world probe on top of the live RF line): own builds branch, installed RF stays untouched
+      # test-rf/<name> branches: a build to try in the game before anything is merged (branch rf-test-builds, overwritten)
+      - name: Publish a test RF build to rf-test-builds
+        if: startsWith(github.ref, 'refs/heads/test-rf/') && github.event_name == 'push'
+        shell: bash
+        run: |
+          mkdir -p outt && cp -r bin/* outt/ && cp LICENSE NOTICE.md README.md outt/
+          cd outt
+          git init -q -b rf-test-builds
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          echo "Built from ${GITHUB_SHA} (${GITHUB_REF_NAME}) on $(date -u +%F)" > BUILD_INFO.txt
+          git add -A && git commit -qm "Build ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" rf-test-builds
       - name: Publish World FX RF build to worldfx-rf-builds
         if: github.ref == 'refs/heads/worldfx/rf' && github.event_name == 'push'
         shell: bash

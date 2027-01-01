@@ -1885,6 +1885,9 @@ void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, boo
     float puddle = smoothstep(0.48, 0.72, vnoise2(wp.xz * 0.42 + 3.1));
     float wetK = wx1.y * up * smoothstep(wx1.x * 3.0, wx1.x * 1.5, dist);
     float3 skyC = lerp(float3(0.42, 0.48, 0.62), float3(0.03, 0.035, 0.06), night);
+    // (2027-01-01: looking down, the mirror image is above the screen and the puddles showed this plain daylight colour
+    //  instead: flat light grey under a black storm. Under a storm the sky IS its near-black deck, for both puddles.)
+    if (wx0.x > 2.5) skyC = lerp(skyC, float3(0.62, 0.66, 0.72) * 0.05, saturate(wx1.z * 1.2));
     [branch] if (mirror) {
         float3 r = reflect(rd, n);
         bool   hitNear = false; float3 nearC = 0;
@@ -1917,7 +1920,7 @@ void wetLite(int2 px, float3 P, float3 rd, float dist, float t, float night, boo
             if (edge > 0.0) { float3 sc = gLow.SampleLevel(gLin, clamp(uv, 1.0 / c4.xy, 1.0 - 1.0 / c4.xy), 0.0).rgb; skyC = lerp(skyC, sc * sc, edge); }
         }
         if (hitNear) skyC = nearC;
-    } else if (wx0.x > 2.5) skyC = lerp(skyC, float3(0.62, 0.66, 0.72) * 0.05, saturate(wx1.z * 1.2));   // the storm's deck is what the water shows
+    }
     skyC += float3(0.7, 0.75, 0.95) * wxL.x * 0.6;
     float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(-rd, n)), 5.0);
     float dark = lerp(1.0, 0.55, wetK * (0.55 + 0.45 * puddle));
@@ -1944,6 +1947,9 @@ float3 wetGround(float3 L, int2 px, float3 P, float3 rd, float dist, float t, fl
     float puddle = smoothstep(0.48, 0.72, vnoise2(wp.xz * 0.42 + 3.1));
     float wetK = wx1.y * up * smoothstep(wx1.x * 3.0, wx1.x * 1.5, dist);
     float3 skyC = lerp(float3(0.42, 0.48, 0.62), float3(0.03, 0.035, 0.06), night);
+    // (2027-01-01: looking down, the mirror image is above the screen and the puddles showed this plain daylight colour
+    //  instead: flat light grey under a black storm. Under a storm the sky IS its near-black deck, for both puddles.)
+    if (wx0.x > 2.5) skyC = lerp(skyC, float3(0.62, 0.66, 0.72) * 0.05, saturate(wx1.z * 1.2));
     // audit: the reflection is the real scene - where the mirrored ray points far away, looked up on screen (the sky,
     // distant hills); a fixed grey-blue read milky at sunset. Off screen: the grey-blue.
     float3 r = reflect(rd, n);
