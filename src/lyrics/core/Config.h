@@ -185,7 +185,7 @@ enum class LetterLand : int { Flat, Tumble }; // [BF] falling letters: lie flat 
     F(pinZ, 0.0f)                                                                                                      \
     F(pinYaw, 0.0f)                                                                                                    \
     F(stereoDrift, 0.5f)               /* [BF] lyrics lean toward the side the sound is on, 0 off .. 1 */           \
-    B(wordRibbon, true)                /* [BF] a ribbon of light runs under the line with the singing */             \
+    B(wordRibbon, false)               /* [BF] a ribbon of light runs under the line with the singing (off: Novak, ugly) */            \
     B(materialImpacts, true)           /* [BF] falling letters kick up what they land on (chips, puffs, splashes) */ \
     B(atmosphere, true)                /* [BF] glowing motes around you that sparkle with the treble, flare on drops */ \
     B(fovBreath, false)                /* [BF] camera FOV tightens in builds, punches out on drops (changes the view) */ \
