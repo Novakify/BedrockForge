@@ -62,7 +62,8 @@ stars 1.2 + shooting stars, `aquarell` 0xE6C8E8 / 0xFFE4D2 + petals, several top
   turn and offset read from `v.bf_rx / bf_ry / bf_rz / bf_py / bf_pz` (`?? 0`, so nothing moves without the client);
   Modules.cpp writes those on every player each frame while the module is on and it rains (`Dimension::mWeather`
   rain level). Head first = tilt +90, bone order x-y-z, z offset `+c sin(tilt)` (all three seen in game from a top
-  view). **Needs the BF Cosmetics pack on**, like No Hands. First person is untouched (that state does not play
+  view; build e05363b: chest stays over the feet, dry = standing, `/weather rain` = spinning, clear = standing
+  again). **Needs the BF Cosmetics pack on**, like No Hands. First person is untouched (that state does not play
   base_pose). Not checked: other players (nobody else in the test world), Hive, the inventory doll.
   - Dead end, do not retry: a hook on `ActorRenderDispatcher::render` (6-argument overload) that edited the top of
     `camera.worldMatrixStack` ran once a frame for the player (pos / camera / rot all 0) and changed nothing on screen.

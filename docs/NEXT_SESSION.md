@@ -1,6 +1,7 @@
 # Addendum 8 (2026-12-31 ~19:20 local, LyricsFlow 1.0 chat, second round) - READ FIRST
-- PC: BF test build from `lf10/riptide` installed (file copies in bf_demo_work: BedrockForgeCore.<sha>.dll; the last
-  main build there is BedrockForgeCore.e5b4cb9.dll). RF 137e235 unchanged.
+- PC: BF test build e05363b from `lf10/riptide` is installed and running (same code as main after PR #237; copy:
+  bf_demo_work\BedrockForgeCore.e05363b.dll; the main build before it: BedrockForgeCore.e5b4cb9.dll). RF 137e235
+  unchanged. Test island weather was set to rain and back to clear.
 - PC files this chat changed: `development_resource_packs\BF Cosmetics\animations\bf_riptide.animation.json` (new);
   test island `minecraftWorlds\yfVv8SYn7k0=\world_resource_packs.json` now lists BF Cosmetics (was `[]`, copy beside
   it: `world_resource_packs.json.before-riptide`). com.mojang is a connected folder for this chat now.
