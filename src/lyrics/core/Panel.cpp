@@ -292,6 +292,25 @@ char const* hintFor(std::string const& label) {
         {"Strength", "How much the effect shows"},
         {"Speed", "How fast it moves"},
         {"Pattern", "Size of the sky's shapes: small and busy or big and calm"},
+        // Words come in / Words leave
+        {"in:Pop", "Each word pops in as it is sung"},
+        {"in:Fade", "Words fade in softly"},
+        {"in:Rise", "Words rise up into place"},
+        {"in:Drop", "Words drop in from above"},
+        {"in:Spin", "Words spin into place"},
+        {"in:Zoom", "Words fly in from far away"},
+        {"in:Glitch", "Words flicker in like a broken screen"},
+        {"in:Typed", "Letters appear one by one, like typing"},
+        {"out:Float up", "The old line floats up and away"},
+        {"out:Drift", "The old line drifts off sideways"},
+        {"out:Fade", "The old line fades out"},
+        {"out:Fall", "Letters fall to the ground and lie there"},
+        {"out:Shatter", "Letters crack apart and fall"},
+        {"out:Dissolve", "Letters melt into dust"},
+        {"out:Explode", "Letters blow apart"},
+        {"out:Burn", "Letters burn away from the bottom"},
+        {"out:Glitch", "Letters flicker out like a broken screen"},
+        {"out:Vortex", "Letters get pulled into a swirl"},
         // Lyrics
         {"Lyrics in the sky", "Show the song's lyrics in the world"},
         {"Floating words", "Words float near you instead of far up in the sky"},
@@ -413,7 +432,12 @@ struct Panel::Ctx {
     std::string              hotNow;
     char const*              hint = nullptr;   // [BF] the control under the pointer, explained (see hintFor)
     void tip(std::string const& id, std::string const& label) {
-        if (p.mHovered && p.mHot == id) { if (char const* h = hintFor(label)) hint = h; }
+        if (p.mHovered && p.mHot == id) {
+            // the "Words come in" / "Words leave" choices share names (Fade, Glitch): look them up by list first
+            std::string const key = id.size() > 2 && id[0] == 'f' && (id[1] == 'i' || id[1] == 'o') && id[2] >= '0' && id[2] <= '9'
+                                        ? std::string(id[1] == 'i' ? "in:" : "out:") + label : label;
+            if (char const* h = hintFor(key)) hint = h;
+        }
     }
 
     void frame(Vec3 b, Vec3 x, Vec3 y) { base = b; ax = x; by = y; }
