@@ -651,11 +651,13 @@ void STDMETHODCALLTYPE createSrvHook(ID3D12Device* d, ID3D12Resource* r, D3D12_S
     reinterpret_cast<CreateSrv_t>(gOrig[21])(d, r, desc, h);
     rf::glassarmor::noteSrv(h.ptr, r); // always: textures make their SRVs once, long before a capture
 }
+void forgetList(ID3D12GraphicsCommandList* list);
 HRESULT STDMETHODCALLTYPE closeHook(ID3D12GraphicsCommandList* list) {
     if (rf::sky::wanted()) { SkyLS* s = skyLS(list); skyRate(list, s, 0); if (s->terr && s->bound) { rf::sky::noteLeave(2); leaveWorld(list); } s->terr = false; s->bound = false; }
     if (gaOn()) gaFlush(list); // the actor pass often ends the list: replay the held-back armor while its targets are bound
     HRESULT const hr = reinterpret_cast<Close_t>(gOrig[25])(list);
     rf::glassarmor::listClosed(list);
+    forgetList(list);
     if (FAILED(hr)) rf::dred::closeFailed(list, hr);
     rf::dred::check();   // the moment the device is seen removed (not only at the next Present, which may never come)   // crash-safe note: which of our work went into the bad list
     return hr;
@@ -806,6 +808,20 @@ std::mutex                                               gGaMutex;
 std::unordered_map<ID3D12GraphicsCommandList*, GaList>   gGa;
 std::atomic<long>                                        gGaFlushes{0}, gGaFallback{0};
 
+// A closed list starts its next recording with NOTHING bound: no pipeline, no targets, no heaps, no root signature, no
+// vertex buffers. What we remembered of it must go with it. (2027-01-01, the thunderstorm crashes: the looking-down
+// fallback ran at a depth clear on a freshly reset list and "put back" the pipeline the list had had in its LAST
+// recording. Once the game had let go of that pipeline - it drops pipelines when the sky / the view changes - the call
+// was an invalid one: Close failed with 0x80070057 and the device was removed. Reproduced in two runs out of two.)
+void forgetList(ID3D12GraphicsCommandList* list) {
+    SkyLS* s = skyLS(list);
+    s->pso = nullptr; s->kind = -1; s->ia = ListIa{};
+    s->rt = s->ds = 0; s->bound = s->terr = false; s->rate = 0;
+    rf::worldfx::forgetTargets(list);
+    { std::lock_guard g(gGaMutex); gGa.erase(list); }
+    std::lock_guard l(gMutex);
+    if (!gListRoot.empty()) gListRoot.erase(list);
+}
 bool gaOn() { return !gInSnapshot && rf::glassarmor::enabled(); }
 void gaNoteRts(ID3D12GraphicsCommandList* l, SIZE_T rt0, SIZE_T dsv) {
     std::lock_guard g(gGaMutex);
@@ -957,6 +973,7 @@ int skyDrawKind(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa&
     if (s->rate) skyRate(list, s, 0);   // (a draw that is not a block draw never runs coarse)
     if (k == rf::sky::Rain) { if (rf::sky::hideGameRain()) { drawOrig = false; return 1; } return 0; }   // the game's own rain / snow under our Weather
     bool const rep = rf::sky::replacing();   // false: only the motion blur wants the pass - the game's own sky stays as it is
+    if (k == rf::sky::Dome && s->bound) rf::sky::noteSkyDraw(pso, s->rt, s->ds);   // (clouds off in Video settings: the sky draw teaches the pass its targets)
     if (!rep && k != rf::sky::Clouds) return 0;
     if (k == rf::sky::Hide) { drawOrig = false; return 1; }
     if (k == rf::sky::VvSky) { // Vibrant Visuals: the first vanilla star / sun / moon draw of the frame gets our sky
@@ -970,7 +987,7 @@ int skyDrawKind(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa&
     if (k != rf::sky::Dome && k != rf::sky::Clouds) return 0;
     st.pso = pso;
     ia     = s->ia;
-    if (k == rf::sky::Clouds) { drawOrig = !rep || !rf::sky::hideClouds(); return 3; }
+    if (k == rf::sky::Clouds) { drawOrig = !(rep && rf::sky::hideClouds()) && !rf::sky::noClouds(); return 3; }
     return 2;
 }
 void afterSky(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa const& ia, int kind) {

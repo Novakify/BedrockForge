@@ -54,6 +54,8 @@ int  terrainRate();                    // Cloud Sea / Novak Glass "Look resoluti
 bool wanted();                         // a LyricsFlow sky is active: UiCapture tracks list state + calls us
 bool replacing();                      // a sky of ours takes the game's place (wanted() is also true for the motion blur alone)
 bool wantRoot();                       // "My picture" is on: also track the graphics root state
+bool noClouds();                       // Bedrock Forge Weather "Hide clouds": the game's clouds are not drawn, with any sky
+void noteSkyDraw(ID3D12PipelineState* pso, size_t rt, size_t ds);   // the game drew its sky into these targets
 bool hideClouds();
 /// The Weather module is drawing rain / snow / a thunderstorm of its own: the game's own rain and snow are left out
 /// (they are drawn after the World FX pass - bright blue streaks across the storm's dark world).
@@ -65,6 +67,7 @@ struct GameState {
     unsigned                 nVb = 0;  // 0 = unknown (not tracked since the list was reset)
     D3D12_VERTEX_BUFFER_VIEW const* vb = nullptr;
     bool                     rootKnown = false; // the game's heaps + root signature + root args are tracked
+    bool                     keyOnly = false;   // pso only names the formats to draw with (a remembered pipeline): never bind it
 };
 struct Calls { // the ORIGINAL list functions (no hooks, so the tracked game state stays the game's)
     void (*setPso)(ID3D12GraphicsCommandList*, ID3D12PipelineState*);
