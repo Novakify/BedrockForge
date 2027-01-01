@@ -706,7 +706,13 @@ void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
             static bool was = false;
             gBlurOnly.store(bo, std::memory_order_relaxed);
             if (bo) rf::lyrics::setCameraWanted(true);
-            if (bo != was) { was = bo; rf::worldfx::setTargetsWanted(gWorldSky.load() != 0 || bo); }
+            // Said again every frame while the pass has work, not only when that changes: choosing a sky (applySkyMode, the
+            // F6 panel) says "not wanted" when it is not a World FX sky - and the storm / haze / blur on top of it then
+            // lost the world's targets until the next restart (2027-01-01, "turned it off and back on and now it does not
+            // work"). Until the lists forgot their old targets at Close, it also drew into remembered ones.
+            if (bo || gWorldSky.load() != 0) rf::worldfx::setTargetsWanted(true);
+            else if (bo != was) rf::worldfx::setTargetsWanted(false);
+            was = bo;
         }
         gPictureOn = gActive && h.picture;
         // stage 2 "My picture" needs the decoded panorama even with the preview off
