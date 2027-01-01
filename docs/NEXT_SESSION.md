@@ -25,8 +25,11 @@ config\lyricsflow.json.bak-1231-2110-offset1600). RF config holds blockres.txt (
 - **Lyrics timing with real music (Apple Music)**: 4K capture with the PC's sound (volume was ~0.2 %, enough), a song
   change inside the clip. "Sunflower" (netease words): seven line starts against the vocal entries in the sound ->
   lines 0.3 s BEFORE the word with +1600 ms, i.e. Apple Music's reported position runs ~1.3-1.6 s behind the sound.
-  **The +1600 is built in for Apple Music now** (PR 247, `appLagMs`), his Timing set to 0. Second song on that build
-  ("liar", lrclib lines): within ~0.1 s. Video time = wav time + 3.43 s (bf_run's MUX offset). tools: bf_demo_work\lyr_an.py.
+  **The +1600 is built in for Apple Music now** (PR 247, `appLagMs`), his Timing set to 0. **Correction: the
+  second-song check ("liar", "within ~0.1 s") does not hold.** One line change sat near a loudness rise, the others were
+  1-2 s off, and those rises repeat every 7.8 s (the beat, not the voice). So the evidence is ONE song, judged from
+  loudness rises (not by ear), plus Novak's own +1600. Re-check by ear on 2-3 more Apple Music songs.
+  Video time = wav time + 3.43 s (bf_run's MUX offset). tools: bf_demo_work\lyr_an.py.
   Not measured: Spotify, browsers (assumed 0).
 - **Living Sky after the blocks - NOT merged** (branch `test-rf/late-sky`, CI builds to `rf-test-builds`): the dome
   deferred to the first draw after the blocks with a depth test. It draws right (sky, world, players, lyrics all as
@@ -35,6 +38,8 @@ config\lyricsflow.json.bak-1231-2110-offset1600). RF config holds blockres.txt (
   of what is drawn between the sky and the first block before another try. Fast stays the default (208-233 FPS).
 - The game closed itself once (20:17:52, clicking Save & Quit on Hive): no crash dump, process still there 90 s
   later with no window. Not reproduced in the next identical run. Task Manager was open on the PC at the time.
+- **The release folder (0.9.0-beta1) is older than main**: built from BF 72e6286 / RF 137e235, so it lacks PRs 242, 244,
+  246, 247. Run make_release.py again on the current builds before anything is handed out.
 - Apple Music cannot be driven by computer use (policy). The other chat did item 3 (fonts, Hive skies) and 4 (Riptide).
 
 # Addendum 10 (2026-12-31 ~19:30 local, LyricsFlow 1.0 chat, second round) - READ FIRST
