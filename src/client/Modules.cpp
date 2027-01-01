@@ -1509,6 +1509,13 @@ void registerBuiltins() {
             .slider("z", "Back / forward", 0.f, -1.f, 1.f, 0.02f).slider("scale", "Size", 1.f, 0.4f, 1.6f, 0.02f);
         hm.onToggle = [](bool on) { try { setHandHook(on); } catch (...) {} };
     }
+    {   // [LyricsFlow 1.0 "Riptide in rain"] players spin like a riptide throw while it rains (only on your screen)
+        auto& rr = r.add("riptide_rain", "Riptide in Rain", Category::Visual, "While it rains, players spin like a riptide trident throw (only you see it)", false);
+        rr.slider("speed", "Spin speed", 1.f, 0.25f, 3.f, 0.05f).toggleSetting("always", "Also without rain", false);
+        if (bf::dev::on())   // conventions check (developer mode only)
+            rr.slider("dev_pivot", "dev: pivot", 0.f, 0.f, 2.f, 1.f).slider("dev_yaw", "dev: yaw", 0.f, 0.f, 3.f, 1.f)
+                .slider("dev_tilt", "dev: tilt", -90.f, -180.f, 180.f, 5.f).slider("dev_lift", "dev: lift", 0.f, -1.f, 2.f, 0.05f);
+    }
     r.add("no_hurt_cam", "No Hurt Cam", Category::Camera, "No camera tilt when you take damage");
     {
         auto& gl = r.add("glass_frost", "Glass", Category::Visual, "Players, items and armour made of glass: clear as a window, or soft and milky (Renderer Foundation)", false);
@@ -1802,7 +1809,8 @@ void mark(char const* what) { // [BF] a gameplay moment (you got hit), so hitche
 
 // ============================================================================ runtime
 void installRuntime() {
-    if (Registry::get().on("hand_movement")) { try { setHandHook(true); } catch (...) {} }   // switched on last time
+    if (Registry::get().on("hand_movement")) { try { setHandHook(true); } catch (...) {} }
+   // switched on last time
     gSubs.on<ll::event::BeforeUIRenderEvent>([](ll::event::BeforeUIRenderEvent& ev) {   // HUD Hider: before the HUD draws
         if (!bf::hud::isHudScreen(ev.screenView())) return;
         try { hudHiderFrame(ev.screenView()); } catch (...) {}

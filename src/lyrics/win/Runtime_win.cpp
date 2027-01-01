@@ -2197,8 +2197,25 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
     auto& m = bedrock_forge::client::Registry::get().add("lyricsflow", "LyricsForge", bedrock_forge::client::Category::Visual,
                                                          "Synced song lyrics in the world (port of LyricsFlow by 374m) - PREVIEW, untested in game");
     m.toggleSetting("player_only", "Player only (just your music: no lyrics, sky or Director)", false);
+    // LyricsFlow 1.0 sources (YT Music, SoundCloud) + the ones we had: which app LyricsForge listens to
+    m.choice("source", "Music from", {"Any app", "Spotify", "Browser / YouTube", "Apple Music", "YT Music", "SoundCloud"}, 0);
     m.hud      = [](bedrock_forge::client::Frame& f) {
         if (auto* me = bedrock_forge::client::Registry::get().find("lyricsflow")) setPlayerOnly(me->flag("player_only", false));
+        if (auto* me = bedrock_forge::client::Registry::get().find("lyricsflow"); me && gS) {   // "Music from": the saved source shows, a new pick is saved
+            static constexpr Source kSrc[] = {Source::Any, Source::Spotify, Source::Youtube, Source::AppleMusic, Source::YtMusic, Source::SoundCloud};
+            static bool seeded = false;
+            if (auto* s = me->setting("source")) {
+                std::lock_guard l(gS->mutex);
+                auto& c = gS->engine.config();
+                if (!seeded) {
+                    seeded = true;
+                    for (int i = 0; i < 6; ++i) if (kSrc[i] == c.source) s->value = float(i);
+                } else if (Source const want = kSrc[std::clamp(int(s->value + 0.5f), 0, 5)]; want != c.source) {
+                    c.source = want;
+                    saveConfig();
+                }
+            }
+        }
         hudFrame(f);
         IClientInstance* menuOn = nullptr;
         {
@@ -2310,17 +2327,9 @@ void install(std::filesystem::path const& modDir, std::filesystem::path const& c
                 // the pool: the 14 Living Skies, plus Renderer Foundation's Cloud Sea and Novak Glass when asked (16 in one draw)
                 // ...and every other LyricsForge sky (nebula, black hole, pulsar, synthwave, blood moon, Event Horizon...) when asked:
                 // one random pool of all of them
-                // (LyricsFlow 1.0's ten skies are pickable under "More skies" but stay out of the Shuffle until Novak has
-                //  seen them in game - the pool is curated by eye. Delete kNotYet's entries to let them in.)
-                static std::vector<std::string> const kNotYet = {"vortex", "plasma", "kaleido", "hologrid", "twin_suns", "crystal", "fireworks",
-                                                                 "saturn", "biolume", "meteor_shower"};
-                static std::vector<std::string> const kPoolIds = [] {
-                    std::vector<std::string> v;
-                    for (auto const& id : kMoreIds)
-                        if (std::find(kNotYet.begin(), kNotYet.end(), id) == kNotYet.end()) v.push_back(id);
-                    return v;
-                }();
-                auto const& lfIds = kPoolIds;
+                // (Novak 2026-12-31, after the in-game captures: "make sure all new skies are added to living skies shuffle
+                //  pool" - LyricsFlow 1.0's ten are in like every other LyricsForge sky.)
+                auto const& lfIds = kMoreIds;
                 // (Novak 2026-12-25: "make cloud sea show up as a living sky when i have random living skies enabled?
                 //  i dont want novak glass just cloud sea" - the two used to be one switch)
                 int           wf[2]; int wfN = 0;   // Renderer Foundation's skies in the pool: 1 Cloud Sea, 2 Novak Glass
