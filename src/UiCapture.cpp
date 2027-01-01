@@ -552,7 +552,8 @@ void STDMETHODCALLTYPE omSetHook(ID3D12GraphicsCommandList* list, UINT n, D3D12_
                                  D3D12_CPU_DESCRIPTOR_HANDLE const* ds) {
     if (!gInSnapshot && rf::sky::wanted()) {
         SkyLS* s = skyLS(list);
-        if (s->late) lateSky(list, s);
+        // (the game binds the same targets again between its sky and its blocks: only a real change of targets ends the wait)
+        if (s->late && (s->rt != (n > 0 && rts ? rts[0].ptr : 0) || s->ds != (ds ? ds->ptr : 0))) lateSky(list, s);
         skyRate(list, s, 0);
         size_t const nrt = n > 0 && rts ? rts[0].ptr : 0, nds = ds ? ds->ptr : 0;
         if (s->terr && s->bound && (s->rt != nrt || s->ds != nds)) { rf::sky::noteLeave(0); leaveWorld(list); }   // the game leaves the world's targets
@@ -1031,7 +1032,7 @@ void STDMETHODCALLTYPE clearDsvHook(ID3D12GraphicsCommandList* list, D3D12_CPU_D
     // the list that drew the world clears its depth (before the hand): the world is complete on it - the pass goes here
     if (!gInSnapshot && (flags & D3D12_CLEAR_FLAG_DEPTH) && rf::sky::wanted()) {
         SkyLS* s = skyLS(list);
-        if (s->late) lateSky(list, s);
+        if (s->late && s->lateTerr) lateSky(list, s);   // the blocks are in: the dome needs their depth before it is wiped (a clear before the blocks changes nothing for it)
         skyRate(list, s, 0);
         if (s->terr && s->bound) { rf::sky::noteLeave(1); leaveWorld(list); }
     }
