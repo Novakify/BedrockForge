@@ -484,7 +484,7 @@ void atmosTick() {
         else out += "rad 0\n";
         if (wx && wx->enabled) {
             out += std::format("wx 1\nwx_mode {}\nwx_intensity {:.2f}\nwx_wind {:.2f}\nwx_size {:.2f}\nwx_range {:.0f}\n", int(wx->num("mode", 0)), wx->num("intensity", 1.f), wx->num("wind", 0.45f), wx->num("size", 1.f), wx->num("range", 24.f));
-            out += std::format("wx_wet {:.2f}\nwx_wetlite {}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f, int(wx->num("puddles", 0)) == 0 ? 2 : 1);   // Mirror the world = RF's mirror from its half-size picture (2: measured as cheap as Fast, same look as the full-copy mirror 0)
+            out += std::format("wx_wet {:.2f}\nwx_wetlite {}\n", int(wx->num("mode", 0)) == 0 || int(wx->num("mode", 0)) == 3 ? wx->num("wet", 0.6f) : 0.f, int(wx->num("puddles", 1)) == 0 ? 2 : 1);   // Mirror the world = RF's mirror from its half-size picture (2: measured as cheap as Fast, same look as the full-copy mirror 0)
         } else out += "wx 0\n";
         // lightning + sounds (rain only): the strike times are ours, so the flash (RF, from the wall clock) and the
         // thunder (here, a moment later: sound is slower than light) agree
@@ -541,6 +541,7 @@ void atmosTick() {
         // a Shuffle turn on Cloud Sea / Novak Glass is the SKY only: RF must not switch the block shaders for it
         // (it did, and the next sky never switched them back: Cloud Sea blocks stuck on everywhere, 2026-12-20)
         out += std::format("skyshuffle {}\n", mode == 0 && pick ? 1 : 0);
+        out += std::format("no_clouds {}\n", r.on("hide_clouds") ? 1 : 0);
         int const q = sk ? int(sk->num("quality", 0) + 0.5f) : 0;   // Fast = 2x2, Balanced = 2x1, Sharp = full (RF's VRS on the dome)
         out += std::format("livesky_rate {}\n", q <= 0 ? 2 : q == 1 ? 1 : 0);
         {   // PvP Preset on = the Performance resolution for Cloud Sea / Novak Glass (Novak, 2026-12-31: "yes" to making it the PvP default)
@@ -841,6 +842,45 @@ void notify(std::string const& name, bool on) {
         if (it->name == name) { gNotes.erase(it); break; }
     gNotes.push_back({name, on, nowMs()});
     while (gNotes.size() > 5) gNotes.pop_front();
+}
+
+// The client menu is open: the HUD does not draw, and with it nothing was sent to Renderer Foundation - a sky or weather
+// switched in the menu only showed once it was closed. Called by the menu while it draws.
+void atmosLive() {
+    static int64_t at = 0;
+    if (nowMs() - at < 100) return;
+    at = nowMs();
+    try { atmosTick(); } catch (...) {}
+}
+
+// Renderer Foundation switches its sky / storm / glass off for a run after two runs in a row lost the graphics device
+// (its config/GpuCrash.txt, "streak 2"). It only said so in the log: on screen the looks were simply gone. Read once, at
+// the first HUD frame: RF decides at start too, and a crash later in this run rewrites the file for the next one.
+bool rendererSafeMode() {
+    static int known = -1;
+    if (known < 0) {
+        known = 0;
+        try {
+            std::ifstream in(ll::mod::NativeMod::current()->getModDir().parent_path() / "RendererFoundation" / "config" / "GpuCrash.txt");
+            std::string k; int n = 0;
+            if (in >> k >> n && k == "streak" && n >= 2) known = 1;
+        } catch (...) {}
+    }
+    return known == 1;
+}
+void drawSafeMode(Frame& f) {
+    if (!rendererSafeMode()) return;
+    static int64_t const since = nowMs();
+    float const age = float(nowMs() - since) / 1000.f;
+    if (age > 25.f) return;
+    float const a = std::min(1.f, 25.f - age);
+    char const* const l1 = "Safe mode: sky, weather and glass looks are off for this run";
+    char const* const l2 = "The last two runs crashed on the graphics card. Play 10 minutes, then restart to get them back";
+    float const w = std::max(textWidth(l1, 1.f), textWidth(l2, 0.8f)) + 16.f, x = (f.width - w) * 0.5f, y = f.height * 0.14f;
+    bf::hud::fillBox(f.ctx, x, y, w, 27.f, {0.06f, 0.04f, 0.10f, 0.75f * a});
+    bf::hud::fillBox(f.ctx, x, y, 2.f, 27.f, {1.0f, 0.62f, 0.25f, a});
+    bf::hud::drawLabel(f.ctx, x + 8.f, y + 4.f, l1, {1, 1, 1, a}, 1.f);
+    bf::hud::drawLabel(f.ctx, x + 8.f, y + 16.f, l2, {0.86f, 0.80f, 0.92f, a}, 0.8f);
 }
 
 // ============================================================================ hooks
@@ -1615,8 +1655,9 @@ void registerBuiltins() {
         auto& wxm = r.add("weather", "Weather", Category::Visual, "Sculpt the weather: glassy rain, soft snowfall, ember showers or a full thunderstorm (Renderer Foundation)", false);
         wxm.choice("mode", "Mode", {"Rain", "Snow", "Fire", "Thunderstorm"}, 0).slider("intensity", "Intensity", 1.f, 0.1f, 2.f, 0.05f)
             .slider("wind", "Wind", 0.45f, 0.f, 1.5f, 0.05f).slider("size", "Size", 1.f, 0.5f, 2.f, 0.05f).slider("range", "Range (blocks)", 24.f, 8.f, 40.f, 1.f)
-            .slider("wet", "Wet ground (rain)", 0.6f, 0.f, 1.f, 0.05f).choice("puddles", "Puddles", {"Mirror the world", "Fast"}, 0).toggleSetting("lightning", "Lightning (rain)", true)
+            .slider("wet", "Wet ground (rain)", 0.6f, 0.f, 1.f, 0.05f).choice("puddles", "Puddles", {"Mirror the world", "Fast"}, 1).toggleSetting("lightning", "Lightning (rain)", true)
             .slider("sounds", "Sounds (rain, thunder)", 0.5f, 0.f, 1.f, 0.05f);
+        r.add("hide_clouds", "Hide Clouds", Category::Visual, "No Minecraft clouds, whatever sky or weather is on (Renderer Foundation)", false);
         auto& bkm = r.add("bokeh", "Bokeh", Category::Visual, "Sharp where you look, creamy light behind (Renderer Foundation)", false);
         bkm.choice("focus", "Focus", {"Auto", "Distance", "Tilt-shift"}, 0).slider("distance", "Sharp up to (blocks, Distance)", 24.f, 4.f, 96.f, 1.f)
             .slider("band", "How much stays sharp", 0.26f, 0.05f, 1.f, 0.01f).slider("blur", "Blur", 0.5f, 0.1f, 1.f, 0.05f)
@@ -2092,6 +2133,7 @@ void installRuntime() {
                 hitch::gCur.mods += c;
                 if (c > hitch::gCur.modMax) { hitch::gCur.modMax = c; hitch::gCur.modName = m->id; }
             }
+        try { drawSafeMode(f); } catch (...) {}
         tSec = std::chrono::steady_clock::now();
         auto* lay = Registry::get().find("hud_layout");
         float ix = lay ? lay->num("x", 4) : 4, iy = lay ? lay->num("y", 96) : 96;

@@ -73,6 +73,7 @@ Map const kAbout = {
     {"chroma", "The world starts in grey and colour blooms back wherever you walk. It slowly fades back to grey behind you."},
     {"radiance", "Glowing outlines around players, mobs and dropped items so they stand out from the world."},
     {"weather", "Styles the weather: glassy rain with wet, reflective ground and lightning, soft snowfall, ember showers, or a Thunderstorm - driving rain in shifting wind, a dark sky, and lightning that lights the whole world. It can also make it rain for you only."},
+    {"hide_clouds", "Takes Minecraft's clouds out of the sky. Works with any sky and any weather, and the thunderstorm no longer needs clouds to show."},
     {"bokeh", "Camera-style depth of field: what you look at stays sharp and the background melts into soft light."},
     {"place_animation", "Blocks you place or break flash with a soft light for a moment."},
     {"fullbright", "See in the dark: brightens the light baked into nearby blocks. Chunks relight when you toggle it."},
