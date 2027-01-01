@@ -47,7 +47,7 @@ Map const kAbout = {
     {"view_bobbing", "Turns off the camera bobbing up and down while you walk."},
     {"no_hands", "Hides your arm in first person, so only the weapon, block or item you hold is on screen. Needs the BF Cosmetics pack on."},
     {"hand_movement", "Moves and resizes the item in your hand in first person, for a cleaner view."},
-    {"riptide_rain", "A gag from LyricsFlow: while it is raining, every player you see lies forward and spins like a riptide trident throw. Only the drawing changes, on your screen alone - nothing about how you or they move."},
+    {"riptide_rain", "A gag from LyricsFlow: while it is raining, every player you see lies forward and spins like a riptide trident throw. Only the drawing changes, on your screen alone - nothing about how you or they move. Needs the BF Cosmetics pack on."},
     {"no_hurt_cam", "Stops the camera from tilting when you take damage."},
     {"motion_blur", "A smooth blur when you turn and move, like a real camera. With a World FX sky on, your hand and the HUD stay sharp. Costs a little GPU."},
     // ---- Visual (Renderer Foundation)

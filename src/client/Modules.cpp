@@ -1512,10 +1512,10 @@ void registerBuiltins() {
         hm.onToggle = [](bool on) { try { setHandHook(on); } catch (...) {} };
     }
     {   // [LyricsFlow 1.0 "Riptide in rain"] players spin like a riptide throw while it rains (only on your screen)
-        auto& rr = r.add("riptide_rain", "Riptide in Rain", Category::Visual, "While it rains, players spin like a riptide trident throw (only you see it)", false);
+        auto& rr = r.add("riptide_rain", "Riptide in Rain", Category::Visual, "While it rains, players spin like a riptide trident throw (only you see it; needs the BF Cosmetics pack)", false);
         rr.slider("speed", "Spin speed", 1.f, 0.25f, 3.f, 0.05f).toggleSetting("always", "Also without rain", false);
         if (bf::dev::on())   // conventions check (developer mode only)
-            rr.slider("dev_order", "dev: angle order", 0.f, 0.f, 1.f, 1.f).slider("dev_tilt", "dev: tilt", -90.f, -180.f, 180.f, 5.f)
+            rr.slider("dev_order", "dev: angle order", 0.f, 0.f, 1.f, 1.f).slider("dev_tilt", "dev: tilt", 90.f, -180.f, 180.f, 5.f)
                 .slider("dev_lift", "dev: lift", 0.f, -16.f, 24.f, 1.f);
     }
     r.add("no_hurt_cam", "No Hurt Cam", Category::Camera, "No camera tilt when you take damage");
@@ -1918,7 +1918,7 @@ void installRuntime() {
                         int64_t const now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
                         float const period = std::max(120.f, 720.f / std::max(0.1f, rip->num("speed", 1.f)));
                         float const spin = std::fmod(float(now % 1000000), period) / period * 6.2831853f;
-                        float const tilt = rip->num("dev_tilt", -90.f) * 0.0174532925f;
+                        float const tilt = rip->num("dev_tilt", 90.f) * 0.0174532925f   /* +90 = head first, seen in game */;
                         float const ct = std::cos(tilt), st = std::sin(tilt), cs = std::cos(spin), ss = std::sin(spin);
                         // M = Rx(tilt) * Ry(spin), rows:
                         float const m00 = cs, m01 = 0.f, m02 = ss;
@@ -1931,7 +1931,8 @@ void installRuntime() {
                         }
                         rx *= 57.29578f; ry *= 57.29578f; rz *= 57.29578f;
                         float const c = 12.f;                      // chest height in model pixels: turn about it, not the feet
-                        py = c - c * ct + rip->num("dev_lift", 0.f); pz = -c * st;
+                        py = c - c * ct + rip->num("dev_lift", 0.f); pz = c * st;   // (seen in game 2026-12-31: a bone's z offset runs
+                                                                                    //  against the turn's z, so +c sin keeps the chest in place)
                     }
                     player->getLevel().forEachPlayer([&](Player& p) {
                         try {
