@@ -1,3 +1,18 @@
+# Addendum 12 (2027-01-01 ~05:25 local, overnight: thunderstorm) - READ FIRST
+
+On the PC: **BF 67ad532 (main), RF 800a4f9 (worldfx/rf)** = PRs 250 + 251.
+- **Storm crash fixed (PR 250).** Reproduced 2 of 2 (storm on, look straight down, Sky on): a command list failed to Close (0x80070057), device removed.
+  Two causes: what RF remembered of a command list survived its Close (pipeline, targets, heaps, root arguments), so the looking-down fallback put a
+  dropped pipeline on a fresh list; and applySkyMode said setTargetsWanted(false) while the storm / haze still needed the targets. Now
+  `forgetList` at Close, the fallback only uses what the game bound in this recording, and "wanted" is said every frame.
+  After: the same steps clean, 342 random switches in ~8 min and 86 more on the merged build, no crash. Not run on Hive.
+- **Storm with clouds off and looking down**: targets learned from the game's sky draw (`noteSkyDraw`). Seen in game.
+- **Mirror puddles** under a storm show its dark deck where the mirror image is off screen (was flat light grey). Seen.
+- **Hide Clouds** module (Atmos.txt `no_clouds`), Fast puddles default, looks go live while the menu is open, safe mode message (PR 251). All seen.
+- OPEN: in safe mode the Cloud Sea / Novak Glass BLOCK shaders stay on without their sky pass (pink blocks). One of seven screenshots in the
+  first storm run had no hand / HUD for that frame; not seen again. The release folder is older than main.
+- Switching skies with config/test.txt changes shaderpack.txt and WorldFx.txt: put both back after a soak.
+
 # Addendum 11 (2026-12-31 ~22:00 local, pass 13: Novak's 8-item list) - READ FIRST
 
 On the PC at the end: **BF 09227c6 (main), RF 29531b7 (worldfx/rf)**, installed over the release install (see below).
