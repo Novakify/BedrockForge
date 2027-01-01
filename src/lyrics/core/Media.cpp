@@ -131,11 +131,17 @@ std::vector<MediaEvent> SongClock::poll(MediaSample const* in, int64_t nowNs) {
 }
 
 int64_t SongClock::positionRaw(int64_t nowNs) const { return mHave ? mTrack.positionNow(nowNs) : -1; }
+// [BF] How far behind the sound a player's reported position runs. Apple Music for Windows reports whole seconds, late:
+// measured in game on 2026-12-31 (4K capture with the PC's sound, "Sunflower", seven lines against the vocal's entries)
+// the lines landed 0.3 s before the word with +1600 ms and would have been 1.3 s late with none - the number Novak had
+// dialled in by ear. It is built in now, so a new install is right without touching "Timing"; the Timing setting and
+// the per-song offsets still add on top.
+int64_t appLagMs(std::string const& sourceApp) { return sourceApp == "Apple Music" ? 1600 : 0; }
 int64_t SongClock::position(int64_t nowNs, Config const& cfg) const {
     if (!mHave) return -1;
     auto    it  = cfg.songOffsets.find(mTrack.key());
     int64_t own = it == cfg.songOffsets.end() ? 0 : it->second;
-    return std::max<int64_t>(0, mTrack.positionNow(nowNs) + cfg.syncOffsetMs + own);
+    return std::max<int64_t>(0, mTrack.positionNow(nowNs) + appLagMs(mTrack.s.sourceApp) + cfg.syncOffsetMs + own);
 }
 
 // [BF] Apple Music for Windows (Microsoft Store app "AppleInc.AppleMusicWin_...!App"; iTunes too).
