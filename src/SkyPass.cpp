@@ -63,6 +63,8 @@
 namespace rf::sky {
 void applySkyMode(int mode);   // [Sky] Bedrock Forge's Sky module: whose sky owns the screen (defined below)
 namespace {
+std::atomic<int>  gBlockResPin{-1};  // config/blockres.txt (A/B): -1 = the block draws follow "look_res"
+std::atomic<int>  gVrsOk{-1};        // the device shades at a coarse rate per draw (variable rate shading tier 1+)
 std::atomic<int>  gWorldSky{0};      // World FX standalone sky (0 off, 1 Cloud Sea), see the World FX section below
 std::atomic<bool> gSkyShuffle{false}; // the current skymode came from the Sky module's Shuffle (sky only, never the blocks)
 using Microsoft::WRL::ComPtr;
@@ -1667,6 +1669,15 @@ int kindOf(ID3D12PipelineState* pso) {
     return it->second.kind;
 }
 
+// "Look resolution" on the game's own block draws (2026-12-31, Hive BedWars 4K at Performance: Cloud Sea 150-169 FPS,
+// Novak Glass 108-120 - the gap was Novak Glass's block shader, run per pixel while our pass over it ran per 2x2): with
+// Cloud Sea / Novak Glass on, the blocks are shaded at the same rate as the pass. 0 full, 1 = 2x1, 2 = 2x2. Depth and
+// edges stay per pixel (the rate only thins the shader runs), hand / players / HUD are other pipelines: untouched.
+int terrainRate() {
+    if (gWorldSky.load(std::memory_order_relaxed) == 0 || gVrsOk.load(std::memory_order_relaxed) != 1 || rf::pano::capturing()) return 0;
+    int const pin = gBlockResPin.load(std::memory_order_relaxed);
+    return pin >= 0 ? pin : gUi.lookRes;
+}
 bool replacing() { return (gUi.replace && gActive.load(std::memory_order_relaxed) && !gBroken) || gWorldSky.load(std::memory_order_relaxed) != 0; }   // a sky of ours takes the game's place
 bool fxOn() { return gWorldSky.load(std::memory_order_relaxed) != 0 || gBlurOnly.load(std::memory_order_relaxed); }                                  // the World FX pass has work (a look, or the blur alone)
 bool wanted() { return replacing() || gBlurOnly.load(std::memory_order_relaxed); }
@@ -2871,6 +2882,12 @@ void pollBench() {
     if (bench.on || now - lastPoll < 1000 || logDir.empty()) return;
     lastPoll = now;
     std::error_code ec;
+    {   // A/B for the block shading rate: config/blockres.txt holds 0 / 1 / 2 (no file = follow "look_res")
+        auto const bf = logDir.parent_path().parent_path() / "config" / "blockres.txt";
+        int v = -1;
+        if (std::filesystem::exists(bf, ec)) { std::ifstream bi(bf); if (!(bi >> v)) v = -1; }
+        gBlockResPin.store(std::clamp(v, -1, 2), std::memory_order_relaxed);
+    }
     auto const f = logDir.parent_path().parent_path() / "config" / "wfxbench.txt";
     if (!std::filesystem::exists(f, ec)) return;
     std::ifstream in(f);
@@ -3535,6 +3552,7 @@ static bool drawWorldFxPassImpl(ID3D12GraphicsCommandList* list, GameState const
             D3D12_FEATURE_DATA_D3D12_OPTIONS6 o6{};
             vrs = SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS6, &o6, sizeof o6)) && o6.VariableShadingRateTier != D3D12_VARIABLE_SHADING_RATE_TIER_NOT_SUPPORTED ? 1 : 0;
         }
+        gVrsOk.store(vrs, std::memory_order_relaxed);
         if (vrs == 1) {
             if (look.glass > 0.0f) {
                 if (killPso) { psoSky = derived(dev.Get(), g, 17); psoTer = derived(dev.Get(), g, 18); }

@@ -478,6 +478,7 @@ struct SkyLS {
     size_t               rt = 0, ds = 0; // the targets the game bound on this list in this recording
     bool                 bound = false;  // ... and that it did (a reset list keeps nothing)
     bool                 terr  = false;  // blocks were drawn on this list since its targets / last depth clear
+    int                  rate  = 0;      // the coarse shading rate we set on this list for block draws (0 = none)
 };
 std::mutex                                                        gSkyMutex; // only on a thread-local cache miss
 std::unordered_map<ID3D12GraphicsCommandList*, std::unique_ptr<SkyLS>> gSkyReg;
@@ -506,6 +507,17 @@ bool panelActive() {
     return gState.load(std::memory_order_relaxed) != Idle || rf::panel::enabled() || rf::lyrics::tracking();
 }
 
+// [Look resolution] the game's block draws at the look's shading rate (rf::sky::terrainRate). Set when a block pipeline
+// is bound, taken off again at the next other pipeline and before anything of ours is drawn on the list (target
+// change, clear, close) - nothing but block pixels is ever shaded coarse.
+void skyRate(ID3D12GraphicsCommandList* list, SkyLS* s, int want) {
+    if (want == 0 && s->rate == 0) return;
+    ID3D12GraphicsCommandList5* l5 = nullptr;
+    if (FAILED(list->QueryInterface(IID_PPV_ARGS(&l5))) || !l5) { s->rate = 0; return; }
+    l5->RSSetShadingRate(want == 1 ? D3D12_SHADING_RATE_2X1 : want == 2 ? D3D12_SHADING_RATE_2X2 : D3D12_SHADING_RATE_1X1, nullptr);
+    l5->Release();
+    s->rate = want;
+}
 void STDMETHODCALLTYPE setPsoHook(ID3D12GraphicsCommandList* list, ID3D12PipelineState* pso) {
     reinterpret_cast<SetPso_t>(gOrig[3])(list, pso);
     if (gInSnapshot) return;
@@ -517,6 +529,7 @@ void STDMETHODCALLTYPE setPsoHook(ID3D12GraphicsCommandList* list, ID3D12Pipelin
             s->pso  = pso;
             s->kind = rf::sky::kindOf(pso); // gPsoMutex, but per PSO-bind not per draw
         }
+        skyRate(list, s, s->kind == rf::sky::Terrain ? rf::sky::terrainRate() : 0);
     }
     if (panelActive()) { // panel capture still wants list -> PSO
         std::lock_guard l(gMutex);
@@ -535,6 +548,7 @@ void STDMETHODCALLTYPE omSetHook(ID3D12GraphicsCommandList* list, UINT n, D3D12_
                                  D3D12_CPU_DESCRIPTOR_HANDLE const* ds) {
     if (!gInSnapshot && rf::sky::wanted()) {
         SkyLS* s = skyLS(list);
+        skyRate(list, s, 0);
         size_t const nrt = n > 0 && rts ? rts[0].ptr : 0, nds = ds ? ds->ptr : 0;
         if (s->terr && s->bound && (s->rt != nrt || s->ds != nds)) { rf::sky::noteLeave(0); leaveWorld(list); }   // the game leaves the world's targets
         if (s->rt != nrt || s->ds != nds) s->terr = false;
@@ -638,7 +652,7 @@ void STDMETHODCALLTYPE createSrvHook(ID3D12Device* d, ID3D12Resource* r, D3D12_S
     rf::glassarmor::noteSrv(h.ptr, r); // always: textures make their SRVs once, long before a capture
 }
 HRESULT STDMETHODCALLTYPE closeHook(ID3D12GraphicsCommandList* list) {
-    if (rf::sky::wanted()) { SkyLS* s = skyLS(list); if (s->terr && s->bound) { rf::sky::noteLeave(2); leaveWorld(list); } s->terr = false; s->bound = false; }
+    if (rf::sky::wanted()) { SkyLS* s = skyLS(list); skyRate(list, s, 0); if (s->terr && s->bound) { rf::sky::noteLeave(2); leaveWorld(list); } s->terr = false; s->bound = false; }
     if (gaOn()) gaFlush(list); // the actor pass often ends the list: replay the held-back armor while its targets are bound
     HRESULT const hr = reinterpret_cast<Close_t>(gOrig[25])(list);
     rf::glassarmor::listClosed(list);
@@ -940,6 +954,7 @@ int skyDrawKind(ID3D12GraphicsCommandList* list, rf::sky::GameState& st, ListIa&
     int k = s->kind;
     if (k < 0) { k = rf::sky::kindOf(pso); s->kind = k; } // cold path: a draw beat setPso's cache fill
     if (k == rf::sky::Terrain) { rf::sky::noteTerrainDraw(); if (s->bound) s->terr = true; return 0; }
+    if (s->rate) skyRate(list, s, 0);   // (a draw that is not a block draw never runs coarse)
     if (k == rf::sky::Rain) { if (rf::sky::hideGameRain()) { drawOrig = false; return 1; } return 0; }   // the game's own rain / snow under our Weather
     bool const rep = rf::sky::replacing();   // false: only the motion blur wants the pass - the game's own sky stays as it is
     if (!rep && k != rf::sky::Clouds) return 0;
@@ -987,6 +1002,7 @@ void STDMETHODCALLTYPE clearDsvHook(ID3D12GraphicsCommandList* list, D3D12_CPU_D
     // the list that drew the world clears its depth (before the hand): the world is complete on it - the pass goes here
     if (!gInSnapshot && (flags & D3D12_CLEAR_FLAG_DEPTH) && rf::sky::wanted()) {
         SkyLS* s = skyLS(list);
+        skyRate(list, s, 0);
         if (s->terr && s->bound) { rf::sky::noteLeave(1); leaveWorld(list); }
     }
     if (!gInSnapshot && (flags & D3D12_CLEAR_FLAG_DEPTH) && rf::sky::fxFallbackWanted(list, dsv.ptr)) {
