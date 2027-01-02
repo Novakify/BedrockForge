@@ -92,6 +92,8 @@ def main():
         bones[f"bfe_{i}"] = {"rotation": [f"v.bfe{i}r{a} ?? 0.0" for a in "xyz"],
                              "position": [f"v.bfe{i}p{a} ?? {float(r[k])}" for k, a in enumerate("xyz")],
                              "scale": [f"v.bfe{i}s{a} ?? 1.0" for a in "xyz"]}
+    # the body trails up to 50 degrees behind where you look: turn the dancer by the difference, so it faces the camera
+    bones["bfe_root"] = {"rotation": [0.0, "query.target_y_rotation", 0.0]}
     # worn armour, elytra and held items hang on the vanilla bones: shrunk away while the rubber body dances
     for b in ("head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg"):
         bones[b] = {"scale": [0.0, 0.0, 0.0]}

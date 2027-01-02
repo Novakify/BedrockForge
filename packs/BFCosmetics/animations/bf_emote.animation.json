@@ -1245,6 +1245,13 @@
       "v.bfe72sz ?? 1.0"
      ]
     },
+    "bfe_root": {
+     "rotation": [
+      0.0,
+      "query.target_y_rotation",
+      0.0
+     ]
+    },
     "head": {
      "scale": [
       0.0,
