@@ -16,6 +16,7 @@
 #include "bf/Config.h"
 #include "bf/Hud.h"
 #include "bf/Input.h"
+#include "client/ClientPack.h"
 #include "client/Emotes.h"
 #include "client/Loadouts.h"
 #include "client/Menu.h"
@@ -63,6 +64,7 @@ bool Core::load() {
     if (bf::dev::on()) log.info("[BF] developer mode (config/dev.txt): the file-polled test hooks are on");
     // Shaderpacks must hook file opens before the renderer loads its materials.
     client::forgerender::install(getSelf().getModDir());
+    client::clientpack::install(getSelf().getModDir());   // before the game looks for its packs
     if (client::shaderpacks::yieldToRendererFoundation()) log.info("[BF] Renderer Foundation present: it handles shaders");
     gHudVisible = mConfig.hudEnabled;
     log.info("Config loaded: hud={} heartbeat={}", mConfig.hudEnabled, mConfig.logTickHeartbeat);
@@ -136,6 +138,7 @@ bool Core::disable() {
     client::emotes::uninstall();
     client::menu::uninstall();
     client::forgerender::uninstall();
+    client::clientpack::uninstall();
     impact::uninstall();
     client::uninstallRuntime();
     ::bf::lyrics::win::uninstall();

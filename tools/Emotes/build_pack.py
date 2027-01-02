@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the emote player into packs/BFCosmetics (see docs/EMOTES.md):
+"""Writes the files the client carries for its emotes, resources/packs/BedrockForge (src/client/ClientPack.cpp puts them
+into the game by itself: nothing to switch on). See docs/EMOTES.md:
   entity/bf_emote_player.entity.json         bf:emote_player, only the emoting local player is drawn through it
   models/entity/bf_emote.geo.json            slim + wide rubber body: 73 one-pixel slices, one bone each, pivots at 0
   animations/bf_emote.animation.json         hides the vanilla body, faces the camera; the DLL writes the slices' bones into the pose
@@ -10,8 +11,9 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PACK = HERE.parent.parent / "packs" / "BFCosmetics"
+PACK = HERE.parent.parent / "resources" / "packs" / "BedrockForge"
 ORDER = json.loads((HERE / "bones.json").read_text())
+VERSION = [1, 0, 0]  # also in src/client/ClientPack.cpp
 NT = 24  # torso slices (half a pixel each)
 # part: base uv (u, v), overlay uv (u, v), width, depth
 UV = {"body": ((16, 16), (16, 32), 8, 4), "leg.R": ((0, 16), (0, 32), 4, 4), "leg.L": ((16, 48), (0, 48), 4, 4),
@@ -125,11 +127,10 @@ def main():  # noqa: C901
     tex.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0))
                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
-    mf = PACK / "manifest.json"
-    m = json.loads(mf.read_text())
-    m["header"]["version"] = m["modules"][0]["version"] = [0, 3, 0]
-    m["header"]["description"] = "Bedrock Forge 3D cosmetics by Novak: Knives and Emotes (switched in the Right Shift menu, Cosmetics tab)"
-    mf.write_text(json.dumps(m, indent=2))
+    put("manifest.json", {"format_version": 2, "header": {
+        "name": "Bedrock Forge Client", "description": "Part of the Bedrock Forge client (emotes). Loaded by itself.",
+        "uuid": "b2f0c9d4-51e7-4c0a-9f6e-7d3a1c8e5b21", "version": VERSION, "min_engine_version": [1, 21, 0]},
+        "modules": [{"type": "resources", "uuid": "b2f0c9d4-51e7-4c0a-9f6e-7d3a1c8e5b22", "version": VERSION}]})
     print(len(ORDER), "slices;", len(bones), "bones in the drive animation")
 
 

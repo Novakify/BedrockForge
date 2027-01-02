@@ -38,6 +38,7 @@
 #include "bf/Events.h"
 #include "bf/Hud.h"
 #include "Dev.h"
+#include "client/ClientPack.h"
 #include "client/ForgeRender.h"
 #include "figura/win/DynTex.h"
 #include "client/Menu.h"
@@ -144,13 +145,7 @@ void note(std::string const& line) { // <mod>/logs/emotes.txt, this session
     first = false;
 }
 
-bool packReady() { // BF Cosmetics 0.3 or newer is switched on ("<name>_<version>")
-    std::string const n = forgerender::packInStack("BF Cosmetics");
-    auto const        u = n.rfind('_');
-    int maj = 0, min = 0;
-    if (n.empty() || u == std::string::npos || std::sscanf(n.c_str() + u + 1, "%d.%d", &maj, &min) != 2) return false;
-    return maj > 0 || min >= 3;
-}
+bool packReady() { return clientpack::loaded(); } // the files the client brings along are in the game
 
 bool onOurs(Actor& a) { return a.getActorRendererId().getHash() == HashedString(kRenderer).getHash(); }
 void setRenderer(Actor& a, bool ours) {
@@ -265,7 +260,7 @@ uint32_t gPosedAtStart = 0;
 
 bool begin(IClientInstance& client, LocalPlayer& player, int e) {
     if (e < 0 || e >= int(gEntries.size()) || !gEntries[size_t(e)]->ready) return false;
-    if (!packReady()) { notify("Emotes need the BF Cosmetics pack (0.3+)", false); return false; }
+    if (!packReady()) { notify("Emotes: the client's own files did not load", false); return false; }
     int64_t const t = nowMs();
     bool const switching = gRun.emote >= 0 && gRun.player == &player;
     Pose const from = switching ? gRun.now : standing();
@@ -378,10 +373,17 @@ void frame(IClientInstance& client) {
     if (gRun.emote < 0) return;
 
     int64_t const t = nowMs();
-    bool const inGame = w32::gameFocused() && w32::cursorHidden() && !menu::isOpen();
     // moving, jumping, sneaking, hitting or being pushed ends it
-    bool const keys = inGame && anyKey({w32::vk::W, w32::vk::A, w32::vk::S, w32::vk::D, w32::vk::Space, 0xA0, w32::vk::LButton, w32::vk::RButton});
-    if (!gRun.armed) { if (inGame && !keys) gRun.armed = true; }
+    // (asking Windows for the keys costs more than the whole dance: 40 times a second is plenty)
+    static int64_t polled = 0;
+    static bool    inGame = false, keys = false;
+    bool const     fresh = t - polled >= 25;
+    if (fresh) {
+        polled = t;
+        inGame = w32::gameFocused() && w32::cursorHidden() && !menu::isOpen();
+        keys = inGame && anyKey({w32::vk::W, w32::vk::A, w32::vk::S, w32::vk::D, w32::vk::Space, 0xA0, w32::vk::LButton, w32::vk::RButton});
+    }
+    if (!gRun.armed) { if (fresh && inGame && !keys) gRun.armed = true; }
     else if (keys) { finish(client, player); return; }
     auto const& p = player->getPosition();
     double const dx = p.x - gRun.x, dy = p.y - gRun.y, dz = p.z - gRun.z;
@@ -562,7 +564,7 @@ void grabSkin(IClientInstance& client) {
 }
 
 void registerModules(Registry& r) {
-    r.add("emotes", "Emotes", Category::Visual, "Dance: press the key for the emote wheel (only you see it; needs the BF Cosmetics pack)", true)
+    r.add("emotes", "Emotes", Category::Visual, "Dance: press the key for the emote wheel (only you see it)", true)
         .slider("key", "Emote wheel key", 'G', 0, 254, 1)
         .choice("view", "Camera", {"From the front", "From behind", "Leave it"}, 0)
         .toggleSetting("repeat", "Keep dancing until you move", true)

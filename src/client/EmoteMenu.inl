@@ -234,7 +234,7 @@ void drawEmotes(UiFrame& f, float t) {
     if (lookOn("worldblur", true)) g.backdrop(g.W / 2, g.H / 2, 0, 1, 0.9f * t, 0.10f, 1.0f);
     if (gEmoGrid) drawEmoteGrid(f, t);
     else drawEmoteWheel(f, t);
-    std::string const hint = !emotes::packOn() ? "Turn on the BF Cosmetics pack (0.3) in Global Resources, or your player won't dance"
+    std::string const hint = !emotes::packOn() ? "The client's own files did not load - restart the game (details: logs/clientpack.txt)"
                              : gEmoGrid        ? "CLICK TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL FOR MORE"
                                                : "CLICK OR 1-8 TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL = PAGE  -  Q / E = SECTION";
     float const hw = g.textW(hint, 11) + 28;

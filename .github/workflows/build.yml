@@ -96,6 +96,7 @@ jobs:
           mkdir -p out/BedrockForgeCore/resources && cp -r resources/lyricsflow out/BedrockForgeCore/resources/lyricsflow
           cp -r resources/client out/BedrockForgeCore/resources/client
           cp -r resources/emotes out/BedrockForgeCore/resources/emotes
+          cp -r resources/packs out/BedrockForgeCore/resources/packs
           cp -r third_party/lyricsflow out/BedrockForgeCore/resources/lyricsflow/licenses
           cd out
           git init -q -b builds

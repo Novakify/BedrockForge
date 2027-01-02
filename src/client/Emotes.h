@@ -2,8 +2,8 @@
 // Bedrock Forge client - emotes: your player dances as a rubber body on your own screen (docs/EMOTES.md).
 //
 // A clip (resources/emotes/*.bfemote) holds the place, turn and size of 73 one-pixel slices of the player for every
-// frame. While an emote plays, the local player - and only it - is drawn through the BF Cosmetics pack's own client
-// entity bf:emote_player; this file writes its 73 bones into the pose the game draws. Nothing is sent to the server. The wheel and the grid that pick an emote are in Menu.cpp / EmoteMenu.inl.
+// frame. While an emote plays, the local player - and only it - is drawn through the client's own
+// entity bf:emote_player (resources/packs, ClientPack.cpp); this file writes its 73 bones into the pose the game draws. Nothing is sent to the server. The wheel and the grid that pick an emote are in Menu.cpp / EmoteMenu.inl.
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -39,7 +39,7 @@ void setFavorite(int index, bool on);
 bool isFavorite(int index);
 /// the emote's live figure at time t, for the wheel (false = not loaded yet)
 bool preview(int index, double t, float yawDeg, bool fine, std::vector<Quad>& out);
-bool packOn();                              // the BF Cosmetics pack (0.3+) is switched on
+bool packOn();                              // the client's own files are in the game
 float peak(int index);                       // how tall it gets (34 = a standing player)
 void grabSkin(IClientInstance& client);     // whoever plays: reads their look (any kind of skin) if it changed
 int  wheelKey();                            // Windows key code, 0 = none or the module is off
