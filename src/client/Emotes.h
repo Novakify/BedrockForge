@@ -3,7 +3,7 @@
 //
 // A clip (resources/emotes/*.bfemote) holds the place, turn and size of 73 one-pixel slices of the player for every
 // frame. While an emote plays, the local player - and only it - is drawn through the client's own
-// entity bf:emote_player (resources/packs, ClientPack.cpp); this file writes its 73 bones into the pose the game draws. Nothing is sent to the server. The wheel and the grid that pick an emote are in Menu.cpp / EmoteMenu.inl.
+// entity bf:emote_player (resource_packs, ClientPack.h); this file writes its 73 bones into the pose the game draws. Nothing is sent to the server. The wheel and the grid that pick an emote are in Menu.cpp / EmoteMenu.inl.
 #include <cstdint>
 #include <filesystem>
 #include <string>

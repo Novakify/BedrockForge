@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the files the client carries for its emotes, resources/packs/BedrockForge (src/client/ClientPack.cpp puts them
+"""Writes the files the client carries for its emotes, resources/resource_packs/BedrockForge (installed as mods/BedrockForgeCore/resource_packs: LeviLamina puts them
 into the game by itself: nothing to switch on). See docs/EMOTES.md:
   entity/bf_emote_player.entity.json         bf:emote_player, only the emoting local player is drawn through it
   models/entity/bf_emote.geo.json            slim + wide rubber body: 73 one-pixel slices, one bone each, pivots at 0
@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PACK = HERE.parent.parent / "resources" / "packs" / "BedrockForge"
+PACK = HERE.parent.parent / "resources" / "resource_packs" / "BedrockForge"
 ORDER = json.loads((HERE / "bones.json").read_text())
 VERSION = [1, 0, 0]  # also in src/client/ClientPack.cpp
 NT = 24  # torso slices (half a pixel each)
