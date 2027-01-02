@@ -1,0 +1,104 @@
+{
+ "sections": [
+  "Dances",
+  "Goofy"
+ ],
+ "emotes": [
+  {
+   "id": "twerk",
+   "name": "Twerk",
+   "section": "Goofy",
+   "loop": true
+  },
+  {
+   "id": "tube",
+   "name": "Tube Man",
+   "section": "Goofy",
+   "loop": true
+  },
+  {
+   "id": "renegade",
+   "name": "Renegade",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance01",
+   "name": "Dance 1",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance02",
+   "name": "Dance 2",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance03",
+   "name": "Dance 3",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance04",
+   "name": "Dance 4",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance05",
+   "name": "Dance 5",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance06",
+   "name": "Dance 6",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance07",
+   "name": "Dance 7",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance08",
+   "name": "Dance 8",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance09",
+   "name": "Dance 9",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance10",
+   "name": "Dance 10",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "dance11",
+   "name": "Dance 11",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "shoe_dance",
+   "name": "Shoe Dance",
+   "section": "Dances",
+   "loop": false
+  },
+  {
+   "id": "suit_dance",
+   "name": "Suit Dance",
+   "section": "Dances",
+   "loop": false
+  }
+ ]
+}

@@ -12,6 +12,7 @@
 // old flat menu is kept as a fallback (BF_NO_RF below / when the glyph store is never read).
 #include "client/Menu.h"
 #include "client/CostProbe.h"
+#include "client/Emotes.h"
 #include "client/HudEdit.h"
 #include "client/Diag.h"
 
@@ -79,7 +80,7 @@ float              gPtrX = -1, gPtrY = -1;
 bf::events::Subscriptions     gSubs;
 std::atomic<IClientInstance*> gLastClient{nullptr};
 
-enum class View { Wheel, Window, HudEdit };
+enum class View { Wheel, Window, HudEdit, Emotes };
 enum class Page { Mods, ModSettings, Shaders, Loadout, Client, Lyrics };
 View        gView     = View::Wheel;
 Page        gPage     = Page::Mods;
@@ -426,7 +427,7 @@ int visualGroup(Module const& m) {   // 1 visual, 2 world, 3 cosmetics
                                                   "time_changer", "place_animation", "block_outline", "pvp_preset", "cyberspace", "cute_world",
                                                   "main_menu"};
     static constexpr std::string_view kCos[] = {"jump_circles", "hit_splash", "ripple", "shockwave", "trail", "aura", "halo", "wings", "cape",
-                                                "glass_frost", "hand_movement", "knives"};
+                                                "glass_frost", "hand_movement", "knives", "emotes"};
     for (auto id : kWorld) if (m.id == id) return 2;
     for (auto id : kCos) if (m.id == id) return 3;
     return 1;
@@ -1303,6 +1304,9 @@ void drawHudEdit(UiFrame& f, float t, float toD, std::vector<int> const& wheel) 
     g.text(hint, g.W / 2, g.H - 45, 13, rgba(kWhite, 1), a, false, 1, 0.3f);
 }
 
+// ---------------------------------------------------------------- emotes
+#include "client/EmoteMenu.inl"
+
 // ---------------------------------------------------------------- one frame
 void render(ScreenView& view) {
     UiFrame f;
@@ -1342,10 +1346,12 @@ void render(ScreenView& view) {
     // mouse wheel since the last frame: moves the target before the page draws (and clamps it), so the eased list
     // never chases a target past the ends
     std::vector<int> wheelNow = gWheel;
-    if (gView != View::HudEdit) for (int d : gWheel) gScroll += float(d) * 52.0f;
+    if (gView == View::Emotes && !gEmoGrid) { for (int d : gWheel) emoTurn(d); }
+    else if (gView != View::HudEdit) for (int d : gWheel) gScroll += float(d) * 52.0f;
     gWheel.clear();
     if (gView == View::Wheel) drawWheel(f, t);
     else if (gView == View::HudEdit) drawHudEdit(f, t, toD, wheelNow);
+    else if (gView == View::Emotes) drawEmotes(f, t);
     else {
         // [Hybrid] the window (or a module's settings page) grows out of what you clicked instead of just fading in
         int64_t const since = now - std::max(gViewAtMs, gPage == Page::ModSettings ? gPageAtMs : gViewAtMs);
@@ -1382,8 +1388,10 @@ void render(ScreenView& view) {
             }
             continue;
         }
+        bool hitAny = false;
         for (auto it = f.hits.rbegin(); it != f.hits.rend(); ++it)
             if (inside(cx, cy, it->x, it->y, it->w, it->h)) {
+                hitAny = true;
                 if (c.middle) { // middle click on a module row = pin / unpin (Quick Access)
                     if (!it->mod.empty())
                         if (auto* m = Registry::get().find(it->mod)) { m->favorite = !m->favorite; Registry::get().save(); }
@@ -1395,7 +1403,13 @@ void render(ScreenView& view) {
                 if (it->action) it->action(c.right);
                 break;
             }
+        if (!hitAny && gView == View::Emotes && !gEmoGrid) emoWheelClick(f, cx, cy, c.right || c.middle);
         if (!gScene) break; // an action closed the menu
+    }
+    if (!gScene) return;
+    if (gView == View::Emotes && gEmoHold && !win32::keyDown(gEmoHold)) { // the key was let go: a quick tap leaves the
+        gEmoHold = 0;                                                     // wheel open, a hold picks what you point at
+        if (!gEmoGrid && now - gEmoOpenMs > 280) { if (int const e = emoHot(f); e >= 0) emoPick(e); else closeMenu(); }
     }
     if (!gScene) return;
     // camera swing request for RF (after the clicks: a petal click that opened the window ends it this frame). 800 ms
@@ -1415,7 +1429,7 @@ bool isOpen() {
     return gScene != nullptr;
 }
 
-void open(IClientInstance& client) {
+void openAs(IClientInstance& client, bool emoteWheel) {
     std::lock_guard lock(gMutex);
     if (gScene) return;
     auto scene = client.getSceneFactory().createCommonDialogInfoScreen("Bedrock Forge", "");
@@ -1433,8 +1447,17 @@ void open(IClientInstance& client) {
     gBindFor.clear();
     setView(lookOn("wheel", true) ? View::Wheel : View::Window);
     if (gView == View::Window) gPage = Page::Mods;
+    if (emoteWheel) {
+        setView(View::Emotes);
+        gEmoOpenMs = nowMs();
+        gEmoHold   = emotes::wheelKey();
+        gEmoShown  = -1;
+        emotes::grabSkin(client);
+    }
     client.getSceneFactory().getCurrentSceneStack()->pushScreen(scene, false);
 }
+void open(IClientInstance& client) { openAs(client, false); }
+void openEmotes(IClientInstance& client) { openAs(client, true); }
 
 void install() {
     // The game reports both Shift keys as VK_SHIFT (0x10), so a key binding can't tell Right Shift apart.
@@ -1538,6 +1561,11 @@ void install() {
         if (k == 0xA1 || k == 0xA0 || k == 0x10) return;  // shifts
         ev.cancel();                                       // the menu owns the keyboard while open
         if (!ev.isDown()) return;
+        if (gView == View::Emotes) {                       // the key that opened the wheel closes it again
+            if (k == emotes::wheelKey() && !gEmoHold) closeMenu();
+            else emoKey(k);
+            return;
+        }
         if (gView == View::Wheel) return;                  // typing only in the window
         if (k == 0x08) { if (!gSearch.empty()) gSearch.pop_back(); resetScroll(); return; }
         if (gSearch.size() >= 20) return;

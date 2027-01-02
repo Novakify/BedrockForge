@@ -16,6 +16,7 @@
 #include "bf/Config.h"
 #include "bf/Hud.h"
 #include "bf/Input.h"
+#include "client/Emotes.h"
 #include "client/Loadouts.h"
 #include "client/Menu.h"
 #include "client/Module.h"
@@ -118,6 +119,7 @@ bool Core::enable() {
     client::loadouts::install(getSelf().getModDir()); // after modules.json so a loadout can override it
     client::installRuntime();
     client::menu::install();
+    client::emotes::install(getSelf().getModDir(), getSelf().getConfigDir());
 
     // ---- Prototype 3: cinematic impact frames (installed last so it draws over the HUD) ----
     impact::install(mSubs, getSelf(), mConfig.impact);
@@ -131,6 +133,7 @@ bool Core::enable() {
 }
 
 bool Core::disable() {
+    client::emotes::uninstall();
     client::menu::uninstall();
     client::forgerender::uninstall();
     impact::uninstall();

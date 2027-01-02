@@ -1,0 +1,60 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "bf:emote_player",
+   "materials": {
+    "default": "entity_alphatest",
+    "cape": "entity_alphatest",
+    "animated": "player_animated",
+    "spectator": "player_spectator"
+   },
+   "textures": {
+    "default": "textures/entity/steve",
+    "cape": "textures/entity/cape_invisible"
+   },
+   "geometry": {
+    "default": "geometry.humanoid.custom",
+    "cape": "geometry.cape",
+    "emote_slim": "geometry.bf_emote_slim",
+    "emote_wide": "geometry.bf_emote_wide"
+   },
+   "scripts": {
+    "scale": "0.9375",
+    "pre_animation": [
+     "variable.is_first_person = 0.0;",
+     "variable.map_face_icon = 0.0;",
+     "variable.helmet_layer_visible = 1.0;",
+     "variable.leg_layer_visible = 1.0;",
+     "variable.boot_layer_visible = 1.0;",
+     "variable.chest_layer_visible = 1.0;",
+     "variable.attack_time = variable.attack_time ?? 0.0;",
+     "variable.player_x_rotation = variable.player_x_rotation ?? 0.0;",
+     "variable.item_use_normalized = variable.item_use_normalized ?? 0.0;",
+     "variable.melee_spear_equipped = variable.melee_spear_equipped ?? 0.0;",
+     "variable.gliding_speed_value = variable.gliding_speed_value ?? 0.0;",
+     "variable.first_person_item_rotation_factor = variable.first_person_item_rotation_factor ?? 0.0;",
+     "variable.is_holding_right = variable.is_holding_right ?? 0.0;",
+     "variable.hand_bob = variable.hand_bob ?? 0.0;",
+     "variable.tcos0 = variable.tcos0 ?? 0.0;"
+    ],
+    "animate": [
+     "drive"
+    ]
+   },
+   "animations": {
+    "drive": "animation.bf_emote.drive"
+   },
+   "render_controllers": [
+    {
+     "controller.render.bf_emote.slim": "(v.bfe_wide ?? 0.0) < 0.5"
+    },
+    {
+     "controller.render.bf_emote.wide": "(v.bfe_wide ?? 0.0) >= 0.5"
+    },
+    "controller.render.bf_emote.vanilla_bones"
+   ],
+   "enable_attachables": true
+  }
+ }
+}

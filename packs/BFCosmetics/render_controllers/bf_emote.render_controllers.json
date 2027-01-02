@@ -1,0 +1,43 @@
+{
+ "format_version": "1.8.0",
+ "render_controllers": {
+  "controller.render.bf_emote.slim": {
+   "geometry": "Geometry.emote_slim",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Texture.default"
+   ]
+  },
+  "controller.render.bf_emote.wide": {
+   "geometry": "Geometry.emote_wide",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Texture.default"
+   ]
+  },
+  "controller.render.bf_emote.vanilla_bones": {
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Texture.default"
+   ],
+   "part_visibility": [
+    {
+     "*": false
+    }
+   ]
+  }
+ }
+}

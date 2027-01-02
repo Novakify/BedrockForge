@@ -76,6 +76,7 @@
 #include "client/MatchFx.h"
 #include "mc/legacy/ActorRuntimeID.h"
 #include "client/Cosmetics.h"
+#include "client/Emotes.h"
 #include "core/Win32Input.h"
 #include "lyrics/win/Win.h"
 namespace bf::lyrics::win { float cinemaFovScale(); }
@@ -1630,6 +1631,7 @@ void registerBuiltins() {
         cpm.choice("design", "Design", {"Silk", "Aurora", "Starfield"}, 0).choice("palette", "Palette", {"Accent", "Orchid", "Dream", "Custom"}, 0).slider("custom_hue", "Custom colour", 280.f, 0.f, 360.f, 5.f).slider("custom_sat", "Custom: how strong", 0.8f, 0.f, 1.f, 0.05f).slider("custom_bright", "Custom: brightness", 1.f, 0.2f, 1.f, 0.05f)
             .slider("glow", "Glow", 0.5f, 0.f, 1.f, 0.05f).slider("sway", "Sway", 1.f, 0.f, 2.f, 0.05f);
         cosmetics::registerModules(r);   // 3D model cosmetics (Knives), Cosmetics tab
+        emotes::registerModules(r);      // the emote wheel, Cosmetics tab
         // [Purxiy "main_menu": the world behind the menus] the title screen's panorama, captured from where you stand
         r.add("main_menu", "Main Menu", Category::Visual, "Your own world behind the title screen: stand somewhere beautiful and capture it (shows from the next start)", false)
             .toggleSetting("capture", "Capture this view now", false);

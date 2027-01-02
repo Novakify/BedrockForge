@@ -47,6 +47,7 @@
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/item/ItemStack.h"
 
+#include "client/Emotes.h"
 #include "client/ForgeRender.h"
 #include "client/MatchFx.h"
 #include "client/Module.h"
@@ -817,7 +818,8 @@ void hudFrame(bedrock_forge::client::Frame& f) {
         }
         bool third = true;
         try { third = f.client.getOptions().getPlayerViewPerspective() != 0; } catch (...) {}
-        if (applyRenderer(s, lp, s.rendererPack && third)) s.lastFullWriteMs = 0;   // a fresh animation component: write every variable again
+        if (bedrock_forge::client::emotes::active()) s.lastFullWriteMs = 0;   // an emote draws the player now (Emotes.cpp); all of ours again after it
+        else if (applyRenderer(s, lp, s.rendererPack && third)) s.lastFullWriteMs = 0;   // a fresh animation component: write every variable again
     }
     if (s.nameMode < 0) calibrate(s, lp);
     {   // the avatar picked in the pack's settings (subpack) wins over active.json

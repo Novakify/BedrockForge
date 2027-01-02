@@ -40,6 +40,7 @@ Map const kAbout = {
     {"cps_cap", "Drops clicks above a limit you set, so you stay under a server's CPS rule. It only removes clicks, never adds them."},
     {"hit_color", "Changes the red flash mobs and players get when they're hit to a colour you pick."},
     // ---- Camera
+    {"emotes", "An emote wheel like Fortnite's: press your key (G) and pick a dance. Every slot is a live little you. Tap the key and click, or hold it, point and let go. Tab shows them all, right click makes a favorite, Q / E switch section. Your player dances in third person until you move, jump, sneak or hit. Only you see it."},
     {"freelook", "Look around your character without changing where you're facing or walking: hold (or toggle) your key and the camera orbits you. The orbit stops at walls like the normal third-person camera. No key by default: pick one below."},
     {"zoom", "Hold the zoom key for a smooth, scope-like zoom. Turning slows down while zoomed so you can aim precisely."},
     {"fov_changer", "Scales your field of view beyond what the video settings allow, wider or narrower."},
@@ -109,6 +110,9 @@ Map const kHelp = {
     {"crosshair/hit_marker", "An X flashes when a hit lands (gold for crits)"},
     {"crosshair/breathing", "A slow pulse while you're idle"},
     {"name_tags/range", "Players further away than this get no tag"},
+    {"emotes/view", "Where the camera goes while you dance. It goes back when the emote ends"},
+    {"emotes/repeat", "On: the dance repeats until you move. Off: it plays once"},
+    {"emotes/speed", "How fast every emote plays"},
     {"freelook/mode", "Hold: only while the key is down. Toggle: press to start/stop"},
     {"freelook/distance", "How far the camera orbits behind you (0 = from your eyes)"},
     {"zoom/factor", "How far you zoom in"},
