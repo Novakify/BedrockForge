@@ -95,6 +95,9 @@ def main():
     # worn armour, elytra and held items hang on the vanilla bones: shrunk away while the rubber body dances
     for b in ("head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg"):
         bones[b] = {"scale": [0.0, 0.0, 0.0]}
+    for b in ("rightItem", "leftItem"):
+        bones[b] = {"scale": [0.0, 0.0, 0.0]}
+    bones["root"] = {"position": [0.0, -2000.0, 0.0]}   # and out of sight: a shrunk held sword still showed by the feet
     put("animations/bf_emote.animation.json", {"format_version": "1.8.0", "animations": {
         "animation.bf_emote.drive": {"loop": True, "bones": bones}}})
 
@@ -110,7 +113,7 @@ def main():
     put("entity/bf_emote_player.entity.json", {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
         "identifier": "bf:emote_player",
         "materials": {"default": "entity_alphatest", "cape": "entity_alphatest", "animated": "player_animated", "spectator": "player_spectator"},
-        "textures": {"default": "textures/entity/steve", "cape": "textures/entity/cape_invisible"},   # default = the player's own skin
+        "textures": {"default": "textures/entity/bf_emote_skin", "cape": "textures/entity/cape_invisible"},   # the DLL paints your skin on it
         "geometry": {"default": "geometry.humanoid.custom", "cape": "geometry.cape",
                      "emote_slim": "geometry.bf_emote_slim", "emote_wide": "geometry.bf_emote_wide"},
         "scripts": {
@@ -125,6 +128,16 @@ def main():
                                {"controller.render.bf_emote.wide": "(v.bfe_wide ?? 0.0) >= 0.5"},
                                "controller.render.bf_emote.vanilla_bones"],
         "enable_attachables": True}}})
+
+    import struct
+    import zlib
+    side, px = 128, bytes([92, 84, 110, 255])   # the placeholder the DLL paints over (same size = in place)
+    raw = b"".join(b"\0" + px * side for _ in range(side))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    tex = PACK / "textures/entity/bf_emote_skin.png"
+    tex.parent.mkdir(parents=True, exist_ok=True)
+    tex.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
     mf = PACK / "manifest.json"
     m = json.loads(mf.read_text())

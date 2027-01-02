@@ -43,6 +43,13 @@ void emoFavorite(int i) {
     toast(emotes::list()[size_t(i)].name + (on ? " added to Favorites" : " removed from Favorites"));
 }
 
+/// white text that reads over any block: a soft dark pill behind it
+void emoName(Gfx& g, std::string const& s, float x, float y, float size, float a, float glow) {
+    float const w = g.textW(s, size, true) + 22, h = size + 11;
+    g.solid(x - w / 2, y - h / 2, w, h, h / 2, rgba(Rgb{8, 6, 16}, 0.62f), a, 5, true);
+    g.text(s, x, y, size, rgba(kWhite, 1), a, true, 1, glow);
+}
+
 /// a live figure standing at (cx, foot), `tall` design px for a standing player
 void emoFigure(Gfx& g, int emote, float cx, float foot, float tall, float yaw, bool fine, float alpha) {
     static std::vector<emotes::Quad> q;
@@ -162,7 +169,7 @@ void drawEmoteWheel(UiFrame& f, float t) {
         float const x = cx + std::cos(ar) * (rm + out), y = cy + std::sin(ar) * (rm + out) - (s == 4 ? 9.0f : 0.0f);
         emoFigure(g, e, x, y + 30, on ? 78.0f : 68.0f, 0, false, a);
         auto const& name = emotes::list()[size_t(e)].name;
-        g.text(g.ellip(name, 118, 12.5f, true), x, y + 46, 12.5f, rgba(kWhite, 1), a, true, 1, on ? 0.6f : 0.3f);
+        emoName(g, g.ellip(name, 118, 12.5f, true), x, y + 46, 12.5f, a, on ? 0.6f : 0.3f);
         if (emotes::isFavorite(e)) emoStar(g, x + 36, y - 34, 6.5f, a);
         g.text(std::to_string(s + 1), cx + std::cos(ar) * (r2 - 13), cy + std::sin(ar) * (r2 - 13), 10.5f, rgba(kWhite, 0.55f), a, true, 1);
     }
@@ -174,7 +181,7 @@ void drawEmoteWheel(UiFrame& f, float t) {
     if (show >= 0) {
         float const turn = 24.0f * std::sin(float(nowMs() % 100000) * 0.0011f);
         emoFigure(g, show, cx, cy + r1 * 0.44f, r1 * (0.92f + 0.10f * pop), turn, true, a);
-        g.text(g.ellip(emotes::list()[size_t(show)].name, r1 * 1.3f, 16, true), cx, cy + r1 * 0.62f, 16, rgba(kWhite, 1), a, true, 1, 0.5f);
+        emoName(g, g.ellip(emotes::list()[size_t(show)].name, r1 * 1.3f, 16, true), cx, cy + r1 * 0.62f, 16, a, 0.5f);
     } else {
         g.text(items.empty() ? "EMPTY" : "PICK AN EMOTE", cx, cy - 8, 15, rgba(kWhite, 1), a, true, 1, 0.5f);
         if (items.empty()) g.text(g.ellip(emoEmptyText(), r1 * 1.55f, 10.5f), cx, cy + 14, 10.5f, rgba(kLilac, 0.8f), a, false, 1);
@@ -239,10 +246,12 @@ void drawEmotes(UiFrame& f, float t) {
     if (lookOn("worldblur", true)) g.backdrop(g.W / 2, g.H / 2, 0, 1, 0.9f * t, 0.10f, 1.0f);
     if (gEmoGrid) drawEmoteGrid(f, t);
     else drawEmoteWheel(f, t);
-    g.text(!emotes::packOn() ? "Turn on the BF Cosmetics pack (0.2) in Global Resources, or your player won't dance"
-           : gEmoGrid        ? "CLICK TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL FOR MORE"
-                             : "CLICK OR 1-8 TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL = PAGE  -  Q / E = SECTION",
-           g.W / 2, g.H - 17, 11, rgba(emotes::packOn() ? kWhite : Rgb{255, 190, 90}, 0.9f), t, false, 1, 0.3f);
+    std::string const hint = !emotes::packOn() ? "Turn on the BF Cosmetics pack (0.2) in Global Resources, or your player won't dance"
+                             : gEmoGrid        ? "CLICK TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL FOR MORE"
+                                               : "CLICK OR 1-8 TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL = PAGE  -  Q / E = SECTION";
+    float const hw = g.textW(hint, 11) + 28;
+    g.solid(g.W / 2 - hw / 2, g.H - 29, hw, 24, 12, rgba(Rgb{8, 6, 16}, 0.55f), t, 6, true);
+    g.text(hint, g.W / 2, g.H - 17, 11, rgba(emotes::packOn() ? kWhite : Rgb{255, 190, 90}, 0.95f), t, false, 1, 0.3f);
 }
 int emoHot(UiFrame const& f) {
     int const s = emoSlotAt(f.g, f.mx, f.my);

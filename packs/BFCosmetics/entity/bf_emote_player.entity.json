@@ -10,7 +10,7 @@
     "spectator": "player_spectator"
    },
    "textures": {
-    "default": "textures/entity/steve",
+    "default": "textures/entity/bf_emote_skin",
     "cape": "textures/entity/cape_invisible"
    },
    "geometry": {

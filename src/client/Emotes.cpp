@@ -31,6 +31,7 @@
 #include "bf/Events.h"
 #include "bf/Hud.h"
 #include "client/ForgeRender.h"
+#include "figura/win/DynTex.h"
 #include "client/Menu.h"
 #include "client/Module.h"
 #include "core/Win32Input.h"
@@ -62,6 +63,13 @@ bf::events::Subscriptions           gSubs;
 
 std::mutex gSkinMutex;
 Skin       gSkin;
+std::vector<uint8_t> gSkinPixels;      // 128 x 128 RGBA, both layers, for the dancer's own texture
+fs::path             gLogFile;
+
+// what the pack's bf:emote_player wears: a 128 x 128 placeholder there, painted with your skin when an emote starts
+// (seen in game 2027-01-01: on another client entity Texture.default is the file it names - Steve - not your skin)
+char const* const kSkinTexture = "textures/entity/bf_emote_skin";
+constexpr int     kSkinSide = 128;
 
 std::atomic<int>  gWanted{-2};   // play() / stop() from the menu: -2 = nothing asked, -1 = stop, else an emote
 std::atomic<bool> gActive{false};
@@ -79,6 +87,7 @@ struct Run {
     double       x = 0, y = 0, z = 0;
     int          oldView = -1, setView = -1;
     bool         wide = false;
+    std::string  ownId;          // your renderer before the emote: the game gives a player with a custom skin an id of its own
 } gRun;
 std::vector<HashedString> gNames; // 73 x 9 + v.bfe_wide
 
@@ -97,6 +106,12 @@ template <class T> decltype(auto) unwrap(T& v) {
     else return (v);
 }
 
+void note(std::string const& line) { // <mod>/logs/emotes.txt, this session
+    static bool first = true;
+    std::ofstream(gLogFile, first ? std::ios::trunc : std::ios::app) << line << "\n";
+    first = false;
+}
+
 bool packReady() { // BF Cosmetics 0.2 or newer is switched on ("<name>_<version>")
     std::string const n = forgerender::packInStack("BF Cosmetics");
     auto const        u = n.rfind('_');
@@ -108,7 +123,12 @@ bool packReady() { // BF Cosmetics 0.2 or newer is switched on ("<name>_<version
 bool onOurs(Actor& a) { return a.getActorRendererId().getHash() == HashedString(kRenderer).getHash(); }
 void setRenderer(Actor& a, bool ours) {
     if (onOurs(a) == ours) return;
-    try { a.setActorRendererId(HashedString(ours ? kRenderer : kVanilla)); } catch (...) {}
+    try {
+        if (ours) gRun.ownId = a.getActorRendererId().getString();
+        std::string const id = ours ? kRenderer : gRun.ownId.empty() ? std::string(kVanilla) : gRun.ownId;
+        a.setActorRendererId(HashedString(id));
+        note(std::format("renderer: {} (yours: '{}')", id, gRun.ownId));
+    } catch (...) {}
 }
 
 void write(Actor& a, Pose const& pose, bool wide) { // every frame, all of them: a renderer switch empties the map
@@ -154,6 +174,13 @@ bool begin(IClientInstance& client, LocalPlayer& player, int e) {
             if (gRun.oldView == gRun.setView) gRun.setView = -1;
             else o.setPlayerViewPerspective(gRun.setView);
         } catch (...) { gRun.setView = -1; }
+    }
+    grabSkin(client);
+    {
+        std::lock_guard l(gSkinMutex);
+        if (gSkinPixels.size() == size_t(kSkinSide * kSkinSide * 4))
+            note(std::format("skin on the dancer: {}", int(::bf::figura::win::dynTexUploadEx(client, kSkinTexture, kSkinSide, kSkinSide, gSkinPixels.data()))));
+        else note("skin: not readable, the dancer wears the placeholder");
     }
     { std::lock_guard l(gSkinMutex); gRun.wide = gSkin.ok && !gSkin.slim; }
     gRun.player = &player;
@@ -273,6 +300,14 @@ void grabSkin(IClientInstance& client) {
             std::memcpy(&c, src + (size_t(y) * size_t(step) * w + size_t(x) * size_t(step)) * 4, 4);
             return c;
         };
+        std::vector<uint8_t> full(size_t(kSkinSide * kSkinSide * 4));
+        for (int y = 0; y < kSkinSide; ++y)
+            for (int x = 0; x < kSkinSide; ++x) {
+                uint32_t c;
+                if (step == 2) std::memcpy(&c, src + (size_t(y) * w + size_t(x)) * 4, 4);
+                else c = at(x / 2, y / 2);
+                std::memcpy(full.data() + (size_t(y) * kSkinSide + size_t(x)) * 4, &c, 4);
+            }
         Skin s;
         for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) s.px[size_t(y * 64 + x)] = at(x, y);
         s.slim = h == 64 * uint32_t(step) && (at(54, 20) >> 24) < 10 && (at(55, 31) >> 24) < 10;   // the classic tell: a 3 px arm leaves these empty
@@ -288,6 +323,7 @@ void grabSkin(IClientInstance& client) {
         s.ok = true;
         std::lock_guard l(gSkinMutex);
         gSkin = s;
+        gSkinPixels = std::move(full);
     } catch (...) {}
 }
 
@@ -302,6 +338,7 @@ void registerModules(Registry& r) {
 void install(fs::path const& modDir, fs::path const& configDir) {
     fs::path const dir = modDir / "resources" / "emotes";
     gFavFile = configDir / "emotes.json";
+    gLogFile = modDir / "logs" / "emotes.txt";
     namespace json = ::bf::lyrics::json;
     if (auto f = json::parse(readAll(gFavFile)))
         for (auto const& v : (*f)["favorites"].items()) if (plainId(v.str())) gFav.insert(v.str());
