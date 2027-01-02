@@ -93,14 +93,16 @@ std::atomic<int>  gPlaying{-1};
 namespace prof {
 bool gNoSwap = false;
 struct Phase { char const* name; int view, emote; bool swap, menu; };
-constexpr Phase kPhases[] = {{"first person", 0, -1, true, false}, {"behind, no emote", 1, -1, true, false}, {"front, no emote", 2, -1, true, false},
-                             {"front, emote counted but not drawn", 2, 0, false, false}, {"front, emote 0", 2, 0, true, false}, {"front, no emote again", 2, -1, true, false},
-                             {"front, emote 2", 2, 2, true, false}, {"behind, emote 2", 1, 2, true, false}, {"behind, no emote again", 1, -1, true, false},
-                             {"wheel open", 0, -1, true, true}, {"first person again", 0, -1, true, false}};
+constexpr Phase kPhases[] = {{"warm up, front", 2, -1, true, false}, {"warm up, emote", 2, 0, true, false},
+                             {"front", 2, -1, true, false}, {"front, dancing", 2, 2, true, false}, {"front", 2, -1, true, false}, {"front, dancing", 2, 2, true, false},
+                             {"front", 2, -1, true, false}, {"front, dancing", 2, 2, true, false}, {"front", 2, -1, true, false}, {"front, dancing", 2, 2, true, false},
+                             {"first person", 0, -1, true, false}, {"wheel open", 0, -1, true, true}, {"first person", 0, -1, true, false},
+                             {"from first person straight into a dance", 2, 1, true, false}, {"first person", 0, -1, true, false}};
 int                                   gAt = -1;
 int64_t                               gSince = 0, gOwnNs = 0;
 std::chrono::steady_clock::time_point gPrev{};
 std::vector<float>                    gMs, gStart;
+float                                 gGap = 0, gGapStart = 0;
 void const*                           gAnchor = nullptr;
 int64_t                               gAnchorMs = 0;
 } // namespace prof
@@ -309,6 +311,13 @@ void step(IClientInstance& client, void const* view) { // every drawn screen; co
         gAt = 0; gSince = 0;
         std::ofstream(gLogFile.parent_path() / "emote_bench.txt", std::ios::app) << "---- bench\n";
     }
+    {   // the longest time nothing at all was drawn (the anchor below changes with the screen and would count that as a gap)
+        auto const        now = std::chrono::steady_clock::now();
+        static auto       prev = now;
+        float const       gap = std::chrono::duration<float, std::milli>(now - prev).count();
+        prev = now;
+        if (gSince) (t - gSince < 1000 ? gGapStart : gGap) = std::max(t - gSince < 1000 ? gGapStart : gGap, gap);
+    }
     if (view != gAnchor) {
         if (t - gAnchorMs < 120) return;
         gAnchor = view;
@@ -319,7 +328,7 @@ void step(IClientInstance& client, void const* view) { // every drawn screen; co
     gPrev = now;
     auto const& ph = kPhases[gAt];
     if (!gSince) { // the phase starts
-        gSince = t; gMs.clear(); gStart.clear(); gOwnNs = 0; gPoseNs = 0; gPosed = 0;
+        gSince = t; gMs.clear(); gStart.clear(); gGap = gGapStart = 0; gOwnNs = 0; gPoseNs = 0; gPosed = 0;
         gNoSwap = !ph.swap;
         try { client.getOptions().setPlayerViewPerspective(ph.view); } catch (...) {}
         gWanted = ph.emote >= 0 ? ph.emote : -1;
@@ -334,9 +343,8 @@ void step(IClientInstance& client, void const* view) { // every drawn screen; co
     for (float v : gMs) sum += v;
     size_t const n = std::max<size_t>(gMs.size(), 1);
     std::ofstream(gLogFile.parent_path() / "emote_bench.txt", std::ios::app) << std::format(
-        "{:<38} {:6.1f} FPS  {:5.2f} ms  1% worst {:5.1f}  worst {:5.1f} | first second: worst {:5.1f} {:5.1f} {:5.1f} | ours {:.3f} ms, poses {:.2f} x {:.4f} ms a frame\n", ph.name,
-        1000.0 * double(n) / std::max(sum, 1e-3), sum / double(n), gMs.empty() ? 0.f : gMs[n * 99 / 100], gMs.empty() ? 0.f : gMs.back(),
-        gStart.size() > 0 ? gStart[gStart.size() - 1] : 0.f, gStart.size() > 1 ? gStart[gStart.size() - 2] : 0.f, gStart.size() > 2 ? gStart[gStart.size() - 3] : 0.f,
+        "{:<38} {:6.1f} FPS  {:5.2f} ms  1% worst {:5.1f}  worst {:5.1f} | longest gap: first second {:5.1f}, after {:5.1f} | ours {:.3f} ms, poses {:.2f} x {:.4f} ms a frame\n", ph.name,
+        1000.0 * double(n) / std::max(sum, 1e-3), sum / double(n), gMs.empty() ? 0.f : gMs[n * 99 / 100], gMs.empty() ? 0.f : gMs.back(), gGapStart, gGap,
         double(gOwnNs) / 1e6 / double(n + gStart.size()), double(gPosed) / double(n + gStart.size()), gPosed ? double(gPoseNs) / 1e6 / double(gPosed) : 0.0);
     gSince = 0;
     if (++gAt >= int(std::size(kPhases))) {
@@ -502,7 +510,7 @@ void grabSkin(IClientInstance& client) {
             return;
         }
         // its model (rest pose) and pictures go to a worker: reading a model takes a few hundredths of a second
-        struct Job { std::string key, body, face, model; std::vector<skinbake::Picture> pics; bool slim; uint32_t skin; };
+        struct Job { std::string key, body, face, model; std::vector<skinbake::Picture> pics; bool slim, persona; uint32_t skin; };
         auto job = std::make_shared<Job>();
         job->body = body;
         job->face = skinbake::patchName(patch, "animated_face");
@@ -513,6 +521,7 @@ void grabSkin(IClientInstance& client) {
         for (auto const& a : unwrap(sk.mSkinAnimatedImages))
             if (int(unwrap(a.mType)) == 1) { auto p = picture(unwrap(a.mImage), unwrap(a.mFrames)); if (!p.px.empty()) { job->pics.push_back(std::move(p)); break; } }
         job->slim = slimArms;
+        job->persona = persona;
         auto const& c = unwrap(sk.mSkinColor);
         auto ch = [](float v) { return uint32_t(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
         job->skin = ch(c.r) | ch(c.g) << 8 | ch(c.b) << 16 | 0xFF000000u;
@@ -530,12 +539,22 @@ void grabSkin(IClientInstance& client) {
             try {
                 auto const t = std::chrono::steady_clock::now();
                 std::vector<skinbake::Tri> tris;
+                bool const sized = skinbake::classicSize(job->pics[0].w, job->pics[0].h);
                 if (auto j = ::bf::lyrics::json::parse(job->model)) {
-                    skinbake::addModel(skinbake::findModel(*j, job->body), 0, tris);
+                    auto const body = skinbake::findModel(*j, job->body);
+                    if (bool slim = job->slim; !job->persona && sized && skinbake::classicLayout(body, slim)) { // moved boxes, normal picture
+                        auto l = skinbake::classic(job->pics[0]);
+                        l.slim = slim;
+                        wear(l);
+                        note("its model keeps the classic layout: worn as it is");
+                        return;
+                    }
+                    skinbake::addModel(body, 0, tris);
+                    if (!job->persona) skinbake::fit(body, job->slim, tris);
                     if (job->pics.size() > 1 && !job->face.empty()) skinbake::addModel(skinbake::findModel(*j, job->face), 1, tris);
                 }
                 size_t const n = tris.size();
-                wear(n || !skinbake::classicSize(job->pics[0].w, job->pics[0].h) ? skinbake::bake(tris, job->pics, job->slim, job->skin) : skinbake::classic(job->pics[0]));
+                wear(n || !sized ? skinbake::bake(tris, job->pics, job->slim, job->skin) : skinbake::classic(job->pics[0]));
                 note(std::format("repainted from {} triangles in {:.0f} ms", n, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count()));
             } catch (...) {}
         });

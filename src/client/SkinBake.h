@@ -221,6 +221,60 @@ inline void addModel(Model const& m, int pic, std::vector<Tri>& out) {
     }
 }
 
+/// Skins with a model of their own (packs, the Marketplace) mostly keep the classic layout and only move or stretch the
+/// boxes (Novak's: a hunched witch, head 6 px forward). True = the picture can be used as it is; slim = its arms are 3 wide.
+inline bool classicLayout(Model const& m, bool& slim) {
+    static constexpr int at[Parts][2] = {{0, 0}, {16, 16}, {40, 16}, {32, 48}, {0, 16}, {16, 48}};
+    if (m.tw != 64 || (m.th != 64 && m.th != 32)) return false;
+    bool has[Parts]{};
+    for (auto const& b : m.bones)
+        for (auto const& c : b.data["cubes"].items()) {
+            auto const& uv = c["uv"];
+            if (!uv.isArray()) continue;
+            V3 const s = vec(c["size"]);
+            for (int p = 0; p < Parts; ++p) {
+                if (int(uv[0].asNumber()) != at[p][0] || int(uv[1].asNumber()) != at[p][1]) continue;
+                float const w = p == Head || p == Body ? 8.f : 4.f, d = p == Head ? 8.f : 4.f;
+                bool const  arm = p == RightArm || p == LeftArm;
+                if (std::fabs(s.z - d) > 0.5f || (std::fabs(s.x - w) > 0.5f && !(arm && std::fabs(s.x - 3) < 0.5f))) continue;
+                has[p] = true;
+                if (arm) slim = s.x < 3.5f;
+            }
+        }
+    return has[Head] && has[Body] && has[RightArm] && has[RightLeg];
+}
+
+/// moves and sizes every part so that its biggest box stands where the classic one does
+inline void fit(Model const& m, bool slim, std::vector<Tri>& tris) {
+    float const aw = slim ? 3.f : 4.f;
+    V3 const mid[Parts] = {{0, 28, 0}, {0, 18, 0}, {-4 - aw / 2, 18, 0}, {4 + aw / 2, 18, 0}, {-2, 6, 0}, {2, 6, 0}};
+    V3 const size[Parts] = {{8, 8, 8}, {8, 12, 4}, {aw, 12, 4}, {aw, 12, 4}, {4, 12, 4}, {4, 12, 4}};
+    V3 c[Parts], k[Parts];
+    float best[Parts]{};
+    std::map<std::string, Bone const*> at;
+    for (auto const& b : m.bones) at[b.name] = &b;
+    for (auto const& b : m.bones) {
+        int const p = partOf(b.name);
+        if (p < 0) continue;
+        for (auto const& q : b.data["cubes"].items()) {
+            V3 const o = vec(q["origin"]), s = vec(q["size"]);
+            if (s.x * s.y * s.z <= best[p]) continue;
+            best[p] = s.x * s.y * s.z;
+            V3 w{o.x + s.x / 2, o.y + s.y / 2, o.z + s.z / 2};
+            w = turned(w, vec(q["pivot"], b.pivot), vec(q["rotation"]));
+            int n = 0;
+            for (Bone const* u = &b; u && n++ < 64;) { w = turned(w, u->pivot, u->rot); auto it = at.find(u->parent); u = it == at.end() ? nullptr : it->second; }
+            c[p] = w;
+            k[p] = {size[p].x / s.x, size[p].y / s.y, size[p].z / s.z};
+        }
+    }
+    for (auto& t : tris) {
+        int const p = t.part;
+        if (best[p] <= 0) continue;
+        for (auto& v : t.p) v = {mid[p].x + (v.x - c[p].x) * k[p].x, mid[p].y + (v.y - c[p].y) * k[p].y, mid[p].z + (v.z - c[p].z) * k[p].z};
+    }
+}
+
 /// the classic body looking at the model. fallback = its skin colour where there is nothing to see
 inline Look bake(std::vector<Tri> const& tris, std::vector<Picture> const& pics, bool slim, uint32_t fallback) {
     Look out;

@@ -55,14 +55,19 @@ int main(int argc, char** argv) {
         if (!j) { std::puts("model does not parse"); return 1; }
         std::vector<Picture> pics{pic(argv[3], std::atoi(argv[4]), std::atoi(argv[5]), 1)};
         std::vector<Tri> t;
-        addModel(findModel(*j, argv[2]), 0, t);
+        auto const m = findModel(*j, argv[2]);
+        bool slim = false;
+        bool const plain = classicLayout(m, slim);
+        std::printf("classic layout: %d, slim: %d\n", plain, slim);
+        addModel(m, 0, t);
+        if (argc <= 11) fit(m, slim, t);
         std::printf("%zu triangles\n", t.size());
         if (argc > 11) {
             pics.push_back(pic(argv[8], std::atoi(argv[9]), std::atoi(argv[10]), std::atoi(argv[11])));
             addModel(findModel(*j, argv[7]), 1, t);
             std::printf("%zu with the face\n", t.size());
         }
-        auto const l = bake(t, pics, false, 0xFF8899AAu);
+        auto const l = bake(t, pics, slim, 0xFF8899AAu);
         std::ofstream(argv[6], std::ios::binary).write(reinterpret_cast<char const*>(l.px.data()), std::streamsize(l.px.size() * 4));
         return 0;
     }
