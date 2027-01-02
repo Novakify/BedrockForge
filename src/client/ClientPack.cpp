@@ -19,8 +19,10 @@
 #include "mc/deps/core/resource/PackType.h"
 #include "mc/deps/core/sem_ver/SemVersion.h"
 #include "mc/platform/UUID.h"
+#include "mc/deps/core/utility/NonOwnerPointer.h"
 #include "mc/resources/CompositePackSource.h"
 #include "mc/resources/DirectoryPackSource.h"
+#include "mc/resources/IResourcePackRepository.h"
 #include "mc/resources/PackInstance.h"
 #include "mc/resources/PackSourceFactory.h"
 #include "mc/resources/RepositorySources.h"
@@ -97,7 +99,8 @@ LL_TYPE_INSTANCE_HOOK(BfPackStackHook, ll::memory::HookPriority::Normal, Resourc
         if (std::any_of(stack.begin(), stack.end(), isOurs)) { gLoaded = true; return; }
         auto p = ours();
         if (!p) { note(std::format("stack of {}: the pack is not read yet", stack.size())); return; }
-        stack.emplace_back(gsl::not_null<std::shared_ptr<::ResourcePack>>(p), -1, false, nullptr);
+        ::Bedrock::NonOwnerPointer<::IResourcePackRepository const> repo(static_cast<::IResourcePackRepository const&>(*gRepo.load()));
+        full->add(::PackInstance(gsl::not_null<std::shared_ptr<::ResourcePack>>(p), -1, false, nullptr), ::Bedrock::NotNullNonOwnerPtr<::IResourcePackRepository const>(repo), false);
         if (!gLoaded.exchange(true)) note(std::format("in the game (stack of {})", stack.size()));
     } catch (...) { note("could not add the pack to the stack"); }
 }
