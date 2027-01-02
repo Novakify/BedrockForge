@@ -24,6 +24,15 @@
      ]
     },
     {
+     "name": "bfe_cal",
+     "parent": "bfe_root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
      "name": "bfe_0",
      "parent": "bfe_root",
      "pivot": [
@@ -10208,6 +10217,15 @@
    "bones": [
     {
      "name": "bfe_root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "bfe_cal",
+     "parent": "bfe_root",
      "pivot": [
       0,
       0,

@@ -11,6 +11,7 @@ namespace bedrock_forge::client::menu {
 bool isOpen();
 int64_t camUntilMs(); // steady_clock ms; the camera-swing request (BF_ClientMenuCamera) is live until then
 void open(IClientInstance& client);
+void close();
 void openEmotes(IClientInstance& client); // the emote wheel (Emotes.cpp)
 void install();
 void uninstall();

@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "ll/api/event/render/UIRenderEvent.h"
+#include "ll/api/memory/Hook.h"
 
 #include "mc/client/game/IClientInstance.h"
 #include "mc/client/options/IOptionRegistry.h"
@@ -22,7 +23,13 @@
 #include "mc/util/MolangScriptArg.h"
 #include "mc/util/MolangVariableMap.h"
 #include "mc/util/ThreadOwner.h"
+#include "mc/deps/json/Value.h"
 #include "mc/world/actor/Actor.h"
+#include "mc/world/actor/animation/ActorSkeletalAnimationPlayer.h"
+#include "mc/world/actor/animation/ApplyAnimationContext.h"
+#include "mc/world/actor/animation/BoneOrientation.h"
+#include "mc/world/actor/animation/BoneOrientationTransform.h"
+#include "mc/world/actor/player/AnimatedImageData.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/actor/player/SerializedSkinImpl.h"
 #include "mc/world/actor/player/SerializedSkinRef.h"
@@ -30,10 +37,13 @@
 
 #include "bf/Events.h"
 #include "bf/Hud.h"
+#include "Dev.h"
 #include "client/ForgeRender.h"
 #include "figura/win/DynTex.h"
 #include "client/Menu.h"
 #include "client/Module.h"
+#include "client/SkinBake.h"
+#include "core/HookSafe.h"
 #include "core/Win32Input.h"
 #include "lyrics/core/Json.h"
 
@@ -49,6 +59,7 @@ struct Entry {
     Info              info;
     Clip              clip;
     std::atomic<bool> ready{false};
+    std::atomic<float> peak{34.f};
 };
 
 std::vector<std::unique_ptr<Entry>> gEntries;
@@ -61,19 +72,38 @@ std::thread*                        gLoader = nullptr;   // never destroyed: a j
 std::atomic<bool>                   gQuit{false};
 bf::events::Subscriptions           gSubs;
 
-std::mutex gSkinMutex;
-Skin       gSkin;
-std::vector<uint8_t> gSkinPixels;      // 128 x 128 RGBA, both layers, for the dancer's own texture
+// ---- your look: read on the game's thread, turned into a plain skin by a worker when it is a Character Creator one
+std::mutex        gSkinMutex;
+Skin              gSkin;                      // for the wheel's figures
+skinbake::Look    gLook;                      // for the dancer
+std::atomic<int>  gLookVersion{0};            // counts up with every new look
+std::string       gLookKey;                   // whose look it is (game thread)
+std::thread*      gBaker = nullptr;
 fs::path             gLogFile;
 
 // what the pack's bf:emote_player wears: a 128 x 128 placeholder there, painted with your skin when an emote starts
 // (seen in game 2027-01-01: on another client entity Texture.default is the file it names - Steve - not your skin)
 char const* const kSkinTexture = "textures/entity/bf_emote_skin";
-constexpr int     kSkinSide = 128;
 
 std::atomic<int>  gWanted{-2};   // play() / stop() from the menu: -2 = nothing asked, -1 = stop, else an emote
 std::atomic<bool> gActive{false};
 std::atomic<int>  gPlaying{-1};
+
+// ---- [developer mode] config/emote_bench.txt: stands still and times each thing by itself -> logs/emote_bench.txt
+namespace prof {
+bool gNoSwap = false;
+struct Phase { char const* name; int view, emote; bool swap, menu; };
+constexpr Phase kPhases[] = {{"first person", 0, -1, true, false}, {"behind, no emote", 1, -1, true, false}, {"front, no emote", 2, -1, true, false},
+                             {"front, emote counted but not drawn", 2, 0, false, false}, {"front, emote 0", 2, 0, true, false}, {"front, no emote again", 2, -1, true, false},
+                             {"front, emote 2", 2, 2, true, false}, {"behind, emote 2", 1, 2, true, false}, {"behind, no emote again", 1, -1, true, false},
+                             {"wheel open", 0, -1, true, true}, {"first person again", 0, -1, true, false}};
+int                                   gAt = -1;
+int64_t                               gSince = 0, gOwnNs = 0;
+std::chrono::steady_clock::time_point gPrev{};
+std::vector<float>                    gMs, gStart;
+void const*                           gAnchor = nullptr;
+int64_t                               gAnchorMs = 0;
+} // namespace prof
 
 // ---- the running emote (render thread only)
 struct Run {
@@ -86,10 +116,8 @@ struct Run {
     bool         armed = false;  // the keys / clicks that picked the emote were let go
     double       x = 0, y = 0, z = 0;
     int          oldView = -1, setView = -1;
-    bool         wide = false;
     std::string  ownId;          // your renderer before the emote: the game gives a player with a custom skin an id of its own
 } gRun;
-std::vector<HashedString> gNames; // 73 x 9 + v.bfe_wide
 
 int64_t nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -107,17 +135,19 @@ template <class T> decltype(auto) unwrap(T& v) {
 }
 
 void note(std::string const& line) { // <mod>/logs/emotes.txt, this session
+    static std::mutex mx;
+    std::lock_guard l(mx);
     static bool first = true;
     std::ofstream(gLogFile, first ? std::ios::trunc : std::ios::app) << line << "\n";
     first = false;
 }
 
-bool packReady() { // BF Cosmetics 0.2 or newer is switched on ("<name>_<version>")
+bool packReady() { // BF Cosmetics 0.3 or newer is switched on ("<name>_<version>")
     std::string const n = forgerender::packInStack("BF Cosmetics");
     auto const        u = n.rfind('_');
     int maj = 0, min = 0;
     if (n.empty() || u == std::string::npos || std::sscanf(n.c_str() + u + 1, "%d.%d", &maj, &min) != 2) return false;
-    return maj > 0 || min >= 2;
+    return maj > 0 || min >= 3;
 }
 
 bool onOurs(Actor& a) { return a.getActorRendererId().getHash() == HashedString(kRenderer).getHash(); }
@@ -131,17 +161,88 @@ void setRenderer(Actor& a, bool ours) {
     } catch (...) {}
 }
 
-void write(Actor& a, Pose const& pose, bool wide) { // every frame, all of them: a renderer switch empties the map
-    auto&  map = a.mMolangVariables.get();
-    size_t n   = 0;
-    auto   put = [&](double v) { map.setMolangVariable(gNames[n++], MolangScriptArg(float(v))); };
+// ---- the bones. The pack's drive animation only hides the vanilla body, turns the dancer and holds one bone of known
+// values; the 73 slices are written straight into the pose the game is about to draw (no Molang: 657 variables and as
+// many expressions per drawing of the player cost about a quarter of the frame rate).
+struct BoneNow { float pos[3], rot[3], scale[3]; };
+std::mutex                    gBoneMutex;
+std::array<BoneNow, kSlices>  gBones{};
+std::atomic<uint32_t>         gPosed{0};      // how often the game asked for the pose
+std::atomic<int64_t>          gPoseNs{0};
+uint64_t                      gDriveHash = 0;
+// bfe_cal in the pack: position 16 32 48, rotation 10 20 30, scale 2 3 4 -> how this game version keeps each of them
+constexpr float kCal[3][3] = {{16, 32, 48}, {10, 20, 30}, {2, 3, 4}};
+float           gUnit[2][3] = {{1, 1, 1}, {1, 1, 1}};
+std::atomic<bool> gCalibrated{false};
+
+void setBones(Pose const& pose) {
+    std::array<BoneNow, kSlices> n;
     for (int i = 0; i < kSlices; ++i) {
         auto const b = toBone(pose[size_t(i)], whereIs(i).part);
-        put(b.rot.x); put(b.rot.y); put(b.rot.z);
-        put(b.pos.x); put(b.pos.y); put(b.pos.z);
-        put(b.scale.x); put(b.scale.y); put(b.scale.z);
+        n[size_t(i)] = {{float(b.pos.x), float(b.pos.y), float(b.pos.z)}, {float(b.rot.x), float(b.rot.y), float(b.rot.z)},
+                        {float(b.scale.x), float(b.scale.y), float(b.scale.z)}};
     }
-    put(wide ? 1 : 0);
+    std::lock_guard l(gBoneMutex);
+    gBones = n;
+}
+int sliceOf(std::string const& bone) { // "bfe_12" -> 12, anything else -1
+    if (bone.size() < 5 || bone.size() > 6 || std::memcmp(bone.data(), "bfe_", 4) != 0) return -1;
+    int v = 0;
+    for (size_t i = 4; i < bone.size(); ++i) { if (bone[i] < '0' || bone[i] > '9') return -1; v = v * 10 + bone[i] - '0'; }
+    return v < kSlices ? v : -1;
+}
+void pose(std::vector<BoneOrientation>& bones) {
+    for (auto& b : bones) {
+        if (gCalibrated || unwrap(b.mName).getString() != "bfe_cal") continue;
+        auto& d = unwrap(unwrap(b.mTransform).mData);
+        bool  good = true;
+        for (int k = 0; k < 2; ++k)
+            for (int a = 0; a < 3; ++a) {
+                float const v = a == 0 ? d[k].x : a == 1 ? d[k].y : d[k].z;
+                gUnit[k][a] = v / kCal[k][a];
+                good = good && std::fabs(gUnit[k][a]) > 1e-4f && std::fabs(gUnit[k][a]) < 1e4f;
+            }
+        note(std::format("bone units: position {:.5f} {:.5f} {:.5f} rotation {:.5f} {:.5f} {:.5f} scale {:.3f} {:.3f} {:.3f}", gUnit[0][0], gUnit[0][1], gUnit[0][2],
+                         gUnit[1][0], gUnit[1][1], gUnit[1][2], d[2].x, d[2].y, d[2].z));
+        gCalibrated = good;
+    }
+    if (!gCalibrated) return;
+    std::lock_guard l(gBoneMutex);
+    for (auto& b : bones) {
+        int const i = sliceOf(unwrap(b.mName).getString());
+        if (i < 0) continue;
+        auto const& n = gBones[size_t(i)];
+        auto&       d = unwrap(unwrap(b.mTransform).mData);
+        d[0] = Vec3(n.pos[0] * gUnit[0][0], n.pos[1] * gUnit[0][1], n.pos[2] * gUnit[0][2]);
+        d[1] = Vec3(n.rot[0] * gUnit[1][0], n.rot[1] * gUnit[1][1], n.rot[2] * gUnit[1][2]);
+        d[2] = Vec3(n.scale[0], n.scale[1], n.scale[2]);
+    }
+}
+
+using BoneMap = std::unordered_map<::SkeletalHierarchyIndex, std::vector<::BoneOrientation>>;
+LL_TYPE_INSTANCE_HOOK(BfEmotePoseHook, ll::memory::HookPriority::Normal, ActorSkeletalAnimationPlayer, &ActorSkeletalAnimationPlayer::$applyToPose, void,
+                      ::ApplyAnimationContext const& ctx, ::RenderParams& params, BoneMap& bones, float weight) {
+    origin(ctx, params, bones, weight);
+    if (!gActive) return;                                       // every other animation of every mob: one flag
+    try {
+        if (this->$getRawName().getHash() != gDriveHash) return;
+        auto const t = std::chrono::steady_clock::now();
+        for (auto& [h, v] : bones) pose(v);
+        gPoseNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t).count();
+        ++gPosed;
+    } catch (...) {}
+}
+
+/// paints your look on the pack's placeholder when it changed (or the world, and its textures with it, is new)
+void paint(IClientInstance& client, LocalPlayer* player) {
+    static int          done = -1;
+    static LocalPlayer* on = nullptr;
+    int const v = gLookVersion;
+    if (v == 0 || (v == done && player == on) || !packReady()) return;
+    done = v; on = player;
+    std::lock_guard l(gSkinMutex);
+    int const res = int(::bf::figura::win::dynTexUploadEx(client, kSkinTexture, skinbake::kSide, skinbake::kSide, reinterpret_cast<uint8_t const*>(gLook.px.data())));
+    note(std::format("look {} on the dancer: {} ({} arms)", v, res, gLook.slim ? "slim" : "wide"));
 }
 
 void finish(IClientInstance& client, LocalPlayer* player) {
@@ -157,9 +258,11 @@ void finish(IClientInstance& client, LocalPlayer* player) {
     gActive  = false;
 }
 
+uint32_t gPosedAtStart = 0;
+
 bool begin(IClientInstance& client, LocalPlayer& player, int e) {
     if (e < 0 || e >= int(gEntries.size()) || !gEntries[size_t(e)]->ready) return false;
-    if (!packReady()) { notify("Emotes need the BF Cosmetics pack (0.2+)", false); return false; }
+    if (!packReady()) { notify("Emotes need the BF Cosmetics pack (0.3+)", false); return false; }
     int64_t const t = nowMs();
     bool const switching = gRun.emote >= 0 && gRun.player == &player;
     Pose const from = switching ? gRun.now : standing();
@@ -176,13 +279,8 @@ bool begin(IClientInstance& client, LocalPlayer& player, int e) {
         } catch (...) { gRun.setView = -1; }
     }
     grabSkin(client);
-    {
-        std::lock_guard l(gSkinMutex);
-        if (gSkinPixels.size() == size_t(kSkinSide * kSkinSide * 4))
-            note(std::format("skin on the dancer: {}", int(::bf::figura::win::dynTexUploadEx(client, kSkinTexture, kSkinSide, kSkinSide, gSkinPixels.data()))));
-        else note("skin: not readable, the dancer wears the placeholder");
-    }
-    { std::lock_guard l(gSkinMutex); gRun.wide = gSkin.ok && !gSkin.slim; }
+    paint(client, &player);
+    gPosedAtStart = gPosed;
     gRun.player = &player;
     gRun.emote  = e;
     gRun.startMs = gRun.changeMs = t;
@@ -195,6 +293,59 @@ bool begin(IClientInstance& client, LocalPlayer& player, int e) {
     return true;
 }
 
+namespace prof {
+fs::path file(char const* n) { return gFavFile.parent_path() / n; }
+void step(IClientInstance& client, void const* view) { // every drawn screen; counts a frame when its own screen comes round
+    int64_t const t = nowMs();
+    if (gAt < 0) {
+        static int64_t look = 0;
+        if (t - look < 1000) return;
+        look = t;
+        std::error_code ec;
+        if (!bf::dev::on() || !fs::exists(file("emote_bench.txt"), ec) || !client.getLocalPlayer()) return;
+        fs::remove(file("emote_bench.done.txt"), ec);
+        fs::rename(file("emote_bench.txt"), file("emote_bench.done.txt"), ec);
+        gAt = 0; gSince = 0;
+        std::ofstream(gLogFile.parent_path() / "emote_bench.txt", std::ios::app) << "---- bench\n";
+    }
+    if (view != gAnchor) {
+        if (t - gAnchorMs < 120) return;
+        gAnchor = view;
+    }
+    gAnchorMs = t;
+    auto const now = std::chrono::steady_clock::now();
+    float const ms = std::chrono::duration<float, std::milli>(now - gPrev).count();
+    gPrev = now;
+    auto const& ph = kPhases[gAt];
+    if (!gSince) { // the phase starts
+        gSince = t; gMs.clear(); gStart.clear(); gOwnNs = 0; gPoseNs = 0; gPosed = 0;
+        gNoSwap = !ph.swap;
+        try { client.getOptions().setPlayerViewPerspective(ph.view); } catch (...) {}
+        gWanted = ph.emote >= 0 ? ph.emote : -1;
+        if (ph.menu) menu::openEmotes(client);
+        return;
+    }
+    (t - gSince < 1000 ? gStart : gMs).push_back(ms);
+    if (t - gSince < 6000) return;
+    if (ph.menu) menu::close();
+    std::sort(gMs.begin(), gMs.end()); std::sort(gStart.begin(), gStart.end());
+    double sum = 0;
+    for (float v : gMs) sum += v;
+    size_t const n = std::max<size_t>(gMs.size(), 1);
+    std::ofstream(gLogFile.parent_path() / "emote_bench.txt", std::ios::app) << std::format(
+        "{:<38} {:6.1f} FPS  {:5.2f} ms  1% worst {:5.1f}  worst {:5.1f} | first second: worst {:5.1f} {:5.1f} {:5.1f} | ours {:.3f} ms, poses {:.2f} x {:.4f} ms a frame\n", ph.name,
+        1000.0 * double(n) / std::max(sum, 1e-3), sum / double(n), gMs.empty() ? 0.f : gMs[n * 99 / 100], gMs.empty() ? 0.f : gMs.back(),
+        gStart.size() > 0 ? gStart[gStart.size() - 1] : 0.f, gStart.size() > 1 ? gStart[gStart.size() - 2] : 0.f, gStart.size() > 2 ? gStart[gStart.size() - 3] : 0.f,
+        double(gOwnNs) / 1e6 / double(n + gStart.size()), double(gPosed) / double(n + gStart.size()), gPosed ? double(gPoseNs) / 1e6 / double(gPosed) : 0.0);
+    gSince = 0;
+    if (++gAt >= int(std::size(kPhases))) {
+        gAt = -1; gNoSwap = false; gWanted = -1;
+        try { client.getOptions().setPlayerViewPerspective(0); } catch (...) {}
+        std::ofstream(gLogFile.parent_path() / "emote_bench.txt", std::ios::app) << "done\n";
+    }
+}
+} // namespace prof
+
 bool anyKey(std::initializer_list<int> keys) {
     for (int k : keys) if (w32::keyDown(k)) return true;
     return false;
@@ -203,6 +354,13 @@ bool anyKey(std::initializer_list<int> keys) {
 void frame(IClientInstance& client) {
     auto* player = client.getLocalPlayer();
     auto* m      = mod();
+    {   // a new world: read and paint your look now, not when the first dance starts
+        static LocalPlayer* seen = nullptr;
+        static int64_t      at = 0;
+        if (player != seen) { seen = player; at = player ? nowMs() : 0; gLookKey.clear(); }
+        if (player && at && nowMs() - at > 1500) { at = 0; grabSkin(client); }
+        if (player) paint(client, player);
+    }
     int const wanted = gWanted.exchange(-2);
     if (!player || !m || !m->enabled) { if (gRun.emote >= 0) finish(client, player); return; }
     if (gRun.emote >= 0 && gRun.player != player) finish(client, player);   // another world: that player is gone
@@ -230,10 +388,18 @@ void frame(IClientInstance& client) {
     bool third = true;
     try { third = client.getOptions().getPlayerViewPerspective() != 0; } catch (...) {}
     // the game draws the first-person arm and item through minecraft:player only (FiguraBridge, seen in game)
-    if (third) write(*player, gRun.now, gRun.wide);
-    bool const was = onOurs(*player);
-    setRenderer(*player, third);
-    if (third && !was) write(*player, gRun.now, gRun.wide);
+    if (third) {
+        setBones(gRun.now);
+        bool wide;
+        { std::lock_guard l(gSkinMutex); wide = !gLook.slim; }
+        static HashedString const kWide("variable.bfe_wide");
+        player->mMolangVariables->setMolangVariable(kWide, MolangScriptArg(wide ? 1.0f : 0.0f));
+    }
+    setRenderer(*player, third && !prof::gNoSwap);
+    if (third && !prof::gNoSwap && !menu::isOpen() && t - gRun.startMs > 1500 && gPosed == gPosedAtStart) { // never asked for a pose: better you than a lump
+        note("the game never asked for the dancer's pose - emote stopped");
+        finish(client, player);
+    }
 }
 
 void saveFavorites() { // gFavMutex held
@@ -251,6 +417,7 @@ bool plainId(std::string const& s) {
 bool active() { return gActive; }
 int  playing() { return gPlaying; }
 bool packOn() { return packReady(); }
+float peak(int i) { return i >= 0 && i < int(gEntries.size()) ? gEntries[size_t(i)]->peak.load() : 34.f; }
 void play(int i) { gWanted = i; }
 void stop() { gWanted = -1; }
 std::vector<Info> const&        list() { return gList; }
@@ -278,6 +445,37 @@ bool preview(int i, double t, float yaw, bool fine, std::vector<Quad>& out) {
     return true;
 }
 
+namespace {
+skinbake::Picture picture(mce::Image const& img, float frames = 1) {
+    skinbake::Picture p;
+    auto const* src = reinterpret_cast<uint8_t const*>(img.mImageBytes.data());
+    if (img.imageFormat != mce::ImageFormat::RGBA8Unorm || !src || !img.mWidth || !img.mHeight || img.mWidth > 4096 || img.mHeight > 16384
+        || img.mImageBytes.size() < size_t(img.mWidth) * img.mHeight * 4) return p;
+    p.w = int(img.mWidth); p.h = int(img.mHeight); p.frames = std::max(1, int(frames + 0.5f));
+    p.px.resize(size_t(p.w) * size_t(p.h));
+    std::memcpy(p.px.data(), src, p.px.size() * 4);
+    return p;
+}
+void wear(skinbake::Look const& look) { // any thread
+    Skin s;
+    for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) s.px[size_t(y * 64 + x)] = look.px[size_t(y * 2) * skinbake::kSide + size_t(x * 2)];
+    s.slim = look.slim;
+    // the second layer over the first: hat, jacket, sleeves, trousers
+    static constexpr int k[6][6] = {{32, 0, 32, 16, 0, 0}, {16, 32, 24, 16, 16, 16}, {40, 32, 16, 16, 40, 16}, {0, 32, 16, 16, 0, 16}, {48, 48, 16, 16, 32, 48}, {0, 48, 16, 16, 16, 48}};
+    for (auto const& r : k)
+        for (int y = 0; y < r[3]; ++y)
+            for (int x = 0; x < r[2]; ++x) {
+                uint32_t const c = look.px[size_t((r[1] + y) * 2) * skinbake::kSide + size_t((r[0] + x) * 2)];
+                if ((c >> 24) > 127) s.px[size_t((r[5] + y) * 64 + r[4] + x)] = c;
+            }
+    s.ok = true;
+    std::lock_guard l(gSkinMutex);
+    gSkin = s;
+    gLook = look;
+    ++gLookVersion;
+}
+} // namespace
+
 void grabSkin(IClientInstance& client) {
     try {
         auto* lp = client.getLocalPlayer();
@@ -285,45 +483,61 @@ void grabSkin(IClientInstance& client) {
         auto* up = static_cast<Player*>(lp)->mSkin.get();
         auto* sp = up ? up->mSkinImpl.get() : nullptr;
         if (!sp) return;
-        mce::Image const& img = unwrap(sp->mObject.mSkinImage);
-        uint32_t const w = img.mWidth, h = img.mHeight;
-        auto const*    src = reinterpret_cast<uint8_t const*>(img.mImageBytes.data());
-        int const      step = (w == 64 && (h == 64 || h == 32)) ? 1 : (w == 128 && h == 128) ? 2 : 0;
-        if (!step || img.imageFormat != mce::ImageFormat::RGBA8Unorm || !src || img.mImageBytes.size() < size_t(w) * h * 4) return;
-        auto at = [&](int x, int y) -> uint32_t {
-            if (h == 32 && y >= 32) {   // a legacy skin has no left limbs: they wear the right ones
-                if (y >= 48 && x >= 16 && x < 32) x -= 16, y -= 32;
-                else if (y >= 48 && x >= 32 && x < 48) x += 8, y -= 32;
-                else return 0;
+        auto& sk = sp->mObject;
+        mce::Image const& img = unwrap(sk.mSkinImage);
+        std::string const key = std::format("{}|{}x{}", unwrap(sk.mFullId), uint32_t(img.mWidth), uint32_t(img.mHeight));
+        if (key == gLookKey) return;                                  // the look we already have
+        bool const persona = unwrap(sk.mIsPersona), slimArms = unwrap(sk.mArmSizeType) == ::SharedTypes::persona::ArmSizeType::Slim;
+        std::string const patch = unwrap(sk.mResourcePatch), body = skinbake::patchName(patch, "default");
+        auto pic = picture(img);
+        bool const plain = !persona && skinbake::standardBody(body) && skinbake::classicSize(pic.w, pic.h);
+        note(std::format("your look: {}x{} body '{}' {}{}", pic.w, pic.h, body, persona ? "Character Creator" : "classic skin", plain ? "" : " -> repainted from its model"));
+        if (pic.px.empty()) return;
+        gLookKey = key;
+        if (plain) {
+            auto l = skinbake::classic(pic);
+            if (body == "geometry.humanoid.customSlim") l.slim = true;
+            wear(l);
+            return;
+        }
+        // its model (rest pose) and pictures go to a worker: reading a model takes a few hundredths of a second
+        struct Job { std::string key, body, face, model; std::vector<skinbake::Picture> pics; bool slim; uint32_t skin; };
+        auto job = std::make_shared<Job>();
+        job->body = body;
+        job->face = skinbake::patchName(patch, "animated_face");
+        Json::Value const& g1 = unwrap(sk.mGeometryData);
+        Json::Value const& g2 = unwrap(sk.mGeometryDataMutable);
+        job->model = (g1.isNull() ? g2 : g1).toStyledString();
+        job->pics.push_back(std::move(pic));
+        for (auto const& a : unwrap(sk.mSkinAnimatedImages))
+            if (int(unwrap(a.mType)) == 1) { auto p = picture(unwrap(a.mImage), unwrap(a.mFrames)); if (!p.px.empty()) { job->pics.push_back(std::move(p)); break; } }
+        job->slim = slimArms;
+        auto const& c = unwrap(sk.mSkinColor);
+        auto ch = [](float v) { return uint32_t(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
+        job->skin = ch(c.r) | ch(c.g) << 8 | ch(c.b) << 16 | 0xFF000000u;
+        if (bf::dev::on()) {
+            std::ofstream(gLogFile.parent_path() / "emote_model.json", std::ios::binary) << job->model;
+            for (size_t i = 0; i < job->pics.size(); ++i) {
+                auto const& p = job->pics[i];
+                std::ofstream f(gLogFile.parent_path() / std::format("emote_look{}_{}x{}_{}.rgba", i, p.w, p.h, p.frames), std::ios::binary);
+                f.write(reinterpret_cast<char const*>(p.px.data()), std::streamsize(p.px.size() * 4));
             }
-            uint32_t c;
-            std::memcpy(&c, src + (size_t(y) * size_t(step) * w + size_t(x) * size_t(step)) * 4, 4);
-            return c;
-        };
-        std::vector<uint8_t> full(size_t(kSkinSide * kSkinSide * 4));
-        for (int y = 0; y < kSkinSide; ++y)
-            for (int x = 0; x < kSkinSide; ++x) {
-                uint32_t c;
-                if (step == 2) std::memcpy(&c, src + (size_t(y) * w + size_t(x)) * 4, 4);
-                else c = at(x / 2, y / 2);
-                std::memcpy(full.data() + (size_t(y) * kSkinSide + size_t(x)) * 4, &c, 4);
-            }
-        Skin s;
-        for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) s.px[size_t(y * 64 + x)] = at(x, y);
-        s.slim = h == 64 * uint32_t(step) && (at(54, 20) >> 24) < 10 && (at(55, 31) >> 24) < 10;   // the classic tell: a 3 px arm leaves these empty
-        // the second layer over the first: hat, jacket, sleeves, trousers
-        static constexpr int k[6][6] = {{32, 0, 32, 16, 0, 0}, {16, 32, 24, 16, 16, 16}, {40, 32, 16, 16, 40, 16}, {0, 32, 16, 16, 0, 16}, {48, 48, 16, 16, 32, 48}, {0, 48, 16, 16, 16, 48}};
-        if (h != 32)
-            for (auto const& r : k)
-                for (int y = 0; y < r[3]; ++y)
-                    for (int x = 0; x < r[2]; ++x) {
-                        uint32_t const c = at(r[0] + x, r[1] + y);
-                        if ((c >> 24) > 127) s.px[size_t((r[5] + y) * 64 + r[4] + x)] = c;
-                    }
-        s.ok = true;
-        std::lock_guard l(gSkinMutex);
-        gSkin = s;
-        gSkinPixels = std::move(full);
+            note("patch " + patch);
+        }
+        if (gBaker) { gBaker->join(); delete gBaker; }
+        gBaker = new std::thread([job] {
+            try {
+                auto const t = std::chrono::steady_clock::now();
+                std::vector<skinbake::Tri> tris;
+                if (auto j = ::bf::lyrics::json::parse(job->model)) {
+                    skinbake::addModel(skinbake::findModel(*j, job->body), 0, tris);
+                    if (job->pics.size() > 1 && !job->face.empty()) skinbake::addModel(skinbake::findModel(*j, job->face), 1, tris);
+                }
+                size_t const n = tris.size();
+                wear(n || !skinbake::classicSize(job->pics[0].w, job->pics[0].h) ? skinbake::bake(tris, job->pics, job->slim, job->skin) : skinbake::classic(job->pics[0]));
+                note(std::format("repainted from {} triangles in {:.0f} ms", n, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count()));
+            } catch (...) {}
+        });
     } catch (...) {}
 }
 
@@ -354,13 +568,25 @@ void install(fs::path const& modDir, fs::path const& configDir) {
             gEntries.push_back(std::move(e));
         }
     }
-    static char const* const suf[9] = {"rx", "ry", "rz", "px", "py", "pz", "sx", "sy", "sz"};
-    for (int i = 0; i < kSlices; ++i) for (auto* s : suf) gNames.emplace_back(std::format("variable.bfe{}{}", i, s));
-    gNames.emplace_back("variable.bfe_wide");
+    gDriveHash = HashedString("animation.bf_emote.drive").getHash();
+    {
+        ::bf::HookHold hold;
+        BfEmotePoseHook::hook();
+    }
     gLoader = new std::thread([dir] {
         for (auto& e : gEntries) {
             if (gQuit) return;
             try { if (e->clip.parse(readAll(dir / (e->info.id + ".bfemote")))) e->ready = true; } catch (...) {}
+        }
+        // how tall each one gets, for its size in the wheel (here, so opening the wheel the first time costs nothing)
+        for (auto& e : gEntries) {
+            if (gQuit || !e->ready) continue;
+            float top = 34.f;
+            for (double t = 0; t < e->clip.seconds(); t += 0.1) {
+                Pose const p = e->clip.frame(t);
+                for (auto const& s : p) top = std::max(top, s.p[2] + s.s[2] * 0.5f + 2.f);
+            }
+            e->peak = top;
         }
     });
     gSubs.on<ll::event::AfterUIRenderEvent>([](ll::event::AfterUIRenderEvent& ev) {
@@ -368,8 +594,11 @@ void install(fs::path const& modDir, fs::path const& configDir) {
         static int64_t last = 0;
         if (int64_t const t = nowMs(); t != last) {   // several screens draw in one frame: once is enough
             last = t;
+            auto const a = std::chrono::steady_clock::now();
             try { frame(client); } catch (...) {}
+            prof::gOwnNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - a).count();
         }
+        try { prof::step(client, &ev.screenView()); } catch (...) {}
         if (!bf::hud::isHudScreen(ev.screenView())) return;
         static bool wasDown = false;
         int const  key  = wheelKey();
@@ -384,5 +613,7 @@ void uninstall() {
     gSubs.clear();
     gQuit = true;
     if (gLoader && gLoader->joinable()) gLoader->join();
+    if (gBaker && gBaker->joinable()) gBaker->join();
+    { ::bf::HookHold hold; BfEmotePoseHook::unhook(); }
 }
 } // namespace bedrock_forge::client::emotes

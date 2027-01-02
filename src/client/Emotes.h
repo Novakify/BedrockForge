@@ -3,8 +3,7 @@
 //
 // A clip (resources/emotes/*.bfemote) holds the place, turn and size of 73 one-pixel slices of the player for every
 // frame. While an emote plays, the local player - and only it - is drawn through the BF Cosmetics pack's own client
-// entity bf:emote_player, whose 73 bones read v.bfe<i>rx.. ; this file writes them every frame. Nothing is sent to the
-// server. The wheel and the grid that pick an emote are in Menu.cpp / EmoteMenu.inl.
+// entity bf:emote_player; this file writes its 73 bones into the pose the game draws. Nothing is sent to the server. The wheel and the grid that pick an emote are in Menu.cpp / EmoteMenu.inl.
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -40,8 +39,9 @@ void setFavorite(int index, bool on);
 bool isFavorite(int index);
 /// the emote's live figure at time t, for the wheel (false = not loaded yet)
 bool preview(int index, double t, float yawDeg, bool fine, std::vector<Quad>& out);
-bool packOn();                              // the BF Cosmetics pack (0.2+) is switched on
-void grabSkin(IClientInstance& client);     // the wheel opened: read your skin for the figures
+bool packOn();                              // the BF Cosmetics pack (0.3+) is switched on
+float peak(int index);                       // how tall it gets (34 = a standing player)
+void grabSkin(IClientInstance& client);     // whoever plays: reads their look (any kind of skin) if it changed
 int  wheelKey();                            // Windows key code, 0 = none or the module is off
 
 } // namespace emotes

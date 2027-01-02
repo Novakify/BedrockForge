@@ -2,9 +2,9 @@
 """Writes the emote player into packs/BFCosmetics (see docs/EMOTES.md):
   entity/bf_emote_player.entity.json         bf:emote_player, only the emoting local player is drawn through it
   models/entity/bf_emote.geo.json            slim + wide rubber body: 73 one-pixel slices, one bone each, pivots at 0
-  animations/bf_emote.animation.json         every slice's rotation / position / scale = v.bfe<i>rx.. (the DLL writes them)
+  animations/bf_emote.animation.json         hides the vanilla body, faces the camera; the DLL writes the slices' bones into the pose
   render_controllers/bf_emote.render_controllers.json
-Slice order = bones.json = the order inside a .bfemote file = the <i> in the variable names.
+Slice order = bones.json = the order inside a .bfemote file = the <i> of the bone names.
 Bedrock file axes: x = character's left, y = up, front = -z."""
 import json
 from pathlib import Path
@@ -16,7 +16,6 @@ NT = 24  # torso slices (half a pixel each)
 # part: base uv (u, v), overlay uv (u, v), width, depth
 UV = {"body": ((16, 16), (16, 32), 8, 4), "leg.R": ((0, 16), (0, 32), 4, 4), "leg.L": ((16, 48), (0, 48), 4, 4),
       "arm.R": ((40, 16), (40, 32), 0, 4), "arm.L": ((32, 48), (48, 48), 0, 4), "head": ((0, 0), (32, 0), 8, 8)}
-VAR = ("rx", "ry", "rz", "px", "py", "pz", "sx", "sy", "sz")
 
 
 def split(key):
@@ -57,7 +56,7 @@ def cube(part, row, arm, overlay):
 
 
 def geometry(name, arm):
-    bones = [{"name": "bfe_root", "pivot": [0, 0, 0]}]
+    bones = [{"name": "bfe_root", "pivot": [0, 0, 0]}, {"name": "bfe_cal", "parent": "bfe_root", "pivot": [0, 0, 0]}]
     for i, key in enumerate(ORDER):
         part, row = split(key)
         bones.append({"name": f"bfe_{i}", "parent": "bfe_root", "pivot": [0, 0, 0],
@@ -66,18 +65,7 @@ def geometry(name, arm):
                             "visible_bounds_height": 6, "visible_bounds_offset": [0, 1.5, 0]}, "bones": bones}
 
 
-def rest(key):
-    """centre of the slice on a player standing still (before the DLL's first write reaches the animation)"""
-    part, row = split(key)
-    if part == "head":
-        return 0, 28, 0
-    if part == "body":
-        return 0, 12.25 + row * 0.5, 0
-    side = -1 if part.endswith("R") else 1
-    return (side * 2, 11.5 - row, 0) if part.startswith("leg") else (side * 5.5, 23.5 - row, 0)
-
-
-def main():
+def main():  # noqa: C901
     def put(rel, data):
         p = PACK / rel
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -87,12 +75,8 @@ def main():
         geometry("geometry.bf_emote_slim", 3), geometry("geometry.bf_emote_wide", 4)]})
 
     bones = {}
-    for i, key in enumerate(ORDER):
-        r = rest(key)
-        bones[f"bfe_{i}"] = {"rotation": [f"v.bfe{i}r{a} ?? 0.0" for a in "xyz"],
-                             "position": [f"v.bfe{i}p{a} ?? {float(r[k])}" for k, a in enumerate("xyz")],
-                             "scale": [f"v.bfe{i}s{a} ?? 1.0" for a in "xyz"]}
     # the body trails up to 50 degrees behind where you look: turn the dancer by the difference, so it faces the camera
+    bones["bfe_cal"] = {"position": [16.0, 32.0, 48.0], "rotation": [10.0, 20.0, 30.0], "scale": [2.0, 3.0, 4.0]}   # the DLL reads the units off it
     bones["bfe_root"] = {"rotation": [0.0, "query.target_y_rotation", 0.0]}
     # worn armour, elytra and held items hang on the vanilla bones: shrunk away while the rubber body dances
     for b in ("head", "body", "rightArm", "leftArm", "rightLeg", "leftLeg"):
@@ -143,10 +127,10 @@ def main():
 
     mf = PACK / "manifest.json"
     m = json.loads(mf.read_text())
-    m["header"]["version"] = m["modules"][0]["version"] = [0, 2, 0]
+    m["header"]["version"] = m["modules"][0]["version"] = [0, 3, 0]
     m["header"]["description"] = "Bedrock Forge 3D cosmetics by Novak: Knives and Emotes (switched in the Right Shift menu, Cosmetics tab)"
     mf.write_text(json.dumps(m, indent=2))
-    print(len(ORDER), "slices;", len(bones), "animated bones; variables per frame", len(ORDER) * len(VAR))
+    print(len(ORDER), "slices;", len(bones), "bones in the drive animation")
 
 
 if __name__ == "__main__":

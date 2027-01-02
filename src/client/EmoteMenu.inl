@@ -59,19 +59,7 @@ void emoFigure(Gfx& g, int emote, float cx, float foot, float tall, float yaw, b
     float mid = 0;
     for (auto const& e : q) mid += e.x;
     mid = mid / float(q.size()) * 0.7f;   // dances wander: mostly keep the dancer in the slot
-    static std::vector<float> peak;       // the tallest each emote gets: a stretchy one is drawn smaller, always the same size
-    if (peak.size() <= size_t(emote)) {
-        size_t const had = peak.size();
-        peak.resize(emotes::list().size(), 34.f);
-        static std::vector<emotes::Quad> all;
-        for (size_t i = had; i < peak.size(); ++i)
-            for (int j = 0; j < 24; ++j) {
-                all.clear();
-                if (!emotes::preview(int(i), double(j) * 0.27, 0, false, all)) { peak.resize(i); i = peak.size(); break; } // still loading
-                for (auto const& e : all) peak[i] = std::max(peak[i], -e.y);
-            }
-    }
-    if (size_t(emote) < peak.size()) tall *= 34.f / peak[size_t(emote)];
+    tall *= 34.f / emotes::peak(emote);     // a stretchy one is drawn smaller, always the same size
     float const k = tall / 32.f, grow = 0.45f / std::max(g.px, 0.1f); // tiles overlap a hair so no seams show
     g.solid(cx - 17 * k, foot - 35 * k, 34 * k, 38 * k, 17 * k, rgba(kLilac, 0.42f), alpha, 15 * k, true); // a soft light behind: dark skins stand out
     g.solid(cx - 9.5f * k, foot - 2.2f * k, 19 * k, 4.4f * k, 2.2f * k, rgba(Rgb{0, 0, 0}, 0.55f), alpha, 2.2f * k, true);
@@ -246,7 +234,7 @@ void drawEmotes(UiFrame& f, float t) {
     if (lookOn("worldblur", true)) g.backdrop(g.W / 2, g.H / 2, 0, 1, 0.9f * t, 0.10f, 1.0f);
     if (gEmoGrid) drawEmoteGrid(f, t);
     else drawEmoteWheel(f, t);
-    std::string const hint = !emotes::packOn() ? "Turn on the BF Cosmetics pack (0.2) in Global Resources, or your player won't dance"
+    std::string const hint = !emotes::packOn() ? "Turn on the BF Cosmetics pack (0.3) in Global Resources, or your player won't dance"
                              : gEmoGrid        ? "CLICK TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL FOR MORE"
                                                : "CLICK OR 1-8 TO DANCE  -  RIGHT CLICK = FAVORITE  -  SCROLL = PAGE  -  Q / E = SECTION";
     float const hw = g.textW(hint, 11) + 28;

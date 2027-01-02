@@ -1458,6 +1458,7 @@ void openAs(IClientInstance& client, bool emoteWheel) {
 }
 void open(IClientInstance& client) { openAs(client, false); }
 void openEmotes(IClientInstance& client) { openAs(client, true); }
+void close() { std::lock_guard lock(gMutex); if (gScene) closeMenu(); }
 
 void install() {
     // The game reports both Shift keys as VK_SHIFT (0x10), so a key binding can't tell Right Shift apart.
