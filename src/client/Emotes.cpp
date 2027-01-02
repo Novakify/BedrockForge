@@ -198,12 +198,13 @@ void pose(std::vector<BoneOrientation>& bones) {
         bool  good = true;
         for (int k = 0; k < 2; ++k)
             for (int a = 0; a < 3; ++a) {
-                float const v = a == 0 ? d[k].x : a == 1 ? d[k].y : d[k].z;
+                Vec3 const& q = unwrap(d[k]);
+                float const v = a == 0 ? q.x : a == 1 ? q.y : q.z;
                 gUnit[k][a] = v / kCal[k][a];
                 good = good && std::fabs(gUnit[k][a]) > 1e-4f && std::fabs(gUnit[k][a]) < 1e4f;
             }
         note(std::format("bone units: position {:.5f} {:.5f} {:.5f} rotation {:.5f} {:.5f} {:.5f} scale {:.3f} {:.3f} {:.3f}", gUnit[0][0], gUnit[0][1], gUnit[0][2],
-                         gUnit[1][0], gUnit[1][1], gUnit[1][2], d[2].x, d[2].y, d[2].z));
+                         gUnit[1][0], gUnit[1][1], gUnit[1][2], unwrap(d[2]).x, unwrap(d[2]).y, unwrap(d[2]).z));
         gCalibrated = good;
     }
     if (!gCalibrated) return;
@@ -213,9 +214,9 @@ void pose(std::vector<BoneOrientation>& bones) {
         if (i < 0) continue;
         auto const& n = gBones[size_t(i)];
         auto&       d = unwrap(unwrap(b.mTransform).mData);
-        d[0] = Vec3(n.pos[0] * gUnit[0][0], n.pos[1] * gUnit[0][1], n.pos[2] * gUnit[0][2]);
-        d[1] = Vec3(n.rot[0] * gUnit[1][0], n.rot[1] * gUnit[1][1], n.rot[2] * gUnit[1][2]);
-        d[2] = Vec3(n.scale[0], n.scale[1], n.scale[2]);
+        unwrap(d[0]) = Vec3(n.pos[0] * gUnit[0][0], n.pos[1] * gUnit[0][1], n.pos[2] * gUnit[0][2]);
+        unwrap(d[1]) = Vec3(n.rot[0] * gUnit[1][0], n.rot[1] * gUnit[1][1], n.rot[2] * gUnit[1][2]);
+        unwrap(d[2]) = Vec3(n.scale[0], n.scale[1], n.scale[2]);
     }
 }
 
