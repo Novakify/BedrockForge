@@ -91,7 +91,7 @@ LL_TYPE_INSTANCE_HOOK(BfPackRepo2Hook, ll::memory::HookPriority::Normal, Resourc
 LL_TYPE_INSTANCE_HOOK(BfPackStackHook, ll::memory::HookPriority::Normal, ResourcePackManager, &ResourcePackManager::_composeFullStack, void) {
     origin();
     try {
-        auto* full = mFullStack->get();
+        auto* full = mFullStack.get();
         if (!full) return;
         auto& stack = unwrap(full->mStack);
         if (std::any_of(stack.begin(), stack.end(), isOurs)) { gLoaded = true; return; }
