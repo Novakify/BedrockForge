@@ -1,7 +1,9 @@
 # Emotes
 
-Status 2027-01-01: seen in game (test world, BF 711d5d5): wheel, grid, several dances, switching between them, your own skin, view
-and skin restored after. About 140 FPS dancing, 190 standing (4K, Event Horizon G2). Not tried: Hive, worn armour, wide-arm skins.
+Status 2027-01-01 (BF 1aa3e18, test/emotes): works with no pack switched on. In the test world at 4K with Event Horizon and BF Cosmetics
+off, five pairs: standing 258-263 FPS, dancing 266-271, no gap over 5 ms when a dance starts (opening the wheel: one ~39 ms gap).
+Open before merging to main: the same run with BF Cosmetics on (an older build lost ~5% there), a Character Creator face seen in game
+(fixed, checked offline with a real look's data only). Not tried: Hive, worn armour.
 
 - **Use**: key G (Emotes module, Cosmetics tab). Tap = wheel stays open; hold, point, let go = play. 1-8, scroll / arrows = page,
   Q / E = section, Tab = grid of all, right click = favorite (config/emotes.json). Ends on move, jump, sneak, click, a push
@@ -9,7 +11,10 @@ and skin restored after. About 140 FPS dancing, 190 standing (4K, Event Horizon 
 - **Only on your screen.** Nothing is sent to the server.
 - **How it draws**: the local player alone is switched to the client entity `bf:emote_player` (`setActorRendererId`, the
   way FiguraBridge does it; FiguraBridge stands down while `emotes::active()`). 73 one-pixel slices = 73 bones, pivot 0,
-  driven by `v.bfe<i>rx..sz`, written every frame. Third person only. Worn armour and held items are shrunk away.
+  written straight into the pose (`ActorSkeletalAnimationPlayer::$applyToPose`, only for `animation.bf_emote.drive`): no Molang. Third person only. Worn armour and held items are shrunk away.
+- **The client brings its own files**: `resources/resource_packs/BedrockForge` -> `mods/BedrockForgeCore/resource_packs`; LeviLamina puts a
+  mod's packs into the game by itself. `logs/clientpack.txt` says "in the game". BF Cosmetics is not needed.
+- **Skins**: `SkinBake.h` turns any look (64-4096 px, 64x32, skin-pack models, Character Creator with its face) into one plain skin.
 - **Files**: `src/client/EmoteCore.h` (clips, bone maths, wheel figures; no game headers), `Emotes.cpp` (player),
   `EmoteMenu.inl` (wheel + grid, included by Menu.cpp), `tools/Emotes/build_pack.py` (writes the pack side),
   `tests/emotes/EmoteTests.cpp`.
