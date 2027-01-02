@@ -59,7 +59,11 @@ bool isOurs(PackInstance const& p) {
 std::shared_ptr<ResourcePack> ours() {
     auto* repo = gRepo.load();
     if (!repo) return {};
-    return repo->$getResourcePackForPackId(::PackIdVersion(mce::UUID::fromString(kUuid), ::SemVersion(1, 0, 0, "", ""), ::PackType::Resources)); // VERSION in build_pack.py
+    ::PackIdVersion id(::PackIdVersion::EMPTY());
+    unwrap(id.mId) = mce::UUID::fromString(kUuid);
+    unwrap(id.mPackType) = ::PackType::Resources;
+    ::SemVersion::fromString("1.0.0", unwrap(id.mVersion), ::SemVersion::ParseOption::NoWildcards); // VERSION in build_pack.py
+    return repo->$getResourcePackForPackId(id);
 }
 } // namespace
 
