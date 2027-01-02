@@ -20,7 +20,7 @@
 namespace bedrock_forge::client::skinbake {
 
 inline constexpr int kSide = 128;
-struct Picture { // RGBA8, R in the low byte, top row first; frames = pictures stacked downwards (the first one is used)
+struct Picture { // RGBA8, R in the low byte, top row first; frames = pictures stacked downwards (a model names its place on the whole sheet)
     int w = 0, h = 0, frames = 1;
     std::vector<uint32_t> px;
 };
@@ -287,7 +287,7 @@ inline Look bake(std::vector<Tri> const& tris, std::vector<Picture> const& pics,
     for (auto const& t : tris) of[t.part].push_back(&t);
     auto sample = [&](Tri const& t, float a, float b, float c) -> uint32_t {
         auto const& p = pics[size_t(t.pic)];
-        float const u = t.uv[0][0] * a + t.uv[1][0] * b + t.uv[2][0] * c, v = (t.uv[0][1] * a + t.uv[1][1] * b + t.uv[2][1] * c) / float(p.frames);
+        float const u = t.uv[0][0] * a + t.uv[1][0] * b + t.uv[2][0] * c, v = t.uv[0][1] * a + t.uv[1][1] * b + t.uv[2][1] * c;
         int const x = std::clamp(int(std::floor(u * float(p.w))), 0, p.w - 1), y = std::clamp(int(std::floor(v * float(p.h))), 0, p.h - 1);
         return p.px[size_t(y) * size_t(p.w) + size_t(x)];
     };
