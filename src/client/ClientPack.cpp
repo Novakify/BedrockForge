@@ -13,6 +13,7 @@
 
 #include "ll/api/memory/Hook.h"
 
+#include "mc/client/game/MinecraftGame.h"
 #include "mc/deps/core/file/Path.h"
 #include "mc/deps/core/resource/PackIdVersion.h"
 #include "mc/deps/core/resource/PackOrigin.h"
@@ -90,33 +91,53 @@ LL_TYPE_INSTANCE_HOOK(BfPackRepo2Hook, ll::memory::HookPriority::Normal, Resourc
     origin(ids, result);
 }
 
-LL_TYPE_INSTANCE_HOOK(BfPackStackHook, ll::memory::HookPriority::Normal, ResourcePackManager, &ResourcePackManager::_composeFullStack, void) {
-    origin();
+namespace {
+/// puts our pack on a finished stack (once)
+void stackUp(ResourcePackStack& full, char const* where) {
     try {
-        auto* full = mFullStack.get();
-        if (!full) return;
-        auto& stack = unwrap(full->mStack);
+        auto& stack = unwrap(full.mStack);
         if (std::any_of(stack.begin(), stack.end(), isOurs)) { gLoaded = true; return; }
         auto p = ours();
-        if (!p) { note(std::format("stack of {}: the pack is not read yet", stack.size())); return; }
+        if (!p) { note(std::format("{}: stack of {}, our files are not read yet (repository {})", where, stack.size(), gRepo.load() ? "known" : "unknown")); return; }
         ::Bedrock::NonOwnerPointer<::IResourcePackRepository const> repo(static_cast<::IResourcePackRepository const&>(*gRepo.load()));
-        full->add(::PackInstance(gsl::not_null<std::shared_ptr<::ResourcePack>>(p), -1, false, nullptr), ::Bedrock::NotNullNonOwnerPtr<::IResourcePackRepository const>(repo), false);
-        if (!gLoaded.exchange(true)) note(std::format("in the game (stack of {})", stack.size()));
+        full.add(::PackInstance(gsl::not_null<std::shared_ptr<::ResourcePack>>(p), -1, false, nullptr), ::Bedrock::NotNullNonOwnerPtr<::IResourcePackRepository const>(repo), false);
+        gLoaded = true;
+        note(std::format("{}: in the game (stack of {})", where, stack.size()));
     } catch (...) { note("could not add the pack to the stack"); }
+}
+} // namespace
+
+// the game has two ways to build the finished stack (one is inlined into its callers on 26.51): both are covered
+LL_TYPE_INSTANCE_HOOK(BfPackStackHook, ll::memory::HookPriority::Normal, ResourcePackManager, &ResourcePackManager::_composeFullStack, void) {
+    origin();
+    if (auto* full = mFullStack.get()) stackUp(*full, "compose");
+}
+LL_TYPE_INSTANCE_HOOK(BfPackStack2Hook, ll::memory::HookPriority::Normal, ResourcePackManager, &ResourcePackManager::composeFullStack, int,
+                      ::ResourcePackStack& output, ::ResourcePackStack const& global, ::ResourcePackStack const& level) {
+    int const r = origin(output, global, level);
+    stackUp(output, "compose 2");
+    return r;
+}
+// ...and right before the game reads what the packs hold
+LL_TYPE_INSTANCE_HOOK(BfPackStack3Hook, ll::memory::HookPriority::High, MinecraftGame, &MinecraftGame::$onActiveResourcePacksChanged, void, ::ResourcePackManager& mgr) {
+    if (auto* full = mgr.mFullStack.get()) stackUp(*full, "packs changed");
+    origin(mgr);
 }
 
 bool loaded() { return gLoaded; }
 
 void install(std::filesystem::path const& modDir) {
-    gDir = modDir / "resources" / "packs";
-    gLog = modDir / "logs" / "clientpack.txt";
     std::error_code ec;
+    gDir = std::filesystem::weakly_canonical(std::filesystem::absolute(modDir / "resources" / "packs", ec), ec); // the game gives a relative mod folder
+    gLog = modDir / "logs" / "clientpack.txt";
     if (!std::filesystem::exists(gDir / "BedrockForge" / "manifest.json", ec)) { note("missing: " + (gDir / "BedrockForge").string()); return; }
     ::bf::HookHold hold;
     BfPackSourcesHook::hook();
     BfPackRepoHook::hook();
     BfPackRepo2Hook::hook();
     BfPackStackHook::hook();
+    BfPackStack2Hook::hook();
+    BfPackStack3Hook::hook();
 }
 void uninstall() {
     ::bf::HookHold hold;
@@ -124,5 +145,7 @@ void uninstall() {
     BfPackRepoHook::unhook();
     BfPackRepo2Hook::unhook();
     BfPackStackHook::unhook();
+    BfPackStack2Hook::unhook();
+    BfPackStack3Hook::unhook();
 }
 } // namespace bedrock_forge::client::clientpack
